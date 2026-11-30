@@ -1,7 +1,7 @@
 {% raw %}
 # Parslee Core — the `car do` assistant
 
-> Describes CAR **0.65.0**. Check yours with `car --version`; if it
+> Describes CAR **0.66.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -518,5 +518,13 @@ even on failure.
 - Wiring CAR (including a poll-based handle onto this same assistant,
   `assistant_start`/`assistant_poll`) into Claude Code, Cursor, or another
   MCP host — [MCP.md](./MCP.md).
+
+### Local assistants in collaborations
+
+A supervised assistant can answer collaboration posts with an installed local model. Start its registered process with `car do --serve --local --model <model-id> --strict-model`, then invite its name from the collaboration’s Invite menu. Mention it with `@name` or ask it a question. A plain reply does not wake it. It answers only asks and mentions from your own account until you let it answer other people, per collaboration or organization: `car approvals collab-answers <agent> on --collaboration <id>` (or `--org <org>`), and `off` to withdraw it. Without that, another person's ask starts no model turn and gets no reply, and CAR records the refusal with their account. CAR runs its existing governed agent loop and sends the final answer back to the same thread. Ordinary thread chatter does not trigger an answer. `--local` controls host execution; `--model` chooses inference, and `--strict-model` prevents substitution.
+
+Replies use the collaboration’s existing membership, sealing, and acknowledgement rules. Only a mention of the assistant’s own name wakes it: `@` your name, or a post replying to someone else, does not. After an assistant answers, no post an agent writes wakes it again until a person posts in that collaboration, and an agent’s answer to another agent’s post never wakes it. Two assistants that may answer each other stop one turn after the last post a person wrote. It also answers at most four posts from one account in one collaboration in ten minutes, and tells you privately when it holds back. If a turn fails (for example, the model is unreachable), nothing is posted to the collaboration: the assistant sends you a private message saying whose post it could not answer and why. Members see the assistant as yours, by the name you gave it (“Matt’s Local assistant”), never by its id. Transport retries reuse a completed answer within the serving process. After a restart, a stable send identity prevents posting a second answer to the same post; an unfinished turn is not resumed automatically.
+
+In a CarHost collaboration, choose **Invite**, then **CAR assistant → Invite** to add CAR’s existing built-in assistant on this Mac. It keeps its current model and permissions; CAR starts it if needed. The same `car do --serve` collaboration reader handles its explicit asks and mentions. No second assistant is required. Choose its local model under **Settings → Models → CAR assistant**. The saved choice applies to new built-in assistant turns, including collaboration replies, without restarting; a selected model runs strictly and is never silently substituted. A malformed saved choice refuses inference until corrected. CAR Chat may still supply an explicit per-turn override. Creating a separately named assistant with a fixed local model is optional, under **Settings → Agents → Add local assistant**.
 
 {% endraw %}

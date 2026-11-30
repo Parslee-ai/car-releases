@@ -3,8 +3,9 @@
 
 `heal` is CAR's self-repair feature. It finds defects in CAR's own runtime,
 repairs them with a coder session, has an independent review panel judge the
-fix, merges an approved fix through the merge queue, and then confirms that the
-failure stopped. It is on by default and needs no configuration.
+fix, and can arm GitHub auto-merge for an eligible pull request. After a merge,
+heal checks that the failure stopped. It is on by default and needs no
+configuration.
 
 Heal is held back: it is built and shipped, but not marketed until it confirms
 its first healed detection (owner decision, 2026-11-19).
@@ -21,7 +22,7 @@ finds another tick still running stands down instead of queueing. Each tick:
    (below);
 3. checks the precondition chain and records the first failure as the one
    reason heal is blocked;
-4. moves work already in flight forward: a queued pull request that merged, a
+4. moves work already in flight forward: a heal pull request that merged, a
    merge waiting for a daemon build that contains it, and a build that has run
    long enough to call a defect healed or has seen it come back;
 5. starts at most one repair round, on the oldest active, undismissed
@@ -159,7 +160,7 @@ repository lacks it) and assigned to `[heal] escalate_to`, or to the `gh`
 login heal acts as. *Test:*
 `heal::e2e::a_defect_with_no_runtime_contract_escalates_to_a_person_visibly`.
 
-The fix is merged only when all of these hold:
+Heal arms auto-merge only when all of these hold:
 
 - the work started from the detector, on `Parslee-ai/car`;
 - the runtime authored the outcome contract, the session ended with that
@@ -169,45 +170,57 @@ The fix is merged only when all of these hold:
   seat from a different vendor, and no seat from a vendor that wrote the
   change. The authoring vendors are read from the session journal, not from
   configuration;
-- every required CI check passes;
-- no person has stopped the pull request (see "Stopping a heal pull request"
-  below).
+- the scoped CI tests pass and return their passing summary;
+- the remote head still matches the recorded head and its change matches the
+  reviewed change (see rule 10);
+- the objection check succeeds and finds no stop.
 
-Heal opens the pull request and runs `gh pr merge <n> --auto
---match-head-commit <sha>`. The merge queue then waits for the required checks
-and merges; heal passes no merge method because the queue owns it. On a
-repository with no merge queue, `gh` refuses `--auto` without a method, so
-heal arms plain auto-merge (`--squash`, still pinned to the reviewed head) only
-when main requires status checks, and otherwise refuses (see rule 5). If
-auto-merge cannot be armed, the pull request stays open and the status note
-says a person must merge it.
+Heal opens the pull request before scoped CI. If the run is interrupted or
+returns no result, heal retries on that pull request before trying to arm it.
+A scoped test failure fails the round and heal closes the pull request. When
+scoped CI cannot run or auto-merge is refused by policy, the pull request
+stays open for a person.
+
+Heal pins `gh pr merge --auto --match-head-commit <sha>` to the reviewed
+head. For a branch with a merge queue, the queue owns the merge method and
+GitHub evaluates its required checks. CAR's main branch uses plain
+`--squash` auto-merge, with `lint` and `supply-chain` as its current required
+checks. Heal takes that path only when it can verify that the branch requires
+status checks (see rule 5).
 
 ### Stopping a heal pull request
 
-`Parslee-ai/car`'s ruleset requires checks, not a review, so nothing on
-GitHub's side keeps the merge queue from merging over a person's objection.
-Heal provides that stop itself. Before every arm, and on every tick while one
-of its pull requests is armed, it reads the pull request's labels and latest
-reviews (`gh pr view --json labels,reviews`). Either of these is a stop:
+CAR's main ruleset requires status checks. Heal implements its own objection
+check because the ruleset has no review requirement. Heal reads the labels and
+latest reviews before arming and when an enabled tick reaches a pull request
+it has armed (`gh pr view --json labels,reviews`). Either of these is a stop:
 
 - a `needs-human`, `do-not-merge` or `hold` label (any case);
 - a request for changes that the reviewer has not since replaced with an approval or had dismissed. A later comment-only review does not lift it. A pull request's author
   cannot request changes on it, and heal opens its pull requests as the `gh`
   login, so the operator uses a label instead.
 
-A stopped pull request is not armed. If it is already armed, heal takes it out
-of the merge queue (`dequeuePullRequest`), turns auto-merge off and escalates
-to a person. After that heal never re-arms it, even once the stop is lifted.
-If heal cannot read the labels and reviews, it waits and arms nothing.
-Closing the pull request still declines the fix outright.
+A successful objection read blocks arming. For an already-armed pull request,
+heal removes it from a merge queue if present, disables auto-merge, and
+escalates once disarming succeeds. Heal leaves that pull request to a person.
+If the objection read or disarm fails, heal waits for another tick. An armed
+pull request can merge before heal reaches it. Comments alone have no effect.
 
-Limits:
+`[heal] enabled = false` makes subsequent ticks return before the objection
+check. To stop an already-armed fix on CAR, disable it on GitHub. Keep a stop
+label on the pull request so heal sees the objection if you turn it back on.
 
-- Heal checks once per tick (15 minutes by default). A stop added after an
-  entry starts its merge-group run can lose that race.
-- Comments are not read as a stop. Use a label or a review.
-- `[heal] enabled = false` stops new work, but it does not disarm a pull
-  request already in the queue. Label it to stop it.
+```bash
+gh pr merge PR_NUMBER --repo Parslee-ai/car --disable-auto
+gh pr view PR_NUMBER --repo Parslee-ai/car --json state,autoMergeRequest
+```
+
+Replace `PR_NUMBER` with the pull request number. Verify `state` is `OPEN`
+and `autoMergeRequest` is `null`. If GitHub reports `MERGED`, the merge
+already happened. For a queue-enabled branch, also remove the pull request
+from GitHub's merge queue and verify it is absent there. Queue membership is
+separate from `autoMergeRequest`. Closing the pull request declines the fix
+outright.
 
 *Test:*
 `heal::e2e::a_person_who_stops_a_heal_pull_request_is_never_overridden`.
@@ -226,7 +239,7 @@ are in `car-server-core`.
    crate their contract builds and replays through. A builtin tool failure
    groups by the crate that owns the tool. One coder session fixes up to five
    of them on one branch, which means one build, one panel review, one pull
-   request and one merge-queue run. The pull request body lists every key it
+   request. The pull request body lists every key it
    closes. Each member's own checks are named after its key, and a check two
    members share runs once. If a member's own checks fail, that member goes to
    a person on its own, and the others retry without counting a failed round
@@ -262,18 +275,21 @@ are in `car-server-core`.
    replays through), and only while the 1-minute load is at most three times
    the core count. After the push and before it arms auto-merge, heal runs
    the touched crates' tests on CI with the **round's base commit's** copy of
-   `scripts/ci-scoped-test.sh` (the commit the session started from, or the
+   `scripts/ci-scoped-test.sh --non-mac` (the commit the session started from, or the
    main commit a refresh merged in; never a working tree's, and never a
-   `origin/main` that moved since). Only the run's own conclusion, as the
-   script prints it, decides: `failure` is a failed round (heal closes the pull
+   `origin/main` that moved since). For a base before the Linux opt-in, heal
+   keeps the script’s original branch and package arguments and adds the
+   confirmation to its scoped workflow dispatch. A successful run must
+   also return its passing summary. For a completed run with a result, `failure` is a failed round (heal closes the pull
    request and deletes its branch, and auto-merge is never armed). A run that
    never happened (the script's exit 2, "no run appeared", a `gh` or GitHub
    error, a cancelled run) is a wait: the pull request stays open and unarmed,
    nothing fails, and the next tick runs CI again on the same pull request.
    When the tests cannot run at all (no such script, or no touched crate can
    be named), auto-merge is refused with that reason and a person merges. The
-   run's result goes in the pull request body. The merge queue's required
-   checks stay the final gate. *Tests:*
+   run's result goes in the pull request body. GitHub's required branch checks
+   stay the final gate, on the pull request or its merge group as configured.
+   *Tests:*
    `heal::e2e::the_touched_crates_tests_run_on_ci_before_auto_merge_and_a_failure_closes_the_pull_request`,
    `heal::e2e::a_ci_run_that_never_happened_waits_and_the_next_tick_resumes_the_same_pull_request`,
    `heal::e2e::without_scoped_ci_auto_merge_is_refused_with_its_reason`, the
@@ -309,7 +325,7 @@ are in `car-server-core`.
    `heal::live::tests::a_compile_error_is_not_a_test_failing`, the live
    `heal::live::tests::run_tests_runs_each_test_in_the_sandbox_and_tells_pass_from_fail`, the
    `heal::watch::tests`, and the main end-to-end test.
-5. **Merge-queue reality.**
+5. **GitHub landing and refresh.**
    - *Conflicts:* when siblings merge first and an approved pull request
      becomes `DIRTY`, heal first turns its auto-merge off (`gh pr merge
      --disable-auto`), so nothing can merge on a head no check has seen, then
@@ -454,8 +470,8 @@ are in `car-server-core`.
    spent. With a worktree pool, the session works in a leased slot (`car
    worktree acquire`, owner `car-heal/<slot-branch>`, held by the daemon's
    pid) only while it is actively coding or refreshing. Heal releases it as
-   soon as the round is delivered (a pull request waiting on the merge queue
-   or on a person holds no slot) or fails, and a refresh leases a slot of its
+   soon as the round is delivered (a pull request waiting to merge or waiting
+   on a person holds no slot) or fails, and a refresh leases a slot of its
    own for its duration. It checks first that it still holds the lease (after a
    restart and a reclaim the slot may be another agent's) and only then
    discards what the round left. A round still marked working at the start
@@ -578,6 +594,9 @@ daily_budget_usd = 5           # daily cap on the car:heal meter
 # [[heal.org]]
 # owner = "owner"
 # roots = ["/absolute/path/to/checkouts"]
+# [[heal.azure_devops]]               # a project the idle pull may work
+# project = "org/project"
+# path = "/absolute/path/to/checkout"  # else its one checkout under the roots
 ```
 
 An unknown key under `[heal]` is ignored with a config warning. A malformed
@@ -608,6 +627,20 @@ Heal keeps its state under `<CAR_HOME>/heal/`. Every file is owner-private
 | `issues/<dedup-key>.call.json` | The recovered call and eligibility for a recurring tool failure |
 | `attempts/<dedup-key>/` | Each repair round's private contract inputs |
 | `worktrees/` | Repair worktrees |
+| `heal-pull.json` | Pulled pull requests and their reviewers, held items, and the last pull sweep's status |
+
+One more file sits beside the work-pattern store rather than under `heal/`:
+`<CAR_HOME>/work-patterns/heal-outcomes.jsonl`, one line per attempt on a
+tracker item (pull request opened, or the gate rejected the work), with
+whether it was pulled or handed in, whether it ran on local models only, and
+the checkout's root commit and `origin` forge namespace.
+`car sessions patterns --share` counts it per repository for an
+organization's work-pattern summary, matching root commit and origin
+together: a fork in another organization shares the root commit, so an
+attempt recorded without an origin counts only where its pull request or
+tracker names one of the organization's repositories with that root. A
+checkout with no `origin` remote names no organization's repository, so its
+attempts count for no organization.
 
 On first start, a daemon from this release copies the older detector's ledger
 and notification journal into `<CAR_HOME>/heal/` once, when heal's ledger does
@@ -624,10 +657,13 @@ car heal run [--item owner/repo#number]
 car heal list [--kind <kind>] [--severity <severity>] [--since <RFC 3339>]
 car heal show <dedup-key>
 car heal dismiss <dedup-key>
+car heal inventory [--refresh] [--json]
+car heal triage [--limit N] [--json] [--score <checkout>]
 ```
 
 - `status` prints the state, the one reason, the cadence, the budget, the
-  checkout, the picked coder and panel, and the work on each key.
+  checkout, the picked coder and panel, the work on each key, and the last
+  pull sweep (see "Idle-driven pull").
 - `run` runs one tick now. With `--item`, it runs that one handed-in issue
   instead.
 - `list` prints active detections with their route and, for a recurring tool
@@ -635,11 +671,255 @@ car heal dismiss <dedup-key>
 - `show` prints one detection's local issue document.
 - `dismiss` stops heal from listing or repairing a key without deleting its
   history.
+- `inventory` and `triage` are the exceptions to the thin-client rule: they
+  run in the CLI's own process (see "Intake inventory" and "Re-triage" below).
 
 `car info --json` carries the same summary under `heal`, or
 `heal_unavailable_reason` when the daemon cannot answer. The JSON-RPC methods
 are `heal.status`, `heal.run`, `heal.detections` and `heal.dismiss`
 ([protocol reference](websocket-protocol/heal.md)).
+
+## Intake inventory
+
+`car heal inventory` lists every open item on your forges and says why each
+one is or is not Ready for an agent. It is read-only and runs in the CLI's own
+process, with no daemon: it reads GitHub with your `gh` login and Azure DevOps
+with your `az` login, and keeps the latest result in
+`<CAR_HOME>/work-patterns/inventory.json`. On Azure DevOps an `az login`
+without a subscription works, and so does a personal access token in
+`AZURE_DEVOPS_EXT_PAT`: when `az rest` has no `az login` session, the REST
+reads send that token directly to `https://dev.azure.com/`. A token saved
+with `az devops login` is kept by the Azure CLI and cannot be read.
+
+Who "you" are is asked of each Azure DevOps organization
+(`_apis/connectionData`, the authenticated user's account), so an
+organization's items are judged by the account that organization names. When
+an organization cannot say, its items are still listed, none of them counts as
+yours (so your pull requests there read `others_pr`), and a warning names the
+organization and the reason.
+
+GitHub is read with `gh`'s own login (or a token already in the
+environment); CAR's secret store is never consulted, so an unattended refresh
+cannot reach the Keychain.
+
+```bash
+car heal inventory            # the saved inventory (reads the forges if there is none)
+car heal inventory --refresh  # read the forges again
+car heal inventory --json     # the whole inventory as JSON
+```
+
+It reads the same sources heal does. On GitHub that is each
+`[[heal.target]]`'s repository and every unarchived repository your login can
+push to under each `[[heal.org]]` owner. On Azure DevOps it is every project in
+each organization that a checkout under the `roots` points into. Repositories
+and projects with no checkout are read too, and their items are reported as
+`no_checkout`. A `[[heal.target]]` checkout counts only while its directory
+exists, is a git worktree, and has an `origin` naming the target's repository
+(or its `fix_repo`); one that was moved, deleted or points elsewhere does not. A clone of
+a repository you cannot push to is not read.
+
+Each issue, work item and pull request gets exactly one reason code. The first
+rule that applies decides it:
+
+| Code | Meaning |
+|---|---|
+| `no_checkout` | No checkout of its repository or project on this machine |
+| `assigned_to_other` | Assigned, and not to you |
+| `in_review_or_deployed` | Azure DevOps state other than New, Approved, To Do, Reopened or Active |
+| `needs_breakdown` | An Azure DevOps Epic or Feature |
+| `public_author` | Its author may not seed a heal session: a GitHub author without write, maintain, triage or admin permission on the repository, or any item in a public Azure DevOps project |
+| `needs_decision` | Labelled or tagged `question`, `discussion`, `design`, `decision`, `needs-decision`, `blocked`, `wontfix` or the human label (`needs-human`) |
+| `in_flight_by_author` | Someone other than you updated it in the last 3 days |
+| `thin_spec` | Under 100 characters of description plus acceptance criteria (Azure DevOps markup removed) |
+| `ready` | None of the above |
+| `others_pr` | A pull request someone else opened |
+| `pr_followup` | Your pull request, with failing checks, conflicts, or changes requested (on Azure DevOps a reviewer voted -5 or -10) |
+| `pr_checks_unknown` | Your Azure DevOps pull request otherwise: its listing carries no build or policy status, and reading it would cost a call per pull request, so it may be failing or waiting on review |
+| `pr_waiting` | Your GitHub pull request, otherwise |
+
+`ready` says the forges give no reason an agent could not start on the item.
+It does not read the org board, so an item can be `ready` while another
+session holds it there. Whatever starts work from the inventory must claim the
+item on the board first; the board grants one owner at a time, so the claim is
+the check, and a refused claim means the item is not Ready.
+
+Every listing asks for a fixed number of rows: 5,000 issues and 5,000 pull
+requests per GitHub repository, and 1,000 projects per organization and 1,000
+pull requests per project on Azure DevOps. A listing that comes back full is
+reported as possibly cut short (in that source's error, or as a warning for a
+project list), and the rows it did return are kept. Work items the WIQL query
+listed but the batch call did not return are counted in the project's error.
+When an organization's project list cannot be read, only its checked-out
+projects are read, and because their visibility is then unknown they are
+treated as public: no titles, and every work item `public_author`.
+
+The inventory keeps logins, numbers, states and reasons for every item. It
+keeps a title only when its author may seed a session: a GitHub author with
+write, maintain, triage or admin permission on the repository, or any author in
+a private Azure DevOps project. It never keeps a body, only its length.
+
+## Re-triage
+
+`car heal triage` asks whether each item intake left `ready`, `thin_spec` or
+`needs_breakdown` is still worth an agent's time, and records one verdict per
+item in `<CAR_HOME>/work-patterns/triage.jsonl`:
+
+| Verdict | Meaning |
+|---|---|
+| `still_real` | It still applies to the code, and one coding session could do it |
+| `already_fixed` | The facts show it was done |
+| `not_code` | Not a change to the repository's code |
+| `needs_spec` | Too vague to start without asking someone |
+| `too_big` | Needs splitting into several pieces of work first |
+
+```bash
+car heal triage                     # up to 25 items not triaged since they last changed
+car heal triage --limit 100 --json  # more, and the records as JSON
+car heal triage --score ~/git/acme  # score against that repository's closed issues
+```
+
+It reads the saved inventory (run `car heal inventory` first) and, for each
+item, gathers facts before any model sees it, all read-only:
+
+- whether each file path and code symbol the title and body name exists on
+  the checkout's default branch (`origin/HEAD`, else `origin/main` or
+  `origin/master`, as of the last fetch: nothing is fetched);
+- which commits on that branch since the item was opened reference it (`#N`,
+  `repo#N`, `owner/repo#N`, or `AB#N` on Azure DevOps), and whether one says
+  it fixes or closes it;
+- whether a pull request linked to close it has merged (GitHub's
+  closing references; Azure DevOps pull request links, each read in the
+  project the link names).
+
+A fact that could not be read is said to be unknown, never recorded as its
+negative: a linked pull request the forge does not answer for is "could not be
+checked", not "has not merged", and a path or symbol no search could look up
+is neither found nor missing. A failed symbol search is recorded without the
+symbol, so a public author's word never reaches the facts through an error
+message.
+
+Then the best installed local model, picked the way heal picks its local
+models (fits the allocation once idle models are evicted, enough context,
+highest measured quality), reads the item as untrusted data together with the
+numbered facts and answers one JSON object: a verdict, a confidence from 0 to
+1, and the ids of the facts it rests on. It has no tools. What is kept as
+evidence is the text of the cited facts, never the model's own words. An
+answer that names no known verdict, cites no fact or cites one that does not
+exist, or comes back from any model other than the local one it was pinned to,
+is recorded as failed, and the item is triaged again next time.
+
+Triage refuses to run when no local model is installed; it never falls back to
+a paid model. The model call goes through the daemon's `infer` method, so the
+daemon must be reachable (it is started if it is not running).
+
+An item whose author may not seed a heal session (in practice an Epic or
+Feature in a public Azure DevOps project) never reaches a model: it gets a
+verdict from the facts alone, and its facts count the paths and symbols it
+names rather than naming them.
+
+An item is triaged again only when the forge says it changed after the version
+its latest verdict read, or when that attempt failed. Items never triaged or
+changed since come first; retries of a failed attempt on an unchanged item
+come after them, the longest-waiting first, so an item that fails on every run
+cannot keep `--limit` from reaching new work.
+
+`--score <checkout>` runs the same triage over a sample of closed issues of
+the GitHub repository the checkout's origin points at, and writes nothing.
+An issue closed by exactly one merged pull request with no comment from a
+person should have been `still_real`; one closed as completed with no pull
+request closing it should have been `already_fixed`. Each is triaged as of
+before it closed: just before its pull request merged, or the default branch
+when it closed, and its facts name only the branch and commit, as a live
+triage's do, never how it ended. Neither class is shown a linked pull request,
+since only the `still_real` class has one and the fact alone would give the
+answer away.
+Issues whose author may not seed a heal session are left out, since intake
+never passes them to triage. The report gives
+the agreement, the agreement of model verdicts alone, the majority-class
+baseline and the confusion between the two. The body is read as it is today,
+so an edit made after the close can still give the answer away.
+
+## Idle-driven pull
+
+Heal also takes work nobody labelled, when there is room for it. On every
+tick that has handed-in targets, after the labelled sweep, it pulls at most
+one item that:
+
+- `car heal inventory` classed `ready`, an issue or an Azure DevOps work
+  item, in an inventory at most 24 hours old;
+- `car heal triage` last judged `still_real` at confidence 0.8 or more, in a
+  verdict that read the same version the inventory holds;
+- was filed by an author whose provenance tier may seed a session.
+
+Every other rule of a handed-in item still applies: the tier is resolved live
+before a session starts, the target must be writable, and an item that is
+claimed, waiting out a backoff, covered by an open pull request, labelled for a
+person or escalated to one is skipped. The item gets a pull request and is
+never merged. Pulled work runs on local models only: the coder, the review
+panel and the session's auditor (the panel's first seat), on the native coding
+loop. When no local coder and panel fit, heal pulls nothing and says so. A
+tick considers at most the 10 least recently updated admitted items of each
+repository or project, since it re-reads each from the forge first.
+
+**Room.** Heal pulls only while the capacity sampler rates the machine
+`plenty`, and fewer of your coding sessions were working in the 10 minutes
+before the work-pattern store was last collected than the machine has agent
+slots (one per 6 cores, at least one). The daemon does not collect the store;
+`car sessions patterns` does. A store collected more than 30 minutes ago, or
+none at all, is no room, and so is a missing capacity sample.
+
+**The board.** Before it starts an item, heal writes a `work` item in
+`in_progress` on the board of the repository's work context, titled
+`self-heal: <key>`, with the item's key (`owner/repo#N` or `org/project#N`) in
+`refs.tickets`. That is the organization the repository declares in
+`.car/config.toml`, or your personal board when it declares none. On an
+organization's shared board the item is also claimed. Heal skips the item
+when another open, not stale, board item already carries the full key, or
+carries its bare number (`#N`, `N` or `AB#N`) in the same board project (the
+last segment of the repository or project). After writing, it reads the board
+again, and of two items racing for one ref the older keeps it. When the work
+ends, the board item moves to `review` with the pull request in `refs.pr`, or
+to `abandoned` with the reason. A board item a stopped daemon left
+`in_progress` is moved to `abandoned` by the next pull sweep once its local
+claim has expired. A board that cannot be read or written holds the item.
+
+**Review budget.** The pull request asks one reviewer: the item's author when a
+maintainer filed it, otherwise the first person in `[heal] escalate_to` with
+budget left. A reviewer is sent at most as many pulled pull requests a day as
+they reviewed per day over the last 14 days, rounded up (none if they
+reviewed none). On GitHub the count is the pull requests they reviewed and did
+not author, updated in the window (`reviewed-by:` search). On Azure DevOps it
+is the pull requests in the item's project on which they voted, created or
+closed in the window. A count that cannot be read holds the item. Every hold
+is recorded with its reason.
+
+**Azure DevOps.** Only a project a person named in `[[heal.azure_devops]]`
+(`project = "org/project"`) is worked; a checkout found under the
+`[[heal.org]]` roots is not a hand-in, and an admitted work item of any other
+project is listed in `unplaced` once per project, with its count. A work
+item is worked from the `path` its entry names, or else from the single
+checkout of its project under the `[[heal.org]]` roots. A project with several
+checked-out repositories and no `path` is not worked, because a work item does
+not say which repository it changes. Naming a project also enables the loop by
+itself. Before a work item is selected, its `ArtifactLink` relations are read:
+a linked pull request that is active, in any project, or whose status cannot
+be read, covers it, as does an active pull request of the project whose title
+names `#N`. The work item is re-read before the session, and the project's visibility decides its tier
+(private: maintainer; otherwise public, which never seeds a session). The pull
+request opens through the Azure DevOps forge client and mentions the work
+item as `#N` in its description. A pulled item that fails posts nothing on its tracker. After two
+failed attempts it is handed to a person with a comment (on GitHub also the
+human label and the `escalate_to` assignees), and no frontier run is offered.
+
+A target whose listing fails starts nothing, so the sweep goes on to the next
+one. A pulled item whose session could not be seeded backs off like any failed
+attempt. When a pulled item cannot start because of this machine's
+configuration (no coder the routing rules allow), pulling stops for an hour
+and the status says why, because every other item would fail the same way.
+
+`car heal status` shows the last pull sweep: whether there was room and why,
+the budget of each reviewer it read, each held item with its reason, and
+admitted items with no checkout to work from.
 
 ## Deterministic detectors
 

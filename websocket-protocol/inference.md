@@ -4,6 +4,23 @@
 
 ### inference (additional)
 
+The authenticated personal built-in assistant's fixed collaboration transport may add
+`collaboration_context: { api_base, account_id, organization_id }` to `infer`.
+The daemon validates this complete tuple against the currently held certificate
+before assigning trusted inference ownership. `GenerateRequest.work_context`
+remains serde-skipped: serialized clients and model arguments cannot set it.
+Scoped calls reject personal `context_query`, do not inject or learn from the
+connection's personal memory/chat history, and partition inference caches by the
+validated context. The private governed turn supplies its own context memory.
+The registry, connection binding, declared models and custom method scopes do
+not change; a missing/replaced context fails instead of falling back.
+
+For a buffered `infer` call, pass `explain_route: true` to include the
+optional `routing_reason` in the result when the daemon recorded the
+selection of the model that answered. A result obtained by fallback uses
+the existing typed `fallback_from` hops and local last-resort indicator.
+`car infer --explain` presents this information on stderr.
+
 #### `rerank`
 - **Params**: full `RerankRequest` JSON: `{ query, documents: [...], model?, top_n?, instruction? }`
 - **Returns**: `{ ranked: [{index, score, document}, ...], model_used }`

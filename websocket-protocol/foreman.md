@@ -8,6 +8,9 @@ The Foreman pattern decomposes a coding goal into a footprint-annotated,
 scheduled subtask plan, then (in a later surface) farms the plan out to external
 coding CLIs in isolated git worktrees and verifies the integrated result. The
 soundness boundary is the merge-verify gate; the footprint scheduler is advisory.
+
+Distributed runs use the individual dispatch deadlines in place of the generic RPC wall clock. During a distributed run, the daemon sends the caller `foreman.dispatch_active` with the request ID in `params.id` while it waits for a remote subtask. Each notification renews the client’s four-hour silence limit for that call. The remote request has its own deadline based on the worker’s advertised limit, plus one minute for the reply. Older workers that omit the limit still apply their own ceiling.
+
 See `docs/proposals/verified-parallel-coding-orchestrator.md`.
 
 #### `foreman.plan`

@@ -292,6 +292,11 @@ echoes it; the daemon forwards it unchanged.
   **`agents.chat.approve`** `{ session_id, approval_id, decision }` or
   `host.resolve_approval`; both route to the parked `agent.chat.approve`
   handler. Non-terminal — the agent resumes the stream after resolution.
+  When the built-in assistant honors a selected folder for the turn,
+  `working_folder` is the absolute folder where relative paths start. The
+  daemon mirrors it into the approval ledger so both views can show the
+  destination. `scope.repository_root`
+  continues to identify the action's governance root.
   An answer can be remembered only for a web search (`web_search`) by the
   built-in assistant. An approval for one carries, all together,
   `permission_kind` (always `browse_web`), `purpose` (the fixed sentence
@@ -349,7 +354,11 @@ echoes it; the daemon forwards it unchanged.
   `desktop_actions_omitted`), and the existing `completion`
   object with the six always-present nullable software stages
   `local_verification`, `remote_main`, `ci_cd`, `deployment`, `health`,
-  `production_browser_proof`. `ungrounded_claims?: string[]` is absent
+  `production_browser_proof`. An ordinary turn may also carry
+  `file_readback: string | null`, the redacted filename after a successful
+  write and full read of the same path. The daemon compares paths before
+  redaction. This field attests to the two operations, not byte equality.
+  `ungrounded_claims?: string[]` is absent
   on the goal-turn shape. A host lists the recorded software stages
   beside the desktop actions (a turn can carry both), and shows
   `desktop_actions_omitted` as a count of actions the turn ran that the

@@ -54,6 +54,12 @@ inventory is the operator's. Removal is host-only.
 - **Params**: `{ session?: string }`: one recorded session, ended or not. Without it, every ended session that left something.
 - **Returns**: `{ docker, sessions: [{ session, cwd, started_ms, ended_ms, items, total_bytes, removable_bytes }], note }`. `items[]`: `{ kind: "container" | "volume", id, detail, size_bytes, removable, kept_because }`. Offered for removal (`removable: true`): a stopped container, or an anonymous volume no container uses, of an ended session. Never offered: running containers, named volumes (reported only), anything of a live session.
 - Refused with `no recorded coding session` when `session` names none.
+- Without `session`, the reply also carries `folders` and `folders_note`: the folders CAR made for coder runs (`<coder state>/worktrees/<run id>`). `folders[]`: `{ kind: "coder_run", path, run, size_bytes, last_write_ms, safe_to_reclaim, saved_as, kept_reason, kept_because }`. `size_bytes` is allocated disk space; `last_write_ms` is the newest file change outside `.git` and build output, `null` when the folder holds no such file. With `session`, `folders` is empty.
+  - `safe_to_reclaim: true` needs all of: the run's saved coder session is in a final state (`merged`, `reported`, `failed`, `abandoned`) with its execution recorded as stopped; no process has its working directory in the folder; the tree is clean, with no uncommitted, untracked or ignored non-build file and no unfinished rebase or merge; no stash holds work from its branch; nothing in it was written for 60 minutes; and every commit is on its branch's upstream or, with no upstream, on some remote branch. `saved_as` then says where the commits are.
+  - Otherwise `kept_reason` is one of `run_live`, `no_run_record`, `process_inside`, `processes_unknown`, `uncommitted_changes`, `stash`, `unpushed_commits`, `no_upstream`, `recently_written`, `other_checkouts`, `submodules`, `object_borrowers_unknown`, `not_a_checkout`, `repository_gone`, `unreadable`, and `kept_because` is the same reason as a sentence. A run recorded as live is `run_live` whatever its files look like. `other_checkouts` is a folder that is itself a repository other checkouts are linked to: removing it would break them, whatever state they are in. `submodules` is a folder with an initialized or retained submodule, whose own commits and stashes are not read. `repository_gone` is a folder whose `.git` is a file naming a git directory that does not exist (a linked worktree whose repository was deleted or moved): git can say nothing about it, so its files are treated as existing only there, and it is never called safe.
+  - Folders are reported only. No method removes one, `machine.leftovers.remove` refuses a folder path like any id it did not offer, and nothing removes them automatically.
+  - CAR Link's checkouts (`<state root>/link/checkouts`) are not listed: CAR Link creates and removes them and keeps the record of which incidents are open.
+  - Sizing walks every file in each folder, so the reply takes longer the more the run folders hold: about 3 seconds for 29 folders holding 15 GB on an operator Mac.
 - Nothing is removed by this method; `machine.leftovers.remove` removes what it offers.
 - CLI `car machine leftovers [--session <id>] [--json]`.
 
@@ -98,5 +104,7 @@ commands.
   - When the daemon has not sampled yet, or its last sample is older than `stale_after_ms`, the call samples once before answering.
 - Local only: peers see the rating in the fleet inventory, never these numbers.
 - **FFI**: `machineCapacity()` (Node) / `machine_capacity()` (Python).
+
+A folder containing its common Git object store is always kept with the machine-readable reason `object_borrowers_unknown`: Git has no reverse index of external repositories borrowing its objects through alternates. A pushed parent does not make retained submodule repositories safe; any non-empty `modules` directory under its Git or common directory keeps it with `submodules`, including deinitialized and nested modules. This remains report-only; neither reason authorizes deletion.
 
 {% endraw %}

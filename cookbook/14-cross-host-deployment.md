@@ -65,6 +65,42 @@ not ship a token-distribution mechanism — just the client-side consumption.
 A token transferred via `ssh ... cat ...` typically has a trailing newline;
 `read_for_client` trims it automatically.
 
+A remote daemon gets a token only when you supply one explicitly. There are
+two ways: `$CAR_AUTH_TOKEN`, or the token argument of the UniFFI daemon
+client's explicit-token constructor (`with_url(url, auth_token)` in Swift and
+Kotlin), which pins that token for the connection. Without either, the client
+sends nothing to a non-loopback `CAR_DAEMON_URL` and an auth-enabled daemon
+refuses the connection with `-32001 auth required`: the client host's own
+local token file is never sent off the machine.
+
+"Off the machine" is decided by the address the socket actually connected to,
+not by how the URL is spelled. `127.0.0.0/8`, `::1` and the IPv4-mapped form
+`::ffff:127.0.0.1` are loopback; `::ffff:10.0.0.1`, `0.0.0.0` and a
+zone-qualified IPv6 address are not. A loopback forward you set up yourself,
+such as `ssh -L 9100:localhost:9100 user@daemon.example.invalid` or a local
+relay, is a loopback peer, and the forward carries whatever a client sends to
+wherever it leads.
+
+Two different local tokens can go through such a forward:
+
+- **The client token.** An ordinary client (`car` commands that are not
+  host management, and the SDKs) sends this machine's local token unless
+  `$CAR_AUTH_TOKEN` is set. Setting `$CAR_AUTH_TOKEN` to the remote daemon's
+  token stops that.
+- **The host-management token.** The `car` commands that manage a host read
+  this machine's host-management token file and send it to any loopback daemon
+  URL, **whatever `$CAR_AUTH_TOKEN` says**. `$CAR_AUTH_TOKEN` does not stop
+  it. These include `car ui` (its sign-in and sign-out), `car models pull`,
+  `adopt`, `remove` and `register`, installing, starting, stopping and
+  uninstalling agents, `car runs cancel`, `car sync enable`, `car spend
+  --limits` and `car concierge maintain`.
+
+So never point a host-management command at a loopback forward or relay: it
+hands this machine's host-management token to the far end. Run host
+management on the daemon's own machine (over `ssh`, for example) instead. Point
+an ordinary client at a forward only with `$CAR_AUTH_TOKEN` set to the remote
+daemon's token.
+
 ### Token rotation
 
 The daemon mints a fresh token on every launch and deletes the file on graceful

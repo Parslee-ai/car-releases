@@ -113,7 +113,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   before.
 - **The person's pending asks (`pending: true`).** Every ask waiting on the
   person signed in here, oldest first:
-  `{ count, asks: [PendingAsk], unavailable?: [{ source, org, sentence }] }`.
+  `{ count, asks: [PendingAsk], unavailable?: [{ source, org, sentence, parslee_sign_in? }] }`.
   `count` is the length of `asks`. Each `PendingAsk` is
   `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote? }`:
   - `id` is what `host.resolve_approval` takes as `approval_id`. A ledger
@@ -161,6 +161,8 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   - `unavailable` names a source that could not be read just now (an
     organization's shared work board, or `lattice`, with no `org`, for the
     Lattice request ledger); its asks are missing from `asks`, not answered.
+    A row whose source failed because the Parslee sign-in has to be redone
+    also carries `parslee_sign_in` (`signed_out` or `expired`).
   - Only the person's own two surfaces read it: the host client and the
     signed-in dashboard. Any other session is refused with a JSON-RPC error
     ("Only the person answers their own asks…").

@@ -44,8 +44,20 @@ Daemon URL override: ``CAR_DAEMON_URL=ws://...`` (default
 ``ws://127.0.0.1:9100``).
 """
 
+import sys
 from types import ModuleType
 from typing import Any, Callable, Dict, List, Literal, NoReturn, Optional, TypedDict, Union, overload
+import sys
+
+if sys.version_info >= (3, 11):
+    from typing import NotRequired
+else:
+    from typing_extensions import NotRequired
+
+if sys.version_info >= (3, 11):
+    from typing import NotRequired
+else:
+    from typing_extensions import NotRequired
 
 # Importable, versioned agent-loop helper: ``import car_runtime.agent_loop``.
 # Its ``run_agent`` outcome includes ``run_id: str | None``; pass a non-null id
@@ -260,11 +272,14 @@ class SpendStatusParams(TypedDict, total=False):
     refusal rows.
 
     The same optional ``agent`` (a bare agent id or a full meter key such as
-    ``agent:<id>``, ``operator``, ``car:<purpose>``) is accepted by
+    ``agent:<id>``, ``operator``, ``car:<purpose>``, ``worker:<handle>``,
+    ``declarative:<id>``, ``credential:<id>``) is accepted by
     ``events.query`` and ``events.cost_by_agent``: with it, both read that
     principal's durable call ledger (``inference_metered`` and
     ``model_call_refused`` rows) instead of the connection's in-memory log,
-    under the same visibility rule. Without it they behave as before."""
+    under the same visibility rule. An outside credential's session names
+    itself by its agent id or by ``credential:<id>``, the key its own model
+    calls are billed to. Without it they behave as before."""
 
     agent: str
 
@@ -376,7 +391,7 @@ or from one held reason to another) comes back as a ``CollabDeliveryUpdate``."""
 
 CollabSendReason = Literal[
     "not_on_car", "recipient_offline", "parslee_unreachable", "signed_out", "awaiting_key", "holders_unknown", "sending", "directory_unreadable", "parslee_busy",
-    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread",
+    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "invalid_surface", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread",
     "no_receipt",
 ]
 """Why a send stands where it does (``None`` exactly when ``delivered``).
@@ -401,7 +416,11 @@ class CollabSendResult(TypedDict):
     minted for it. ``collab.message`` again with it returns this send's
     current state (that is how a retry works); it never sends twice."""
     message_id: Optional[str]
-    """The backend's id for the message; ``None`` when nothing was kept."""
+    """The backend's id for the message; ``None`` when nothing was kept.
+    A collaboration post sent with ``surface`` that went without it (a
+    member's CAR can't read surface records yet) also carries
+    ``surface_sentence``, saying so; the body was posted."""
+    surface_sentence: NotRequired[str]
 
 
 class CollabDeliveryUpdate(TypedDict):
@@ -433,6 +452,50 @@ CollabNotice = TypedDict(
 """A membership warning, in ``collab.read``'s ``notices`` and in
 ``collab.conversation``. ``with`` names who the conversation is with, as
 ``collab.who`` does."""
+
+CollabInviteNotSentNotice = TypedDict(
+    "CollabInviteNotSentNotice",
+    {
+        "type": Literal["notice"],
+        "kind": Literal["invite_not_sent"],
+        "collaboration": str,
+        "person": str,
+        "account": Optional[str],
+        "reason": Optional[str],
+        "sentence": str,
+        "at_ms": int,
+    },
+)
+"""Raised only to the person who started a collaboration when someone named
+in ``collab.start``'s ``members`` couldn't be invited, in ``collab.read``'s
+``notices``. ``reason`` is Parslee's refusal as a sentence."""
+
+CollabInviteStatus = Literal["invited", "already_invited", "already_member", "added", "failed", "unknown"]
+"""What ``collab.invite`` decided happened to the invitee, decided once from
+who the collaboration's signed membership history says is in it after the
+write. Exactly these six; decide from ``status``, never from ``sentence``.
+``invited``: this call invited them. ``already_invited``: invited before and
+not yet in it; no second invitation is sent. ``already_member``: already in
+it. ``added``: this call added them directly (one of your sessions, or your
+assistant). ``failed``: nothing was invited, and ``reason`` says why.
+``unknown``: Parslee took the write but who is in it can't be established,
+and ``reason`` says why."""
+
+
+class _CollabInviteResultBase(TypedDict):
+    collaboration: str
+    status: CollabInviteStatus
+    sentence: str
+
+
+class CollabInviteResult(_CollabInviteResultBase, total=False):
+    """The answer of ``collab.invite`` (``collab_invite`` returns it as a JSON
+    string). ``collaboration`` is the handle. ``reason`` is present exactly
+    when ``status`` is ``failed`` (why nothing was invited) or ``unknown``
+    (why the result can't be told), as a sentence."""
+
+    reason: str
+
 
 CollabDeparture = TypedDict(
     "CollabDeparture",
@@ -468,8 +531,8 @@ CollabConversationPage = TypedDict(
     {"with": str, "entries": List[Dict[str, Any]], "more": bool, "next": Optional[str]},
 )
 """The answer of ``collab.conversation``: one page, oldest first. Each
-entry's ``type`` is ``received`` (``state`` ``opened``, ``not_yet_available``
-or ``unopenable``; ``writer`` ``left`` or ``removed`` when the writer is no
+entry's ``type`` is ``received`` (``state`` ``opened``, ``not_yet_available``,
+``unopenable`` or ``for_another_session``; ``writer`` ``left`` or ``removed`` when the writer is no
 longer a current member, absent otherwise; ``former_member`` is reserved and
 nothing produces it yet), ``sent`` (with
 ``status``, ``reason``, ``sentence`` and ``client_id``), ``notice``,
@@ -900,6 +963,12 @@ class CarRuntime:
     def board_decline(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `board.decline` (operator).
 
+    def board_edge_add(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `board.edge_add` (operator).
+
+    def board_edge_remove(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `board.edge_remove` (operator).
+
     def board_handoff(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `board.handoff` (operator).
 
@@ -1002,6 +1071,9 @@ class CarRuntime:
     def collab_ack(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.ack` (operator).
 
+    def collab_contexts(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.contexts` (agent).
+
     def collab_conversation(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.conversation` (operator).
 
@@ -1010,6 +1082,33 @@ class CarRuntime:
 
     def collab_decline(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.decline` (operator).
+
+    def collab_goal(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal` (operator).
+
+    def collab_goal_assess(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.assess` (operator).
+
+    def collab_goal_check_result(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.check_result` (operator).
+
+    def collab_goal_consent(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.consent` (operator).
+
+    def collab_goal_evidence(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.evidence` (operator).
+
+    def collab_goal_next(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.next` (operator).
+
+    def collab_goal_propose(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.propose` (operator).
+
+    def collab_goal_round(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.round` (operator).
+
+    def collab_insight(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.insight` (operator).
 
     def collab_invitations(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.invitations` (operator).
@@ -1026,6 +1125,9 @@ class CarRuntime:
     def collab_message(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.message` (operator).
 
+    def collab_portfolio(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.portfolio` (operator).
+
     def collab_presence(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.presence` (operator).
 
@@ -1035,8 +1137,17 @@ class CarRuntime:
     def collab_remove(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.remove` (operator).
 
+    def collab_rename(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.rename` (operator).
+
     def collab_start(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.start` (operator).
+
+    def collab_summary(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.summary` (operator).
+
+    def collab_summary_wait(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.summary_wait` (operator).
 
     def collab_wait(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.wait` (operator).
@@ -1629,6 +1740,9 @@ class CarRuntime:
     def spend_costs(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `spend.costs` (operator_only).
 
+    def spend_records(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `spend.records` (agent).
+
     def spend_status(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `spend.status` (operator).
 
@@ -2130,7 +2244,15 @@ class CarRuntime:
         kind-level ``can_receive`` from the current ``reachable`` delivery
         preflight; the send remains authoritative. ``{"organization_directory":
         true}`` adds the colleague directory of the organization this
-        connection is bound to, from what the CAR already holds."""
+        connection is bound to, from what the CAR already holds. A row that is
+        the identity of a coding-assistant session's subagent carries
+        ``subagent: {parent, role}``: the session that spawned it and what kind
+        of subagent it is, and its address ends in that role
+        (``claude-session-0123456789ab.reviewer``), so a message's ``from``
+        says which kind of subagent sent it. ``lattice.nodes`` and
+        ``lattice.find`` rows carry the same ``subagent``, and a ``collab.who``
+        session row carries ``role``. A session and each of its subagents are
+        separate peers with separate inboxes."""
 
     def agents_message_pending(self, request_json: str) -> str:
         """``agents.message.pending`` — peer messages awaiting an operator
@@ -2807,7 +2929,9 @@ class CarRuntime:
         ``dedup_key``, ``phase``, ``round``, ``occurrence``, ``branch`` and
         pull request), the detectors and detection counts,
         ``config_warnings``, the hand-in ``targets``/``orgs``/``rejected``/
-        ``discovered``, and the ``spend_meter``."""
+        ``discovered``, the last idle-pull sweep as ``pull`` (its room,
+        reviewer budgets, held items with why, and admitted items it could not
+        place; absent before the first sweep), and the ``spend_meter``."""
         ...
 
     def heal_run(
@@ -3019,6 +3143,8 @@ class CarRuntime:
         overrides the level derived
         from ``budget_tokens`` (below 4096 low, below 16384 medium, otherwise
         high); ``thinking`` is Qwen3-only and does nothing on remote models.
+        When both recovery passes report usage, ``usage.retained_input_tokens``
+        gives the input size of the retained pass, including cached tokens.
         ``usage.reasoning_tokens`` is present when the provider reports it
         (OpenAI chat and Responses, non-streaming), as a subset of
         ``completion_tokens`` (car-releases#107, #108).
@@ -4598,6 +4724,9 @@ class HostClient:
     def agent_permissions_set(self, params_json: str) -> str: ...
     # Generated host wrapper for `agent_permissions.set`.
 
+    def agent_permissions_set_collaboration_answers(self, params_json: str) -> str: ...
+    # Generated host wrapper for `agent_permissions.set_collaboration_answers`.
+
     def agent_permissions_set_default(self, params_json: str) -> str: ...
     # Generated host wrapper for `agent_permissions.set_default`.
 
@@ -4700,6 +4829,9 @@ class HostClient:
     def collab_agent_rule(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.agent_rule`.
 
+    def collab_guests(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.guests`.
+
     def concierge_maintain(self, params_json: str) -> str: ...
     # Generated host wrapper for `concierge.maintain`.
 
@@ -4747,6 +4879,15 @@ class HostClient:
 
     def diagnostics_secret_store_activity(self, params_json: str) -> str: ...
     # Generated host wrapper for `diagnostics.secret_store_activity`.
+
+    def fleet_session_control(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.session.control`.
+
+    def fleet_session_log(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.session.log`.
+
+    def fleet_sessions(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.sessions`.
 
     def lattice_connect_accept(self, params_json: str) -> str: ...
     # Generated host wrapper for `lattice.connect.accept`.
@@ -4855,6 +4996,9 @@ class HostClient:
 
     def machine_leftovers_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.leftovers.remove`.
+
+    def memory_set_admission_table(self, params_json: str) -> str: ...
+    # Generated host wrapper for `memory.set_admission_table`.
 
     def messaging_config_get(self, params_json: str) -> str: ...
     # Generated host wrapper for `messaging.config.get`.

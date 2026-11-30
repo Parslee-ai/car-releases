@@ -104,6 +104,11 @@ By default the spawned `car_engine::Runtime` is fresh and **registers no tools**
   the resulting `a2ui.surface_updated` events to host subscribers. `routeAuth`
   is also used for the initial send and persisted server-side for later
   `a2ui.action` continuations when a route endpoint is stored.
+  Without `allowUntrustedEndpoint: true`, `endpoint` must be a plain `http`
+  address on this machine, and the send uses no proxy, follows no redirect
+  (a redirect comes back as an error), and resolves a `localhost` name once,
+  refusing it unless every answer is loopback. An owner endpoint in the reply
+  passes the same check or is dropped.
 
 #### `a2a.peers.add` / `a2a.peers.list` / `a2a.peers.remove`
 - Registry of remote A2A peers CAR can **discover** across (`discovery.resolve` resolves a need into a registered peer's advertised skills). File-backed at `~/.car/a2a-peers.json`. Reachable from the language bindings via the generic `a2a_dispatch(method, paramsJson)` proxy.

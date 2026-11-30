@@ -47,6 +47,7 @@ it.
   - `kinds` (array of `EventKind`) — restrict to these kinds (empty = any).
   - `action_id` / `proposal_id` (string) — exact match. `actionId` /
     `proposalId` are accepted as aliases.
+  - `run_id` (string; alias `runId`) — exact run filter, applied before the limit.
   - `since` / `until` (RFC3339 timestamp) — inclusive lower / exclusive upper time bound.
   - `data_matches` (`{ key: value }`) — match events whose `data` contains all
     these string pairs (covers `caller`/`tenant`/`tool`/`gate`/`decision`).
@@ -58,8 +59,10 @@ it.
     principal's call ledger (every model call it made through CAR, daemon-wide)
     instead of this connection's in-memory log: its `inference_metered` rows
     (data: `agent`, `cause`, `call_id`, `model_used`, `model_id`, `tokens_in`,
-    `tokens_out`, `cost_usd`, `cost_source`) and its `model_call_refused` rows
+    `tokens_out`, `cost_usd`, `cost_source`, plus `cache_read_input_tokens` and `cache_creation_input_tokens` when recorded) and its `model_call_refused` rows
     (see [spend](spend.md#spend)), with the other filters applied as usual.
+    Later price corrections are folded into the original settled call before
+    filtering, so each call still appears once and keeps its original timestamp.
     Each row also carries `attempt_id` when the request that made the call
     named one on `infer`, `infer_stream` or `classify`; `data_matches:
     { attempt_id }` then returns exactly that request's rows, one
@@ -68,8 +71,9 @@ it.
     host or operator session may name any principal; a session bound to a
     supervised agent, or an outside credential's session, may name only itself,
     and naming another is refused `-32003` with `data.reason: "not_your_agent"`
-    and recorded in its refusal rows. Without `agent` the method behaves exactly
-    as before.
+    and recorded in its refusal rows. An outside credential's session names
+    itself by its agent id or by `credential:<id>`, the key its own model calls
+    are billed to. Without `agent` the method behaves exactly as before.
   - Unknown keys are ignored, not refused. Sending both spellings of one
     field is an error.
 - **Returns**: `{ count, events }` — the matching events, most-recent-first.

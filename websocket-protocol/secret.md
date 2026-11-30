@@ -5,11 +5,26 @@
 ### secret
 
 #### `secret.put`
-- **Params**: `{ service?: string, key: string, value: string }`
+- **Params**: `{ service?: string, key: string, value?: string, sync_with_my_devices?: boolean }`
 - **Returns**: success indicator
+- A successful personal-sync mutation includes `sync_queued: true`.
 - Uses the OS keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). On a Linux machine with no Secret Service, it keeps one owner-only file per key under `~/.car/secrets/` (directory `0700`, files `0600`); a key file with wider permissions is refused with the fix `chmod 600 <file>`.
+- For `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` under
+  service `car`, an operator can set `sync_with_my_devices: true` to opt in
+  a key while personal sync is enabled. Supply `value` to store a new key,
+  or omit it to opt in the value already stored locally. Later edits in
+  CarHost Secrets for a synced key also sync. Each copy is encrypted to the
+  recipient device before it enters the encrypted personal journal. CAR uses
+  the active account’s current Parslee device directory for each pass. A
+  newly enrolled CAR may wait for another enrolled CAR to send its copy.
+  The native CLI exposes the same operation as
+  `car secrets put NAME --sync-with-my-devices`, with the new value on stdin
+  or with empty input to share a locally stored key.
 - `key: "openrouter"` is a convenience alias for `OPENROUTER_API_KEY` on put/get/delete/status. Values are never returned by list/status; changing this pasted slot supersedes any pending OpenRouter OAuth flow but never deletes the separate OAuth credential.
 - The exact daemon-owned OAuth slot (`service: "car"`, `key: "OPENROUTER_OAUTH_API_KEY"`) is reserved on the generic surface: `secret.put`, `secret.get`, and `secret.delete` fail with `reserved_private_secret`. Use `openrouter.auth_start` / `openrouter.disconnect`; status/list remain metadata-only and never return its value. The authenticated local-operator broker described below is an internal exception so the CLI's own provider resolver can load this credential.
+- Host callers may pass `{"include_quota": true}` to `openrouter.status` to fetch the active personal credential’s account-wide OpenRouter free-request counter. The optional `free_quota` object reports `state: "available"` with `used`, `limit`, `remaining` for the current UTC day and `observed_at`, or `credential_unavailable` / `unknown`. The default status call makes no provider request. `car keys openrouter-quota` prints the quota object and returns a nonzero exit status when the count is unavailable. The daemon also schedules a nonblocking refresh at most every 30 seconds while handling automatic text inference eligible for personal remote inference. No credential means no provider request. A successful quota read lets automatic text inference consider CAR’s reviewed free OpenRouter routes for the next minute within the same UTC day. CAR rechecks the actual credential and reserves a request before sending. Explicitly named free models can still ask the provider to admit a call, including when the published counter does not apply to that route.
+- The same provider request can populate `key_usage` independently of the account-wide counter. It reports `state: "available"`, `observed_at` and optional `usage_credits` and `byok_usage_credits` with any observed `daily`, `weekly`, `monthly` and `lifetime` numbers. These are OpenRouter totals for the active key across clients. BYOK usage is shown separately from the usage total. Missing fields are omitted. `credential_unavailable` and `unknown` are reported independently of `free_quota`.
+- `credit_limits` reports `state: "observed"` with `observed_at`, per-key `key_limit`, and optional `effective_budget`, or `credential_unavailable` / `unknown`. The key limit distinguishes `configured` (limit in credits plus remaining credits and reset period when supplied), `not_configured`, and `unknown`. The effective paid budget reports dollar limit, remaining dollars and the provider's reset instant when supplied. These are provider limits. The account's credit balance and CAR spend authorization are separate.
 - The Parslee-owned service-`"car"` slots are reserved by the same generic boundary:
   `PARSLEE_ACCESS_TOKEN`, `PARSLEE_REFRESH_TOKEN`,
   `PARSLEE_ACCESS_TOKEN_EXPIRES_AT`, `PARSLEE_API_BASE`,
@@ -36,6 +51,10 @@
 - **Params**: `{ service?: string, key: string }`
 - **Returns**: success indicator
 - The reserved and credential-destination slots under `secret.put` are refused here the same way.
+- Deleting a synced provider key from CarHost Secrets queues a deletion for
+  the enrolled CARs that applied that key. The native CLI supports
+  `car secrets delete NAME --sync-with-my-devices`. Revoke a credential at its
+  provider to invalidate copies that a device already received.
 
 #### `secret.status`
 - **Params**: `{ service?: string, key: string }`
@@ -46,6 +65,8 @@
 - **Returns**: `boolean` — whether the OS keychain is reachable
 
 #### `secret.list`
+- `synced_provider_keys` lists the names of selected provider keys on this
+  account without their values. Use `sync.status` for local catch-up status.
 - **Params**: `{}`
 - **Returns**: `{ secrets: [{ service: string, key: string, exists: boolean | null }] }`
 - Lists the **names** of secrets stored through the FFI/CLI/WS surface — never the values. Backed by the `~/.car/secret_index.json` name index (the OS keychain has no portable enumeration), with each name joined to a live existence check (`exists` is `null` when the backend couldn't be probed). CAR-internal secrets written directly to the keychain (connector OAuth tokens, browser session refs) are deliberately absent.

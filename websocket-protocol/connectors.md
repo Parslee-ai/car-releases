@@ -64,6 +64,7 @@ See `docs/proposals/remote-mcp-connectors.md`.
   through the client.
 - The GUI opens `authorize_url`, captures `code` (verifying `state`), then
   calls `connectors.complete_authentication`.
+- CarHost for macOS supports `car://oauth/callback` for providers that register that exact redirect. In the OAuth connector setup, enable **Return to CAR with car://** after the provider confirms support. CarHost accepts callbacks only for a sign-in it started and routes each response once by state. Agents use the resulting CAR connector without hosting a callback or receiving tokens.
 
 #### `connectors.complete_authentication`
 - **Params**: `{ state: string, code: string }`

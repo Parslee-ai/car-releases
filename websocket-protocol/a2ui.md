@@ -12,11 +12,11 @@ messages whose `version` is `"v0.9"` or `"v0.9.1"` and rejects any other. CAR
 stamps `"v0.9"` on what it authors — valid v0.9.1, and accepted by CAR releases
 from before v0.9.1 support, which reject `"v0.9.1"`. The A2UI MIME type is
 `application/a2ui+json`.
-The renderer supports the CAR-advertised A2UI basic catalog (24
+The renderer supports the CAR-advertised A2UI basic catalog (25
 components): `Text`, `Row`, `Column`, `List`, `Card`, `Divider`, `Button`,
 `TextField`, `CheckBox`, `ChoicePicker`, `Select`, `Slider`, `Image`, `Icon`,
 `Video`, `AudioPlayer`, `DateTimeInput`, `Chart`, `File`, `FilePicker`,
-`Spacer`, `Badge`, `Tabs`, and `Modal`.
+`Spacer`, `Badge`, `Tabs`, `Modal`, and `Table`.
 
 #### `a2ui.capabilities`
 - **Params**: `{}`
@@ -44,7 +44,12 @@ components): `Text`, `Row`, `Column`, `List`, `Card`, `Divider`, `Button`,
   carries A2A `taskId` / `contextId`, or if `owner` is supplied, the surface
   records that routing target. Supplying a trusted loopback `endpoint` lets
   later `a2ui.action` calls continue the originating A2A task automatically.
-  Non-loopback endpoints require `allowUntrustedEndpoint: true`. Optional
+  Non-loopback endpoints require `allowUntrustedEndpoint: true`, and so does
+  an `endpoint` on `owner`: without the opt-in, an owner endpoint that is not a
+  plain `http` address on this machine is dropped, so `a2ui.action` never sends
+  to it. Without the opt-in, actions are delivered with no proxy, no
+  redirects, and a `localhost` name resolved once and used only when every
+  answer is loopback. Optional
   `routeAuth` supports `{ "type": "bearer", "token": "..." }` or
   `{ "type": "header", "name": "...", "value": "..." }` and is stored only on
   the server.

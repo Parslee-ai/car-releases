@@ -878,7 +878,7 @@ car auth logout                      # revoke the refresh tokens at Parslee, the
 | `--callback-port` | `53682` |
 | `--provider` | `microsoft` \| `google` |
 
-`car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`.
+`car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707).
 
 > **Daemon-first consequence:** request-time readers such as `auth.status`, `parslee.auth`, and Parslee inference pick up the new V2 credentials on their next call; `access_token_refreshing` applies the shared `REFRESH_SKEW_SECS` refresh window. `auth.switch_org`, `auth.status` and `parslee.auth` refresh `ServerState.parslee_session` for the same login. Restart `car-server` only when the account or authority changes (a session for a different login is refused and the first stays) or Parslee sync initialization must change.
 
@@ -3699,7 +3699,7 @@ Since v0.8 the FFI bindings (`car-ffi-napi`, `car-ffi-pyo3`) are thin WebSocket 
 match infer_via_daemon_once(&url, req).await {
     Ok(result) => Some(Ok(result)),
     Err(err) if is_daemon_unreachable(&err) => {
-        if start_daemon_background(daemon_port()).is_ok() {
+        if start_daemon_background().is_ok() {
             for _ in 0..20 {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 // retry infer_via_daemon_once ...
@@ -6288,10 +6288,10 @@ An `A2uiEnvelope` has `version` (default `"v0.9"`; `"v0.9.1"` is also accepted �
 The only supported catalog id is `https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json` (the id the v0.9.1 `catalog.json` itself declares). `createSurface` also accepts `https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json`, the URL the v0.9.1 protocol document's examples use, and stores the canonical id.
 
 - **Layout:** Column, Row, Card, Divider, Spacer, Tabs, Modal, List
-- **Content:** Text (variant `title`/`subtitle`/`body`/`caption`), Image, Icon, Video, AudioPlayer, Chart, File, Badge
+- **Content:** Text (variant `title`/`subtitle`/`body`/`caption`), Image, Icon, Video, AudioPlayer, Chart, File, Badge, Table (`columns` + `rows`, drawn as a native table)
 - **Forms (two-way bound):** Button, TextField, CheckBox, ChoicePicker, Select, Slider, DateTimeInput, FilePicker
 
-> **GOTCHA — emitting any component outside the 24 returns `UnsupportedComponent`.** Custom catalogs are a planned follow-up. The authority is `car-a2ui::supported_components()` (24 entries); the conformance corpus (`car-a2ui/tests/conformance-corpus.json`) carries one case per component, and a test asserts the two stay in lockstep.
+> **GOTCHA — emitting any component outside the 25 returns `UnsupportedComponent`.** Custom catalogs are a planned follow-up. The authority is `car-a2ui::supported_components()` (25 entries); the conformance corpus (`car-a2ui/tests/conformance-corpus.json`) carries one case per component, and a test asserts the two stay in lockstep.
 
 #### Data binding (JSON-pointer references)
 
@@ -7050,7 +7050,7 @@ The `car` binary (defined in `car-rs/crates/car-cli/src/main.rs`) is the native 
 
 Since v0.8, CAR is daemon-first, and the CLI reflects it. Inference and agent-lifecycle commands are **thin WebSocket clients** to a singleton `car-server` daemon (default `ws://127.0.0.1:9100/`, resolved by `car_proto::daemon::daemon_ws_url()`, overridable via `$CAR_DAEMON_URL`). Two consequences shape everyday use:
 
-1. **The connection handshake is mandatory.** Since the 2026-05 security audit (`car-releases#32`) `car-server` is auth-on by default. Every daemon-bound command sends `session.auth` as its **first WS frame** and awaits success, then sends `server.handshake` with its protocol range, before any application RPC (`auth_handshake.rs`). The token is read by `car_ffi_common::auth_token::read_for_process()`, which honors `$CAR_AUTH_TOKEN` first, then the well-known token file. Inside a supervised agent (`CAR_AGENT_ID` or `CAR_AGENT_TOKEN` set) the command presents the agent credential (`{token, agent_id, attach: false}`) whenever both variables are set, even when `$CAR_AUTH_TOKEN` is set too; with an incomplete agent credential it uses `$CAR_AUTH_TOKEN` if present, never the file, and otherwise fails with an error naming the agent credential. No token present → the auth step is skipped (assumes `--no-auth`), but protocol negotiation still runs. A broken token file, auth rejection, legacy/malformed/mismatched protocol response, close, or timeout fails loudly before the application call. The response wait is bounded by `$CAR_DAEMON_TIMEOUT` seconds (default 30).
+1. **The connection handshake is mandatory.** Since the 2026-05 security audit (`car-releases#32`) `car-server` is auth-on by default. Every daemon-bound command sends `session.auth` as its **first WS frame** and awaits success, then sends `server.handshake` with its protocol range, before any application RPC (`auth_handshake.rs`). The token is read by `car_ffi_common::auth_token::read_for_process(peer)` after the socket connects, which honors `$CAR_AUTH_TOKEN` first, then the well-known token file only when `peer` proves the socket's peer address is loopback (`car_daemon_client::ws_tls::loopback_peer`): a daemon on another machine never receives this machine's local token, however the URL is spelled (car#6005). Inside a supervised agent (`CAR_AGENT_ID` or `CAR_AGENT_TOKEN` set) the command presents the agent credential (`{token, agent_id, attach: false}`) whenever both variables are set, even when `$CAR_AUTH_TOKEN` is set too; with an incomplete agent credential it uses `$CAR_AUTH_TOKEN` if present, never the file, and otherwise fails with an error naming the agent credential. No token present → the auth step is skipped (assumes `--no-auth`), but protocol negotiation still runs. A broken token file, auth rejection, legacy/malformed/mismatched protocol response, close, or timeout fails loudly before the application call. The response wait is bounded by `$CAR_DAEMON_TIMEOUT` seconds (default 30).
 2. **Graceful embedded fallback.** `infer`/`image`/`video`/`embed` and several `models.*` commands try the daemon first via a `try_*_via_daemon` helper, then fall back to an in-process engine (`default_inference_engine_dynamic()`) when `is_daemon_unreachable`. `car infer` goes further: it **auto-spawns** `car-server` (`try_spawn_daemon()`) and retries up to **20 times at 250 ms intervals**. If car-server is not on `PATH`, it prints a singleton-daemon warning (suppress with `CAR_NO_DAEMON_WARNING=1`).
 
 ```rust
@@ -7058,7 +7058,7 @@ Since v0.8, CAR is daemon-first, and the CLI reflects it. Inference and agent-li
 match infer_via_daemon_once(&url, req).await {
     Ok(result) => Some(Ok(result)),
     Err(err) if is_daemon_unreachable(&err) => {
-        if start_daemon_background(daemon_port()).is_ok() {
+        if start_daemon_background().is_ok() {
             for _ in 0..20 {
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 // retry infer_via_daemon_once ...
@@ -7379,7 +7379,8 @@ bare `result`.
 
 ```rust
 // First WS frame on every daemon-bound command
-let token = match car_ffi_common::auth_token::read_for_process() { // after the agent-credential branch
+let peer = car_daemon_client::ws_tls::loopback_peer(socket); // the address actually connected to
+let token = match car_ffi_common::auth_token::read_for_process(peer) { // after the agent-credential branch
     Ok(None) => return Ok(()),                 // no token => daemon is --no-auth; skip
     Ok(Some(t)) => t,
     Err(e) => return Err(format!("read auth token: {e}")),
@@ -7483,7 +7484,7 @@ car permissions domains
 
 ### Cross-host / remote daemon
 
-To drive a remote daemon, pass `--url ws://<host>:9100/` to the lifecycle commands and set `$CAR_AUTH_TOKEN` (honored by `read_for_process()` over the local token file; a supervised agent with both agent variables presents its agent credential instead). Tune `$CAR_DAEMON_TIMEOUT` (seconds, default 30) for the connect-time auth/protocol response waits. Inference commands resolve their URL from `$CAR_DAEMON_URL`.
+To drive a remote daemon, set `$CAR_DAEMON_URL=ws://<host>:9100/` (or pass `--url` to one command) and set `$CAR_AUTH_TOKEN` (honored by `read_for_process(peer)` over the local token file, which is never sent to a socket whose peer is not loopback; a supervised agent with both agent variables presents its agent credential instead). Tune `$CAR_DAEMON_TIMEOUT` (seconds, default 30) for the connect-time auth/protocol response waits. Every command resolves its URL from `$CAR_DAEMON_URL` when it is not given `--url` (`car ui`: `--port`). A daemon that refuses the token gets an error naming the token file or variable the command presented and how to point the command at the daemon that owns it.
 
 ### Environment variables summary
 
@@ -7959,14 +7960,14 @@ node -e "const {CarRuntime} = require('car-runtime'); new CarRuntime().queryFact
 The token-precedence logic is defensive — a shell-quoting bug must not silently disable auth. Empty, whitespace-only, or non-UTF-8 `CAR_AUTH_TOKEN` values are treated as **unset** (fall through to the local file), and a trailing newline from `ssh ... cat token` is trimmed automatically (`car-rs/crates/car-ffi-common/src/auth_token.rs`):
 
 ```rust
-pub fn read_for_client() -> io::Result<Option<String>> {
-    if let Some(env_value) = std::env::var_os(TOKEN_ENV_VAR) {   // CAR_AUTH_TOKEN
-        if let Some(s) = env_value.to_str() {
-            let trimmed = s.trim();
-            if !trimmed.is_empty() { return Ok(Some(trimmed.to_string())); }
-        }
+pub fn read_for_client(peer: Option<LoopbackPeer>) -> io::Result<Option<String>> {
+    if let Some(token) = env_token() {        // CAR_AUTH_TOKEN, trimmed, non-empty UTF-8
+        return Ok(Some(token));
     }
-    read()   // local per-platform file
+    if peer.is_none() {                       // socket not connected to a loopback address
+        return Ok(None);                      // never the local token to another machine
+    }
+    read()                                    // local per-platform file
 }
 ```
 
@@ -8048,7 +8049,7 @@ if auth_enabled {
 |----------|---------|-------|
 | `default_path()` | `io::Result<PathBuf>` | Resolve the per-platform token path |
 | `read()` | `io::Result<Option<String>>` | **Server-side** read of the local token — NOT env-overridable |
-| `read_for_client()` | `io::Result<Option<String>>` | **Client-side** read — `CAR_AUTH_TOKEN` first (trimmed; empty/whitespace/non-UTF-8 = unset), then local file |
+| `read_for_client(peer)` | `io::Result<Option<String>>` | **Client-side** read for a connected socket — `CAR_AUTH_TOKEN` first (trimmed; empty/whitespace/non-UTF-8 = unset), then the local file only with a `LoopbackPeer` (`ws_tls::loopback_peer(&socket)`, or `LoopbackPeer::from_peer_addr` over the connected address), else `None` |
 | `write(token)` / `write_at(path, token)` | — | Atomic `0600` write (Windows ACL-hardened) |
 | `remove()` | — | Idempotent removal on daemon shutdown |
 | `generate()` | `String` | 32-byte base64url-no-pad (43-char) token |

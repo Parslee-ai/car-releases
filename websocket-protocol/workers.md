@@ -72,8 +72,9 @@ spawns nothing and counts nothing.
 (`session.auth { agent_id: <handle>, token }`), every frame it sends passes the
 worker gate first, on every platform. It may call only `session.auth` (its own
 handle and token, nothing else), `server.handshake`, `workers.report`, the
-model calls `infer`, `infer_stream` and `infer.cancel` (its own calls), and
-`secret.get` for the names its bundle declares (see "Handed-over values").
+model calls `infer`, `infer_stream` and `infer.cancel` (its own calls),
+`secret.get` for the names its bundle declares (see "Handed-over values"), and
+`spend.records` for its own call records ([spend](spend.md#spendrecords)).
 Anything else is refused with `-32003`, `data.reason: "not_on_worker_list"`,
 and recorded in the worker's own folder. Binary frames (the voice PCM
 transport) are dropped and recorded the same way. A parameter that names a file or

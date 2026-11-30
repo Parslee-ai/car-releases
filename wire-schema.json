@@ -68,6 +68,7 @@
       "rpc.messages.read.result",
       "rpc.messaging.config.set.params",
       "rpc.models.catalog_snapshot.result",
+      "rpc.models.detect_upgrades.params",
       "rpc.models.search.params",
       "rpc.multiplayer.abandon.params",
       "rpc.multiplayer.get.params",
@@ -269,6 +270,7 @@
         "memory.delete",
         "memory.update_status",
         "messaging.config.set",
+        "models.detect_upgrades",
         "models.search",
         "multiplayer.abandon",
         "multiplayer.get",
@@ -373,7 +375,6 @@
         "metrics.summary",
         "mobile.runtime",
         "models.catalog_snapshot",
-        "models.detect_upgrades",
         "models.list",
         "models.stats",
         "models.update_prefs_get",
@@ -419,7 +420,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 636,
+      "total": 658,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -474,6 +475,7 @@
           "agent_permissions.reset_tool",
           "agent_permissions.revoke_grant",
           "agent_permissions.set",
+          "agent_permissions.set_collaboration_answers",
           "agent_permissions.set_default",
           "agent_permissions.set_observer",
           "agent_permissions.set_tool",
@@ -530,6 +532,8 @@
           "board.claim",
           "board.comment",
           "board.decline",
+          "board.edge_add",
+          "board.edge_remove",
           "board.handoff",
           "board.history",
           "board.list",
@@ -589,18 +593,33 @@
           "collab.accept",
           "collab.ack",
           "collab.agent_rule",
+          "collab.contexts",
           "collab.conversation",
           "collab.conversations",
           "collab.decline",
+          "collab.goal",
+          "collab.goal.assess",
+          "collab.goal.check_result",
+          "collab.goal.consent",
+          "collab.goal.evidence",
+          "collab.goal.next",
+          "collab.goal.propose",
+          "collab.goal.round",
+          "collab.guests",
+          "collab.insight",
           "collab.invitations",
           "collab.invite",
           "collab.leave",
           "collab.list",
           "collab.message",
+          "collab.portfolio",
           "collab.presence",
           "collab.read",
           "collab.remove",
+          "collab.rename",
           "collab.start",
+          "collab.summary",
+          "collab.summary_wait",
           "collab.wait",
           "collab.who",
           "concierge.actions",
@@ -640,6 +659,9 @@
           "feedback.list",
           "fleet.build_job",
           "fleet.composite",
+          "fleet.session.control",
+          "fleet.session.log",
+          "fleet.sessions",
           "fleet.worker.set",
           "foreman.plan",
           "foreman.run",
@@ -821,6 +843,7 @@
           "skills.ingest_distilled",
           "skills.ingest_provisional",
           "skills.list",
+          "spend.records",
           "spend.status",
           "state.exists",
           "state.get",
@@ -891,7 +914,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 636,
+      "total": 658,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -937,6 +960,7 @@
         "agent_permissions.reset_tool",
         "agent_permissions.revoke_grant",
         "agent_permissions.set",
+        "agent_permissions.set_collaboration_answers",
         "agent_permissions.set_default",
         "agent_permissions.set_observer",
         "agent_permissions.set_tool",
@@ -1005,6 +1029,8 @@
         "board.claim",
         "board.comment",
         "board.decline",
+        "board.edge_add",
+        "board.edge_remove",
         "board.handoff",
         "board.history",
         "board.list",
@@ -1070,18 +1096,33 @@
         "collab.accept",
         "collab.ack",
         "collab.agent_rule",
+        "collab.contexts",
         "collab.conversation",
         "collab.conversations",
         "collab.decline",
+        "collab.goal",
+        "collab.goal.assess",
+        "collab.goal.check_result",
+        "collab.goal.consent",
+        "collab.goal.evidence",
+        "collab.goal.next",
+        "collab.goal.propose",
+        "collab.goal.round",
+        "collab.guests",
+        "collab.insight",
         "collab.invitations",
         "collab.invite",
         "collab.leave",
         "collab.list",
         "collab.message",
+        "collab.portfolio",
         "collab.presence",
         "collab.read",
         "collab.remove",
+        "collab.rename",
         "collab.start",
+        "collab.summary",
+        "collab.summary_wait",
         "collab.wait",
         "collab.who",
         "concierge.actions",
@@ -1159,6 +1200,9 @@
         "fleet.build_job",
         "fleet.composite",
         "fleet.inventory",
+        "fleet.session.control",
+        "fleet.session.log",
+        "fleet.sessions",
         "fleet.worker.get",
         "fleet.worker.set",
         "foreman.plan",
@@ -1437,6 +1481,7 @@
         "spend.assign_class",
         "spend.costs",
         "spend.limits",
+        "spend.records",
         "spend.set_limit",
         "spend.status",
         "supervision.decide",
@@ -1955,7 +2000,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Every env name the agent's spec sets. Each value is `<redacted>` except CAR's own session bookkeeping (`CAR_LAUNCHER_PID`, `CAR_LAUNCHER_START`, `CAR_SELF_ENROLLED`, `CAR_ENROLLED_AT_MS`), which holds a pid, a time or a flag. The per-agent token is never present.",
+              "description": "Every env name the agent's spec sets. Each value is `<redacted>` except CAR's own session bookkeeping (`CAR_LAUNCHER_PID`, `CAR_LAUNCHER_START`, `CAR_SELF_ENROLLED`, `CAR_ENROLLED_AT_MS`, `CAR_SESSION_PARENT`, `CAR_SUBAGENT_TYPE`), which holds a pid, a time, a flag, a session's id or a subagent's kind. The per-agent token is never present.",
               "type": "object"
             },
             "handshake": {
@@ -4349,6 +4394,15 @@
                 "null"
               ]
             },
+            "retained_input_tokens": {
+              "description": "Input occupying the retained context when usage spans two reported passes.",
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "total_tokens": {
               "description": "Total tokens (prompt + completion).",
               "format": "uint64",
@@ -4456,7 +4510,7 @@
           "type": "string"
         },
         "stop_reason": {
-          "description": "Why generation stopped. For remote models this is the raw provider string (OpenAI `finish_reason`, Anthropic `stop_reason`, Google `finishReason`). For local Qwen3 hybrid-thinking models the runtime also sets it for its reasoning-recovery path (car-releases#60): `\"thinking_recovered\"` when reasoning consumed the whole token budget inside an unclosed `<think>` block and the runtime retried with reasoning suppressed to produce a direct answer (its `usage` and `latency_ms` then count both passes), or `\"thinking_truncated\"` when even that retry was empty. A model decoded in-process also reports `\"local_decode_timeout\"` ([`LOCAL_DECODE_TIMEOUT_STOP_REASON`]) when the wall-clock ceiling cut the pass short (car#851). `None` for an ordinary local completion or a provider that didn't report one. Always serialized (as `null` when `None`) so the wire contract is stable — see the `inference_result_serializes_*` tests. Use [`InferenceResult::was_truncated`] to detect a cut-short response.",
+          "description": "Why generation stopped. For remote models this is the raw provider string (OpenAI `finish_reason`, Anthropic `stop_reason`, Google `finishReason`). For local Qwen3 hybrid-thinking models the runtime also sets it for its reasoning-recovery path (car-releases#60): `\"thinking_recovered\"` when reasoning consumed the whole token budget inside an unclosed `<think>` block and the runtime retried with reasoning suppressed to produce a direct answer (its `usage` and `latency_ms` then count both passes), or `\"thinking_truncated\"` when even that retry was empty. Gemma 4 on vLLM-MLX can also return `\"thinking_recovered\"` after a partial answer at the token limit. A retry that still hits the limit retains `\"length\"`. Both passes count toward usage and latency. A model decoded in-process also reports `\"local_decode_timeout\"` ([`LOCAL_DECODE_TIMEOUT_STOP_REASON`]) when the wall-clock ceiling cut the pass short (car#851). `None` for an ordinary local completion or a provider that didn't report one. Always serialized (as `null` when `None`) so the wire contract is stable — see the `inference_result_serializes_*` tests. Use [`InferenceResult::was_truncated`] to detect a cut-short response.",
           "type": [
             "string",
             "null"
@@ -6352,6 +6406,13 @@
           "additionalProperties": false,
           "description": "Declared performance expectations. Overridden by observed data once available.",
           "properties": {
+            "concierge_benchmarks": {
+              "description": "Public evaluation evidence for local model setup, independent of the measurements used to calibrate live routing and automatic upgrades.",
+              "items": {
+                "$ref": "#/definitions/BenchmarkScore"
+              },
+              "type": "array"
+            },
             "latency_p50_ms": {
               "description": "Median latency in milliseconds (declared/estimated).",
               "format": "uint64",
@@ -6716,6 +6777,16 @@
         "models"
       ],
       "title": "CatalogSnapshot",
+      "type": "object"
+    },
+    "rpc.models.detect_upgrades.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "refresh_catalog": {
+          "type": "boolean"
+        }
+      },
+      "title": "ModelDetectUpgradesParams",
       "type": "object"
     },
     "rpc.models.search.params": {
@@ -7616,6 +7687,9 @@
             "null"
           ]
         },
+        "sync_with_my_devices": {
+          "type": "boolean"
+        },
         "value": {
           "type": [
             "string",
@@ -7644,6 +7718,9 @@
             "string",
             "null"
           ]
+        },
+        "sync_with_my_devices": {
+          "type": "boolean"
         },
         "value": {
           "type": [
@@ -7674,6 +7751,9 @@
             "null"
           ]
         },
+        "sync_with_my_devices": {
+          "type": "boolean"
+        },
         "value": {
           "type": [
             "string",
@@ -7702,6 +7782,9 @@
             "string",
             "null"
           ]
+        },
+        "sync_with_my_devices": {
+          "type": "boolean"
         },
         "value": {
           "type": [
@@ -7795,6 +7878,13 @@
           "minimum": 0.0,
           "type": "integer"
         },
+        "server_build_id": {
+          "description": "The `YYYYMMDD-sha7` build this daemon was compiled from, or `null` for a build without a stamp. A daemon older than this field omits it, which is how CarHost tells a daemon left behind by an app update.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "server_protocol_version_max": {
           "description": "Newest wire protocol version this daemon speaks.",
           "format": "uint32",
@@ -7819,6 +7909,7 @@
         "client_version",
         "negotiated_capabilities",
         "protocol_version",
+        "server_build_id",
         "server_protocol_version_max",
         "server_protocol_version_min",
         "server_version"

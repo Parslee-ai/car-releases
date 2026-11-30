@@ -71,10 +71,11 @@ the branch `car/heal/<dedup_key>-o<occurrence>`, in a slot leased from the
 checkout's CAR worktree pool when it has one (released as soon as the round
 fails or its pull request merges or closes), otherwise in a worktree under
 `<CAR_HOME>/heal/worktrees/`; heal never pushes to `main` and never touches the
-operator's working tree. A fix the panel approved is queued with GitHub
-auto-merge on its exact reviewed head, and merges only when every required
-check is green. Detector-originated work on `Parslee-ai/car` is the only work
-heal merges.
+operator's working tree. For a detector-originated fix on `Parslee-ai/car`,
+heal can arm GitHub auto-merge after panel approval, passing scoped CI, and a
+clear objection check for the exact reviewed head. GitHub applies its required
+checks. See [Stopping a heal pull request](../self-healing.md#stopping-a-heal-pull-request)
+for an armed pull request while heal is off.
 
 **Healed means the failure stopped.** After the merge heal waits for a daemon
 build that contains the merge commit, then for three live ticks and 24 hours
@@ -97,7 +98,7 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   issue?, slot?, note? }], last_tick_at?, detectors[], detection_count, warning_count,
   critical_count, dismissed_count, notification_refusal_reason?,
   config_warnings[], targets[], orgs[], rejected[{ repo, reason }],
-  discovered[{ repo, checkout?, reason? }], spend_meter }`.
+  discovered[{ repo, checkout?, reason? }], pull?, spend_meter }`.
 - `state` is one of `off`, `blocked`, `idle`, `working`, `awaiting_merge`,
   `verifying` or `escalated`, and `reason` is exactly one sentence saying why.
   A disabled heal and an idle one must not look alike, so the reason is always
@@ -137,6 +138,24 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   and what the last sweep found under the owners (each repository with its
   checkout, or why an owner produced nothing). `heal.status` itself makes no
   network call.
+- `pull` is what the last pull sweep saw (absent before the first):
+  `{ checked_at_ms, room: { open, reason, rating?, working_sessions, slots,
+  store_collected_ms? }, admitted, refused?, budgets[{ reviewer, forge,
+  reviewed, per_day, opened_today }], held[{ key, reason, at_ms }],
+  unplaced[] }`. A pull sweep takes an item nobody labelled when intake said
+  `ready` and its current triage verdict is `still_real` at confidence 0.8 or
+  more, only while `room.open` (capacity `plenty` and fewer of the owner's
+  sessions working than the machine's agent slots), on local models only.
+  `held` lists items that waited and why; each `reason` is a skip object whose
+  `skip` is `on_board` (`item`), `board_unavailable` (`detail`), `no_reviewer`,
+  `over_review_budget` (`reviewer`, `per_day`, `opened_today`) or
+  `reviews_unknown` (`reviewer`, `detail`). `budgets` are this sweep's review
+  budgets per reviewer: `per_day` is the pull requests they reviewed in 14
+  days divided by 14, rounded up. `unplaced` names admitted items with no
+  single checkout to work from, and each Azure DevOps project not named in
+  `[[heal.azure_devops]]` once, with its count. `refused` also carries an
+  hour's pause after a pulled item could not start because of the machine's
+  configuration. See [self-healing](../self-healing.md#idle-driven-pull).
 - `spend_meter` is the spend meter's health, the same object `spend.status`
   and `spend.costs` report: `{ healthy, last_error, clock, zone, zone_source }`,
   or `{ healthy: true, last_error: null, note }` when no supervisor is
@@ -225,10 +244,11 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   method reads that principal's call ledger, every model call it made through
   CAR, daemon-wide, and returns that principal's one row over it, instead of
   folding this connection's in-memory log. A host or operator session may name
-  any principal; a session bound to a supervised agent, or an outside
-  credential's session, only itself (another is refused `-32003`,
-  `data.reason: "not_your_agent"`, and recorded). Without it, the method
-  behaves exactly as before.
+  any principal; a session bound to a supervised agent only itself, and an
+  outside credential's session only itself: its agent id, or
+  `credential:<id>`, the key its own model calls are billed to (another is
+  refused `-32003`, `data.reason: "not_your_agent"`, and recorded). Without
+  it, the method behaves exactly as before.
 - **Returns**: array of `{ agent, calls, tokens_in, tokens_out, cost_usd,
   priced_calls, subscription_calls, unpriced_calls, ambiguous_reports,
   ambiguous_reported_cost_usd }` — the per-agent

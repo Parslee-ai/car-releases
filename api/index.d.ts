@@ -185,6 +185,7 @@ export type CollabSendReason =
   | 'conversations_unavailable'
   | 'duplicate'
   | 'invalid_options'
+  | 'invalid_surface'
   | 'same_owner'
   | 'personal_context'
   | 'not_bound'
@@ -215,6 +216,11 @@ export interface CollabSendResult {
   client_id: string;
   /** The backend's id for the message; `null` when nothing was kept. */
   message_id: string | null;
+  /**
+   * On a collaboration post sent with `surface` that went without it: why
+   * (a member's CAR can't read surface records yet). The body was posted.
+   */
+  surface_sentence?: string;
 }
 
 /** A later change to a send the caller made, in `collab.read`'s `delivery_updates`. */
@@ -242,6 +248,64 @@ export interface CollabNotice {
   at_ms: number;
 }
 
+/**
+ * Raised only to the person who started a collaboration when someone named
+ * in `collab.start`'s `members` couldn't be invited, in `collab.read`'s
+ * `notices`.
+ */
+export interface CollabInviteNotSentNotice {
+  type: 'notice';
+  kind: 'invite_not_sent';
+  /** The collaboration's handle. */
+  collaboration: string;
+  /** Who wasn't invited, as `collab.who` names them. */
+  person: string;
+  account: string | null;
+  /** Parslee's refusal, as a sentence. */
+  reason: string | null;
+  sentence: string;
+  at_ms: number;
+}
+
+/**
+ * What `collab.invite` decided happened to the invitee, decided once from who
+ * the collaboration's signed membership history says is in it after the
+ * write. Exactly these six; decide from `status`, never from `sentence`.
+ * `invited`: this call invited them. `already_invited`: invited before and
+ * not yet in it; no second invitation is sent. `already_member`: already in
+ * it. `added`: this call added them directly (one of your sessions, or your
+ * assistant). `failed`: nothing was invited, and `reason` says why.
+ * `unknown`: Parslee took the write but who is in it can't be established,
+ * and `reason` says why.
+ */
+export type CollabInviteStatus =
+  | 'invited'
+  | 'already_invited'
+  | 'already_member'
+  | 'added'
+  | 'failed'
+  | 'unknown';
+
+/**
+ * The answer of `collab.invite` (the `collabInvite` wrapper returns it as a
+ * JSON string). `reason` is present exactly when `status` is `failed` or
+ * `unknown`.
+ */
+export type CollabInviteResult =
+  | {
+      /** The collaboration's handle. */
+      collaboration: string;
+      status: 'invited' | 'already_invited' | 'already_member' | 'added';
+      sentence: string;
+    }
+  | {
+      collaboration: string;
+      status: 'failed' | 'unknown';
+      /** Why nothing was invited (`failed`) or why the result can't be told (`unknown`), as a sentence. */
+      reason: string;
+      sentence: string;
+    };
+
 /** A message from the other side, in `collab.conversation`. */
 export interface CollabReceivedEntry {
   type: 'received';
@@ -253,8 +317,8 @@ export interface CollabReceivedEntry {
   options: string[];
   in_reply_to: string | null;
   sent_at_ms: number | null;
-  state: 'opened' | 'not_yet_available' | 'unopenable';
-  /** Present for `not_yet_available` and `unopenable`. */
+  state: 'opened' | 'not_yet_available' | 'unopenable' | 'for_another_session';
+  /** Present for every state but `opened`. */
   sentence?: string;
   authority?: 'owner' | 'none';
   /**
@@ -298,6 +362,12 @@ export interface CollabSentEntry {
   status: CollabSendStatus;
   reason: CollabSendReason | null;
   sentence: string;
+  /**
+   * On a collaboration post sent with `surface`: the finished A2UI surface
+   * (`car_a2ui::post_surface`'s, as `a2ui.get` returns one) drawn under
+   * `body`. Stored posts and `collab.read` messages carry it the same way.
+   */
+  surface?: Record<string, unknown>;
 }
 
 /** Messages no device can open any more: one entry, at the start of the oldest page. */
@@ -311,6 +381,7 @@ export type CollabConversationEntry =
   | CollabReceivedEntry
   | CollabSentEntry
   | CollabNotice
+  | CollabInviteNotSentNotice
   | CollabDeparture
   | CollabLostRangeEntry;
 
@@ -457,11 +528,13 @@ export interface SpendMeterHealth {
  * and recorded in that agent's refusal rows.
  *
  * The same optional `agent` (a bare agent id or a full meter key such as
- * `agent:<id>`, `operator`, `car:<purpose>`) is accepted by `events.query` and
+ * `agent:<id>`, `operator`, `car:<purpose>`, `worker:<handle>`,
+ * `declarative:<id>`, `credential:<id>`) is accepted by `events.query` and
  * `events.cost_by_agent`: with it, both read that principal's durable call
  * ledger (`inference_metered` and `model_call_refused` rows) instead of the
- * connection's in-memory log, under the same visibility rule. Without it they
- * behave as before.
+ * connection's in-memory log, under the same visibility rule. An outside
+ * credential's session names itself by its agent id or by `credential:<id>`,
+ * the key its own model calls are billed to. Without it they behave as before.
  */
 export interface SpendStatusParams {
   agent?: string;
@@ -1046,6 +1119,12 @@ export class CarRuntime {
   /** Generated daemon wrapper for `board.decline` (operator). */
   boardDecline(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `board.edge_add` (operator). */
+  boardEdgeAdd(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `board.edge_remove` (operator). */
+  boardEdgeRemove(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `board.handoff` (operator). */
   boardHandoff(paramsJson: string): Promise<string>;
 
@@ -1148,6 +1227,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.ack` (operator). */
   collabAck(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.contexts` (agent). */
+  collabContexts(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.conversation` (operator). */
   collabConversation(paramsJson: string): Promise<string>;
 
@@ -1156,6 +1238,33 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `collab.decline` (operator). */
   collabDecline(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal` (operator). */
+  collabGoal(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.assess` (operator). */
+  collabGoalAssess(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.check_result` (operator). */
+  collabGoalCheckResult(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.consent` (operator). */
+  collabGoalConsent(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.evidence` (operator). */
+  collabGoalEvidence(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.next` (operator). */
+  collabGoalNext(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.propose` (operator). */
+  collabGoalPropose(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.round` (operator). */
+  collabGoalRound(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.insight` (operator). */
+  collabInsight(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `collab.invitations` (operator). */
   collabInvitations(paramsJson: string): Promise<string>;
@@ -1172,6 +1281,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.message` (operator). */
   collabMessage(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.portfolio` (operator). */
+  collabPortfolio(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.presence` (operator). */
   collabPresence(paramsJson: string): Promise<string>;
 
@@ -1181,8 +1293,17 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.remove` (operator). */
   collabRemove(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.rename` (operator). */
+  collabRename(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.start` (operator). */
   collabStart(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.summary` (operator). */
+  collabSummary(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.summary_wait` (operator). */
+  collabSummaryWait(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `collab.wait` (operator). */
   collabWait(paramsJson: string): Promise<string>;
@@ -1777,6 +1898,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `spend.costs` (operator_only). */
   spendCosts(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `spend.records` (agent). */
+  spendRecords(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `spend.status` (operator). */
   spendStatus(paramsJson: string): Promise<string>;
@@ -2518,7 +2642,14 @@ export class CarRuntime {
    * kind-level `can_receive` capability from the current `reachable` delivery
    * preflight; the send remains authoritative. `{"organization_directory": true}`
    * adds the colleague directory of the organization this connection is bound
-   * to, from what the CAR already holds.
+   * to, from what the CAR already holds. A row that is the identity of a
+   * coding-assistant session's subagent carries `subagent: { parent, role }`:
+   * the session that spawned it and what kind of subagent it is, and its
+   * address ends in that role (`claude-session-0123456789ab.reviewer`), so a
+   * message's `from` says which kind of subagent sent it. `lattice.nodes` and
+   * `lattice.find` rows carry the same `subagent`, and a `collab.who` session
+   * row carries `role`. A session and each of its subagents are separate peers
+   * with separate inboxes.
    */
   agentsPeers(requestJson: string): Promise<string>;
   /** `agents.message` — send text to one peer: `{ to, body, summary? }`. The sender is derived server-side. */
@@ -2961,6 +3092,8 @@ export class CarRuntime {
    * - `thinking: "auto" | "on" | "off"` — Qwen3 only; does nothing on
    *   remote models.
    *
+   * When both recovery passes report usage, `usage.retained_input_tokens`
+   * gives the input size of the retained pass, including cached tokens.
    * `usage.reasoning_tokens` is present when the provider reports it
    * (OpenAI chat and Responses, non-streaming) and is a subset of
    * `completion_tokens`. `usage.recovered_cost` (`{ provider_usd,
@@ -3976,7 +4109,9 @@ export class CarRuntime {
    * `work` in flight (each with its `dedup_key`, `phase`, `round`,
    * `occurrence`, `branch` and pull request), the detectors and detection
    * counts, `config_warnings`, the hand-in `targets`/`orgs`/`rejected`/
-   * `discovered`, and the `spend_meter`. */
+   * `discovered`, the last idle-pull sweep as `pull` (its room, reviewer
+   * budgets, held items with why, and admitted items it could not place;
+   * absent before the first sweep), and the `spend_meter`. */
   healStatus(): Promise<string>;
   /** Run one heal tick now (`heal.run`): detect, repair, merge, verify,
    * hand-in issues. Returns the `heal.status` object as JSON. */
@@ -4737,6 +4872,9 @@ export class HostClient {
   /** Generated host wrapper for `agent_permissions.set`. */
   agentPermissionsSet(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `agent_permissions.set_collaboration_answers`. */
+  agentPermissionsSetCollaborationAnswers(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `agent_permissions.set_default`. */
   agentPermissionsSetDefault(paramsJson: string): Promise<string>;
 
@@ -4839,6 +4977,9 @@ export class HostClient {
   /** Generated host wrapper for `collab.agent_rule`. */
   collabAgentRule(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `collab.guests`. */
+  collabGuests(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `concierge.maintain`. */
   conciergeMaintain(paramsJson: string): Promise<string>;
 
@@ -4886,6 +5027,15 @@ export class HostClient {
 
   /** Generated host wrapper for `diagnostics.secret_store_activity`. */
   diagnosticsSecretStoreActivity(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `fleet.session.control`. */
+  fleetSessionControl(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `fleet.session.log`. */
+  fleetSessionLog(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `fleet.sessions`. */
+  fleetSessions(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `lattice.connect.accept`. */
   latticeConnectAccept(paramsJson: string): Promise<string>;
@@ -4994,6 +5144,9 @@ export class HostClient {
 
   /** Generated host wrapper for `machine.leftovers.remove`. */
   machineLeftoversRemove(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `memory.set_admission_table`. */
+  memorySetAdmissionTable(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `messaging.config.get`. */
   messagingConfigGet(paramsJson: string): Promise<string>;

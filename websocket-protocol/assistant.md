@@ -43,6 +43,9 @@ with `session.identity` (which identifies the connected *client*).
   a host that only knows about the name cannot wipe spellings or profile fields
   another surface wrote. Pass `null` to clear `user_name`, `role`,
   `focus_areas`, or `apps`; an empty array also clears an array field.
+- On a CAR using personal Parslee sync, edits made through this method are
+  queued in its encrypted journal. Other CARs on that account apply the
+  latest value for each edited preference and emit `assistant.identity.changed`.
 - The built-in assistant renders non-empty profile fields in an **About the
   person** prompt block. The daemon also upserts the profile into a
   `MemKind::Identity` node so memory recall sees it. That node is deliberately
