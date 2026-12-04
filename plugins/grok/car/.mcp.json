@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "car": {
+      "command": "car-mcp",
+      "env": {
+        "CAR_INVOKED_BY": "grok"
+      },
+      "env_vars": ["CAR_TOOL_SCOPED_RUN"]
+    },
+    "car-collaboration": {
+      "command": "car-mcp",
+      "args": ["--collaboration"],
+      "env": {
+        "CAR_INVOKED_BY": "grok"
+      },
+      "env_vars": [
+        "CAR_HOME",
+        "CAR_DAEMON_URL",
+        "CAR_TOOL_SCOPED_RUN",
+        "CAR_WAKE",
+        "CAR_WAKE_BRIDGE",
+        "CAR_WAKE_BRIDGE_TOKEN",
+        "CAR_WAKE_CONTEXT"
+      ]
+    },
+    "car-local-peers": {
+      "command": "car-mcp",
+      "args": ["--local-peers"],
+      "env_vars": [
+        "CAR_MCP_RUN_TOKEN",
+        "CAR_MCP_RUN_AGENT_ID",
+        "CAR_AGENT_ID",
+        "CAR_AGENT_TOKEN",
+        "CAR_HOME",
+        "CAR_DAEMON_URL",
+        "CAR_MCP_BIND",
+        "CAR_AUTH_TOKEN",
+        "CAR_TOOL_SCOPED_RUN"
+      ]
+    }
+  }
+}

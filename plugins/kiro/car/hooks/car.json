@@ -1,0 +1,34 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "car-policy",
+      "description": "Deny a tool call CAR's policy rejects. Kiro blocks on exit 2.",
+      "trigger": "PreToolUse",
+      "matcher": "shell|execute_bash|fs_write|fs_read|read|write|read_file",
+      "action": {
+        "type": "command",
+        "command": "CAR_HOOK_HOST=kiro car policy-check-hook"
+      }
+    },
+    {
+      "name": "car-board",
+      "description": "Work-board briefing. Kiro adds hook stdout to context only when it says it does.",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "command",
+        "command": "CAR_HOOK_HOST=kiro car board-hook; exit 0"
+      }
+    },
+    {
+      "name": "car-inbox",
+      "description": "Unread collaboration mail after a tool call.",
+      "trigger": "PostToolUse",
+      "matcher": ".*",
+      "action": {
+        "type": "command",
+        "command": "CAR_HOOK_HOST=kiro car peer-inbox-hook; exit 0"
+      }
+    }
+  ]
+}

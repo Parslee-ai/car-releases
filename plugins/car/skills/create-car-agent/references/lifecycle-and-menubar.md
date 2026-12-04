@@ -1,8 +1,8 @@
 # Lifecycle & CarHost menubar visibility — verified mechanism
 
-This is how a finished agent becomes a **supervised, dashboard-visible** agent. Every
-fact here is verified against CAR source (`car-rs/crates/car-registry/src/supervisor.rs`,
-`car-rs/crates/car-server-core/src/handler.rs`, `apps/host-macos/Sources/CarHost/`).
+This is how a finished agent becomes a **supervised, dashboard-visible** agent.
+The public [agents protocol](https://car.parslee.ai/websocket-protocol/agents.md)
+describes registration and lifecycle calls; no source checkout is required.
 
 ## The one-paragraph truth
 
@@ -21,7 +21,7 @@ regardless of run state (it shows `status: "stopped"` until started).
 
 ## The `AgentSpec` (persisted as `~/.car/agents/<id>/manifest.toml`)
 
-Wire names are **snake_case**. `supervisor.rs:139-203`:
+Wire names are **snake_case**:
 
 | JSON key | Type | Required | Default | Notes |
 |----------|------|----------|---------|-------|
@@ -68,7 +68,7 @@ Copy the `context` object as is.
 be a regular file. 6. Execute bit set (POSIX). — So: never scaffold the agent under a
 scratch dir, and let `interpreter` resolve `node`/`python` for you.
 
-## The `agents.*` namespace (handler.rs:584-600)
+## The `agents.*` namespace
 
 | Method | Params | Returns |
 |--------|--------|---------|
@@ -99,7 +99,7 @@ All accept `--url` (default `$CAR_DAEMON_URL`, else `ws://127.0.0.1:9100`).
 
 ## Auto-start on boot
 
-`Supervisor::start_all()` (car-server boot, `car-server/src/main.rs:282-344`) spawns
+On daemon boot, CAR spawns
 every spec with `auto_start: true` that isn't already running. Default is `false`, so by
 default the agent is registered-but-idle until someone runs `car start <id>` or clicks
 Start in CarHost. Pass `--auto-start` to `car_register.py` only if the user wants it up

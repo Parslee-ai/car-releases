@@ -1,0 +1,20 @@
+{
+  "name": "car",
+  "interface": {
+    "displayName": "CAR"
+  },
+  "plugins": [
+    {
+      "name": "car",
+      "source": {
+        "source": "local",
+        "path": "./plugins/car"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "new|load",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car board-hook; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "car collab-goal-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_terminal_command|write|search_replace|read_file|web_fetch|open_page|open_page_with_find",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car policy-check-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car peer-inbox-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car peer-inbox-hook; exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "car collab-goal-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car peer-inbox-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-end-hook >/dev/null 2>&1; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

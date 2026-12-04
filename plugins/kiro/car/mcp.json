@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "car": {
+      "command": "car-mcp",
+      "env": {
+        "CAR_INVOKED_BY": "kiro"
+      }
+    },
+    "car-collaboration": {
+      "command": "car-mcp",
+      "args": ["--collaboration"],
+      "env": {
+        "CAR_INVOKED_BY": "kiro"
+      }
+    },
+    "car-local-peers": {
+      "command": "car-mcp",
+      "args": ["--local-peers"]
+    }
+  }
+}

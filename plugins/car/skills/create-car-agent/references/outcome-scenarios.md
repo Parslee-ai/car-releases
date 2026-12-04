@@ -8,8 +8,8 @@ user in Step 2 become the machine check in Step 5.
 
 The agent, when run once with `--task "<goal>"`, prints a JSON `AgentOutcome` to stdout
 (the harness does this when `--json` is passed). A scenario asserts properties of that
-outcome. Recall the eight `OutcomeStatus` values (wire form, from
-`car-rs/crates/car-ir/src/outcome.rs`):
+outcome. Recall the eight `OutcomeStatus` wire values documented in
+[the bundled loop reference](agent-loop.md#termination--outcomestatus-eight-real-variants):
 
 `success`, `partial_success`, `done` (good — `is_completed()==true`) ·
 `give_up`, `timeout`, `failure`, `stalled`, `no_terminal` (bad —

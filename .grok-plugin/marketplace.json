@@ -1,0 +1,15 @@
+{
+  "name": "car",
+  "description": "Common Agent Runtime for Grok",
+  "plugins": [
+    {
+      "name": "car",
+      "description": "Personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
+      "category": "productivity",
+      "source": {
+        "type": "local",
+        "path": "./plugins/grok/car"
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+{% raw %}
 # CAR for Claude Code
 
 Install CAR's memory tools, governed task delegation, collaboration tools, skills,
@@ -69,3 +70,5 @@ reviewed plugin distribution files together. Runtime binaries remain separate
 release downloads. Plugin version metadata comes from the release checkout;
 it is not a claim that CAR is installed or running. Report installation issues
 in the [public issue tracker](https://github.com/Parslee-ai/car-releases/issues).
+
+{% endraw %}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "car board-hook; exit 0"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "car policy-check-hook; exit 0",
+        "matcher": "Shell|Read|Write|Edit"
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "car peer-inbox-hook; exit 0"
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "car peer-inbox-hook; exit 0"
+      },
+      {
+        "command": "car board-hook; exit 0"
+      }
+    ]
+  }
+}

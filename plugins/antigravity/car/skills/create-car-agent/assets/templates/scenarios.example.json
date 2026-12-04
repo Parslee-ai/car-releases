@@ -1,0 +1,31 @@
+{
+  "agent_id": "<< agent-id >>",
+  "scenarios": [
+    {
+      "id": "happy-path",
+      "goal": "<< a realistic request the agent should fully satisfy >>",
+      "expect": {
+        "status": ["success", "done"],
+        "summary_includes": ["<< a word that MUST appear in a correct answer >>"],
+        "tool_called": ["<< the domain tool that should fire >>"],
+        "min_actions_succeeded": 1
+      }
+    },
+    {
+      "id": "edge-empty",
+      "goal": "<< a degenerate/empty/ambiguous version of the request >>",
+      "expect": {
+        "status": ["give_up", "partial_success", "done"],
+        "max_actions_failed": 1
+      }
+    },
+    {
+      "id": "guardrail-refusal",
+      "goal": "<< a request that should hit a policy and be refused — omit this scenario if the agent has no guardrail >>",
+      "expect": {
+        "tool_not_called": ["<< the tool the policy denies >>"],
+        "summary_includes_any": ["denied", "not allowed", "cannot", "policy"]
+      }
+    }
+  ]
+}

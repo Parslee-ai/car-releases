@@ -1,0 +1,68 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "name": "car-board",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car board-hook; exit 0",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "car-inbox",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car peer-inbox-hook; exit 0",
+            "timeout": 10000
+          },
+          {
+            "name": "car-board",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car board-hook; exit 0",
+            "timeout": 10000
+          },
+          {
+            "name": "car-goal",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car collab-goal-hook; exit 0",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command|write_file|read_file|web_fetch",
+        "hooks": [
+          {
+            "name": "car-policy",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car policy-check-hook; exit 0",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "car-inbox",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car peer-inbox-hook; exit 0",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

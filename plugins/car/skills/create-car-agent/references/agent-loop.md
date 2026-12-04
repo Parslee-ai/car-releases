@@ -71,7 +71,8 @@ consumes `car-ir` `Action` `{ id, type:"tool_call", tool, parameters }`. Mapping
     "parameters": { "path": "x" }, "dependencies": [] } ] }
 ```
 
-Only `actions` is required on a proposal. (Shapes: `car-rs/crates/car-ir/src/actions.rs`.)
+Only `actions` is required on a proposal. See the public
+[Agent IR specification](https://car.parslee.ai/agent-ir-spec.md).
 
 > Production option — **Route B / planner.** Instead of taking the first proposal, you
 > can generate several and keep the best with `rankProposals(candidatesJson, tools?,
@@ -105,7 +106,7 @@ skipped`. Feed each result back into the transcript as a `tool_result` message
 
 ## Termination — `OutcomeStatus` (eight real variants)
 
-The loop ends when you derive an `AgentOutcome` (`car-rs/crates/car-ir/src/outcome.rs`):
+The loop ends when you derive an `AgentOutcome` with the following public wire shape:
 
 ```jsonc
 { "status": "...", "summary": "...", "evidence": [ {kind, description, data} ],
