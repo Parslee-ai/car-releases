@@ -1,0 +1,24 @@
+{
+  "name": "car",
+  "owner": {
+    "name": "Parslee AI",
+    "url": "https://parslee.ai"
+  },
+  "description": "Common Agent Runtime — memory, governed execution, and coding-assistant collaboration.",
+  "plugins": [
+    {
+      "name": "car",
+      "source": "./plugins/car",
+      "description": "Common Agent Runtime — personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
+      "category": "productivity",
+      "tags": [
+        "memory",
+        "governance",
+        "policy",
+        "agent",
+        "sandbox",
+        "multiplayer"
+      ]
+    }
+  ]
+}

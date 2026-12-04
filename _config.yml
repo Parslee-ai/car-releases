@@ -1,0 +1,4 @@
+# Plugin Markdown is installed verbatim by Claude Code, never rendered by Jekyll.
+exclude:
+  - plugins
+  - .claude-plugin

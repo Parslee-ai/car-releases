@@ -1,0 +1,24 @@
+{
+  "name": "car",
+  "displayName": "CAR",
+  "version": "0.67.0",
+  "description": "Common Agent Runtime — personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
+  "author": {
+    "name": "Parslee AI",
+    "url": "https://parslee.ai"
+  },
+  "homepage": "https://github.com/Parslee-ai/car-releases",
+  "repository": "https://github.com/Parslee-ai/car-releases",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "governance",
+    "policy",
+    "agent",
+    "sandbox",
+    "runtime",
+    "multiplayer"
+  ],
+  "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json"
+}

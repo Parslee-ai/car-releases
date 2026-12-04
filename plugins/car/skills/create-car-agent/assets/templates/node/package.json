@@ -1,0 +1,15 @@
+{
+  "name": "car-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An agent on the Common Agent Runtime (CAR).",
+  "main": "agent.mjs",
+  "scripts": {
+    "start": "node agent.mjs --serve",
+    "task": "node agent.mjs --task"
+  },
+  "dependencies": {
+    "car-runtime": "*"
+  }
+}
