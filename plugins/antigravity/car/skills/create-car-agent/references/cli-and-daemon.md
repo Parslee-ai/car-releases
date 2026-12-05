@@ -1,3 +1,4 @@
+{% raw %}
 # Daemon & CLI essentials
 
 CAR is **daemon-first since v0.8**: the Node/Python bindings are thin WebSocket clients
@@ -97,3 +98,5 @@ python3 <skill>/scripts/car_register.py --id my-agent --name "My Agent" \
 car ls --json
 car start my-agent
 ```
+
+{% endraw %}
