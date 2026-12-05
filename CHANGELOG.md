@@ -3,6 +3,2734 @@
 All notable changes are documented in the [GitHub Releases](https://github.com/Parslee-ai/car-releases/releases) for this repo.
 This file is a chronological index linking to each release's full notes.
 
+## [v0.67.0] — 2026-12-05
+
+### Changes
+
+- Seed compacted-away tool receipts from the bound run's receipt journal with `result: None` when resuming an assistant loop after history compaction, restoring grounding and full receipt accounting without duplicating retained turns or crossing runs.
+
+- Emit `coder.baseline_check_finished` (`{ name, passed, duration_ms }`) after each baseline contract check completes in `evaluate_contract_baseline_mode` so live observers and session journals capture per-check baseline wall time distinct from work verification (Part of #2111).
+
+- Coder: when every other check passes and the only checks left are `requires_console` checks refused because the macOS console is locked or absent, the native builder no longer retries them or feeds them back as failures to repair: the session ends waiting on the console, recorded as an `infrastructure` failure that scoring leaves out. `coder.conversation_report` no longer creates the checkpoint store of a work-context conversation that never had one; it reports that store as empty. (car#2192, car#3387)
+
+- Mark Replay 3's `carhost_chat_work_panel_walk` check as `requires_console: true` in `bench/coder-ab/corpora/replay.jsonl` and update `carhost-walk.sh`'s cleanup trap to wait on its owned PID and remove only its own `$WORK` directory on exit, failure, INT, or TERM (#2192).
+
+- Coder contracts: a check can set `requires_console: true` when it drives the macOS interactive console. The runtime reads the console state itself before running it; while the screen is locked, no user session owns the console, or the platform has none, the check is not run and the result is an infrastructure failure, never a product failure for the builder to repair. (car#2192)
+
+- Lattice: connections between two upgraded CARs move to sealing v2 after one listing refresh. Each sealed listing and message is keyed with a fresh ephemeral key plus both CARs' connection keys, so the sending CAR's own stored connection no longer opens what it sent. Each payload is bound to its purpose, and a listing is bound to the request that fetched it. A direct message's routing (recipient, sender node, organization, kind, reply lineage, trace) travels inside the sealed payload instead of in clear A2A metadata. Once the other CAR has moved to v2, a direct message sealed with the old scheme is refused; relayed mail still opens it. A CAR that has not upgraded keeps working on the old scheme. (car#2260)
+
+- `car do --resume` of a run that history compaction trimmed now restores the earlier tool receipts with their params and results, not only that they ran, so those results count when the resumed run's completion check decides whether its answer is supported (car#2662). Before compaction drops a turn, its receipts are written to a per-run file under `journals/receipt-results/`, redacted the same way the tool results `car do` prints are. Each result keeps at most 16 KiB and each call's params at most 4 KiB, with a truncation marker. A run's file stops growing at 4 MiB and is deleted when the run finishes. Each `car do` start deletes files not written for 14 days, then the oldest files once all of them pass 128 MiB.
+
+- **CarHost:** in Build an agent, you can drop or paste images, such as a screenshot of an email, into the answer boxes as context for the build. If you've already picked a build model that can't read images, CarHost says so when you drop. Before the build starts, it checks that the chosen model reads images; Automatic can't promise one, so the review step asks you to pick one. Images go with that one build only and aren't saved with the draft or the agent. At most 20 images, 5 MB each and 11 MB together. An older CAR service that can't take images says so instead of building without them (#2765).
+
+- Attach images as context when starting a native coder or agent build.
+
+- Pass attached build images as temporary files to supported external builders and local Foreman workers.
+
+- CarHost: the Build an Agent screen keeps its builds as a list (`AgentBuilderScreenBuilds`) instead of a single slot, so a later change can keep several unfinished drafts. The single build an earlier CarHost kept moves into the list the first time it's read. **An older CarHost won't see builds kept in the list.** Nothing a person sees changes yet. (car#2766)
+
+- CarHost: the Tools menu shows **Continue building “<name>”** directly under Build an agent when answers were left before a build was sent, with "(N more)" when others are kept. A new agent's answers reopen at the question they were left on. An agent's edit saved with Save as draft opens in Edit with those answers, and the saved agent stays as it is until Save. While the builder is busy, it says so instead of opening something else. (car#2766)
+
+- CarHost: Build an Agent keeps a new agent's answers left partway. They're saved at the question you're on, survive a relaunch, and stay kept when you start another agent. Only a confirmed discard throws one away. `reopen(id)` opens a kept draft where it was left, ready for the sidebar's Continue building row. Builds already sent behave exactly as before. **An older CarHost ignores the new `resumeAt` field.** (car#2766)
+
+- CarHost: leaving the Edit agent screen now offers **Save as draft**. The edit's answers are kept as a draft tied to that agent, beside your other drafts, and the saved agent stays exactly as it is. (car#2766)
+
+- **CarHost interactive Microsoft 365 per-file picker (#2773):**
+  Build an Agent and the saved-agent detail page now display granted Microsoft 365
+  OneDrive and SharePoint Word (`.docx`) and Excel (`.xlsx`) files (`drive_item_grants`),
+  provide an interactive per-file picker to browse/search OneDrive and SharePoint or
+  resolve a sharing link under `Files.ReadWrite.Selected`, and grant or revoke individual
+  files through `declagents.grant_drive_item` and `declagents.revoke_drive_item`.
+  Background grant refreshes fail silently per #8185 while explicit user actions surface
+  clear, actionable errors.
+
+- Record which Microsoft 365 drive items a saved agent may use: new host-management methods `declagents.grant_drive_item` and `declagents.revoke_drive_item` keep a `drive_item_grants` list on the agent, owned by the registry like `enabled` (outside the fingerprint, kept across rebuild and revert, never taken from a caller's spec), for the per-file `Files.ReadWrite.Selected` client (car#2773, piece 2 of 3).
+
+- car-integrations: a Microsoft Graph client that reads and writes one granted OneDrive or SharePoint drive item by id under the per-item `Files.ReadWrite.Selected` scope, with its own device-code consent and its own token (`CAR_MSGRAPH_FILES_TOKEN`). The Contacts / Calendar / Mail sign-in scopes are unchanged and still ask for no `Files.*` scope. The client refuses an item that was not granted to it, or an id that is not a plain Graph id, before sending anything, sends `If-Match` on a write when given an etag, and maps Graph's 401, 403, 404, 412, 423, 429/503 (with `Retry-After`) and 507 to distinct errors. No daemon method or picker uses it yet. (part of car#2773)
+
+- Wire `DeclarativeAgentSpec.drive_item_grants` into saved-agent `OfficeTools` (`read_office_file`, `append_spreadsheet_row`, `fill_word_template`) via `car_integrations::msgraph::files::SelectedFilesClient`, with `If-Match` optimistic locking on live workbook appends, throwaway local scenario-copy isolation during scenario runs, and granted M365 file listings in saved-agent runtime prompts (#2773).
+
+- `car doctor`, run inside a CAR checkout, now reports whether this machine's build governor is installed, current with the checkout, first `cargo` on PATH, and has sccache on PATH. It reads the files only and runs no script; `bash scripts/install-build-governor.sh --check` remains the full check. Outside a CAR checkout it prints nothing. Part of car#2834.
+
+- CLAUDE.md and the `scripts/cargo-shared-target.sh` header no longer describe one machine-wide `~/.cache/cargo-target` as the operator-Mac policy. They say each checkout and pool slot builds into its own target with one shared compile cache, and that the stale-artifact rules apply only where a machine still shares one target (car#2834).
+
+- The local build governor (`scripts/build-governor/cargo`) and its `--check` probe (`scripts/install-build-governor.sh`) now ensure and probe the long-lived `sccache` server right before Cargo executes (including after a build waits in the slot queue) using a durable `TMPDIR` (`CAR_SCCACHE_TMPDIR`, default `/tmp`, with `TEMP`/`TMP` unset), degrade cleanly to uncached if a non-race server start fails, and leave the caller's `TMPDIR` untouched for `cargo`, `rustc`, and tests so later builds no longer fail after an agent harness removes a per-run temporary directory (car#2834).
+
+- Add a native Linux `aarch64` (`manylinux_2_28_aarch64`) Python wheel build leg on `ubuntu-24.04-arm`, ELF architecture verification, an arm64 `smoke-install` pip cell (mirror on nightly, PyPI on stable), and source-commit-gated Linux arm64 wheel verification in `verify-release.sh` and promotion relabeling (Part of #3089).
+
+- `car auth token` prints the local daemon's token for a raw HTTP or WebSocket client (`CAR_AUTH_TOKEN`, or a client's bearer field), decrypting it on Windows where the file holds DPAPI ciphertext. It refuses inside a supervised agent and when the daemon runs with `--no-auth`. `car-mcp` and the SDKs read the token themselves and need nothing. This is the first step toward requiring the MCP credential on Windows too (car#3185).
+
+- On Windows, an MCP request without a credential is now told to send `Authorization: Bearer <output of car auth token>`. It used to be told to send the auth-token file's contents, which on Windows are DPAPI ciphertext and are refused as a bearer.
+
+- **Windows behaviour change:** the daemon's HTTP MCP endpoint (`127.0.0.1:9102/mcp`) now requires a credential on Windows too, as it already did on macOS and Linux. A raw HTTP MCP client that reached `memory_*`, `skill_*`, `resources/*`, `prompts/get` or assistant runs without a bearer now gets a `401`; set its bearer to the output of `car auth token` (or `CAR_AUTH_TOKEN`). `car-mcp`, the plugin and daemon-spawned CLIs already present a credential and need nothing. A daemon started with `--no-auth` keeps token-free access (car#3185).
+
+- Tests: no unit test outside car-registry and car-server-core opens a Supervisor through `Supervisor::with_paths`, which keeps its pid records in the real `CAR_HOME/run`; they open `Supervisor::with_state_root(<temp>)`, and a car-registry check fails a new one. `car-server --agents-manifest` is unchanged: its pid records stay in `CAR_HOME/run`. (car#3340)
+
+- On Linux below 6.12 (Landlock ABI 3 to 5, such as Azure Container Apps), a walled agent can no longer kill its own per-agent init: a seccomp filter added after the wall refuses every route by which the agent's own tree could signal the init (signal 0, which delivers nothing, still answers), so a process that left with `setsid` now ends with the agent's stop, as it does on 6.12 and later. The start's `wall` record and the daemon's `agent wall:` start line name the gap only on a host that refuses seccomp filters (car#3364).
+
+- A worker's start file, `workers/<handle>/worker-starts.jsonl`, no longer grows without bound (car#3374). When a start leaves more than 2,048 rows in it, the file is rewritten with the newest 1,024. A worker that crash-loops just past the restart backoff used to add a row a minute forever. Each row's `seq` still counts every start, so the newest `seq` plus one is how many times the worker ever started. Sessions now read starts by `seq` instead of by byte offset, so a rewrite never strands a reader: a session that missed the starts a rewrite dropped gets one `worker_starts_omitted` event that counts them.
+
+- New daemon method `coder.conversation_report {conversation_id}`: for one of the caller's saved Coder conversations, lists each store on this device that can hold its content (the conversation record, the model checkpoint, and the visible turns in the sync oplog) with entry counts and sizes, and returns none of the content. Read-only. (car#3387)
+
+- Agents: a declarative agent can name fallback models (`fallback_models` when building it). When its saved model fails, the same turn moves to the next one, each move is listed in the run's `model_fallbacks`, and Parslee never stands in. An agent without fallback models runs exactly as before. A supervised agent's declared `models` now also serve its `classify`, `assistants.invoke`, `builder.build` and `foreman.plan` calls; methods that pick their own models (coder, discuss, heal, `foreman.run`, voice turns) are refused for an agent with that list. Each move to the next model is written to the open run's trace as a `model_fallback` record. (car#3401)
+
+- `car_sync::org_granters` adds admin-signed org granter statements and their chain verifier: each statement names an org's granter keys, a sequence number and the hash of the statement it supersedes, signed by an org admin key a device pins when it joins. The verifier refuses a bad signature, a statement signed by anything but the pinned admin key, another org, an empty granter set, a broken chain, a rollback below the accepted head and a fork. Nothing reads statements yet (car#3430).
+
+- The docs now say the macOS worker wall's System V IPC gap is accepted by decision, not pending: they state the measured macOS limits (32 shared memory segments system-wide, 8 per process, 4 MiB per segment, 1,024 pages in all), that one worker can fill the segment table, and that a full table refuses every other program's new segment until an operator runs `ipcrm`; no cleanup is attempted until workers run under per-worker uids (car#3695).
+
+- Test-only (part of car#3763): nine more car-server-core test modules, including `assistant/chat.rs`, now wait on the crate's 60 s `LOADED_WAIT` for work they do not control. Fixed-count poll loops became deadline loops, and the short windows that must stay short are marked `short-wait-ok`. `scripts/check-test-wait-bounds.sh` now reads all nine. Nothing changes for users.
+
+- Test-only (part of car#3763): car-server-core's coder contract, discuss and watchdog tests, the inference worker tests and the browser view, relay and tools tests now wait on the crate's 60 s `LOADED_WAIT` for work they do not control. Fixed-count poll loops became deadline loops, and the short windows that must stay short are marked `short-wait-ok`. `scripts/check-test-wait-bounds.sh` now reads all seven files. Nothing changes for users.
+
+- Test-only (part of car#3763): car-server-core's `handler.rs` tests and their `handler/` test modules now wait on the crate's 60 s `LOADED_WAIT` for work they do not control, instead of short fixed bounds. Paused-clock windows that must stay short are marked `short-wait-ok`, and `scripts/check-test-wait-bounds.sh` now reads `handler.rs`. Nothing changes for users.
+
+- Test-only (closes car#3763): the last short fixed waits in car-server-core are converted: its last six source files and its `tests/*.rs` integration tests. `scripts/check-test-wait-bounds.sh` now reads every car-server-core test with no exclusion, so every crate's test waits are held to the 60 s `LOADED_WAIT` or a marked short window. Two `proxy_e2e` tests now wait on the opened connection instead of racing a 500 ms call timeout under load. Nothing changes for users.
+
+- Test-only (part of car#3763): 22 more car-server-core test modules now wait on the crate's 60 s `LOADED_WAIT` for work they do not control, instead of short fixed bounds that failed under full-suite load. The short windows that must stay short are marked `short-wait-ok`, and `scripts/check-test-wait-bounds.sh` now reads these modules. Nothing changes for users.
+
+- CarCoder contracts can now use remote CI checks (`kind: "ci"`) end to end: `OutcomeContract::validate` accepts `ci` checks, delivery commits and pushes the verified tree to a draft PR and enters `CoderState::AwaitingCi`, the daemon polls `ci_for_sha` on that exact delivered head SHA with no short wall-clock bound (stopped by `coder.cancel`), regrades `Pass` only on `green` (`skipped` stays not verified and keeps `coder.approve_merge` refused), updates `coder.get`'s `remote_checks`, preserves `awaiting_ci` across daemon restarts to resume polling the same head without re-pushing, and admits `coder.approve_merge` only once all named CI checks pass. (car#3854)
+
+- Coder contracts: a check's `kind` is now part of the contract wire shape, `"command"` (the default) or `"ci"`. A `ci` check names a required CI check on the delivered head. CAR cannot grade one yet, so a contract containing a `ci` check is refused as invalid, with a sentence saying so; a session would otherwise spend its rounds on a check it can never pass. `coder.get` adds `remote_checks: [{name, state, verdict}]`, empty while no contract may hold a `ci` check. Grading on the CI result is later work. (car#3854)
+
+- A skipped CI job no longer reads as green in a coder or heal delivery's `ci` summary. It is reported as `skipped`; a check that ran outranks a skip of the same name, and the overall state is `skipped` (never green) when every check was skipped (car#3854).
+
+- CarHost's "Sign in to Claude…" action now runs `claude auth login` in the background (with a pseudo-terminal), opens the emitted OAuth URL directly in your default browser, and refreshes Claude Code readiness once sign-in finishes, falling back to Terminal only if the subprocess cannot start or does not emit a sign-in link in time (car#3886).
+
+- CarHost's model list offers "Use Claude through Claude Code" on a Claude row that has no API key while Claude Code is signed in. It opens a chat with the Claude Code agent; CAR never reads Claude Code's subscription credential (car#3886).
+
+- A new check, `scripts/check-no-claude-subscription-credential.sh`, run in the `changelog` CI job and in `scripts/ci-local.sh`, fails any source file that names Claude Code's stored credential (`~/.claude/.credentials.json` or the `Claude Code-credentials` Keychain item) outside the Claude Code adapter's sign-in probe. CAR uses a Claude subscription only by running Claude Code as a delegate agent, as decided on 2026-11-30 (car#3886).
+
+- CarHost's Needs-you approval card now decodes and echoes canonical permission targets for `change_files` and `send_messages`, displays the exact file path or message channel and recipients on the card and in Settings' remembered approvals list, and sends the target when revoking a remembered approval (Part of #3890).
+
+- Expand remembered approval grants in the daemon grant store and assistant chat gate to cover read-only `browse_web` tools at all three scopes and target-bound `change_files`/`send_messages` actions at conversation scope only, with v1-to-v2 schema upgrade and safe downgrade behavior (Part of #3890).
+
+- Inside a tool-scoped run (`CAR_TOOL_SCOPED_RUN` set by `mcp_tools` on `agents.invoke_external` or `coder.start`), the CAR plugin's own MCP servers serve only the run's scope or nothing (car#4113). `car-mcp` (the plugin's plain `car` server) and `car-mcp --collaboration` refuse to start with a message naming the marker, so the memory store on disk is never opened and no collaboration identity is enrolled; `car-mcp --local-peers` forwards with the scoped run credential alone (`CAR_MCP_RUN_TOKEN` and `CAR_MCP_RUN_AGENT_ID`), never an agent or daemon token, and refuses to start without it. The plugin's `car`, `car-collaboration` and `car-local-peers` entries (Claude Code/Codex and Grok) declare `CAR_TOOL_SCOPED_RUN` in `env_vars` so Codex's environment filter passes it; the Kiro and Antigravity entries do not, and whether those clients pass the marker is not verified. Unscoped runs and the operator's own plugin use are unchanged. Third-party MCP servers the user installed are outside CAR's control and still load in a non-isolated scoped CLI; `isolate_config` or `isolate_network` leaves them out.
+
+- `coder.start` takes `mcp_tools: [string]` (NAPI `mcpTools`, PyO3 `mcp_tools=`) to scope the MCP run credential a coder session hands its external CLI or Foreman workers to the named tools, as `agents.invoke_external` does (car#4113). Reopening a retained task keeps its scope; a new `mcp_tools` can only narrow it. The start is refused for the native engine, an organization-bound session, a `--no-auth` daemon or a name the endpoint does not serve, and a scoped run whose credential cannot be minted fails rather than running with a wider credential or none.
+- Every request refused for a tool-scoped run credential (a call outside its tools, or another credential's MCP session) is now written to `mcp-tool-scope-refusals.jsonl` in the daemon's journal directory before the `403` is sent, as a `policy_violation` event naming the credential id, the run's agent, the method, the tool and the reason, never the token (at most 64 rows per credential, one of them saying later refusals go unrecorded); `car audit export` lists it with its denials. Before, the only record was a log line.
+
+- The daemon's `/mcp` endpoint now answers `401` to a request that presents a run or agent credential it refuses (`X-Car-Agent-Id` for a run that ended or expired, including one from before a daemon restart, another run's id, an agent id without its token, or a live run's token sent without its `X-Car-Agent-Id`), on every method and on `DELETE /mcp`, `--no-auth` daemons included (car#4113). Before, such a request fell through to anonymous access, or on a `--no-auth` daemon to operator access. Requests with no credential, a bare bearer that is just not this daemon's token, and a supervised agent's valid token that belongs on its WebSocket connection (a worker's, or one scoped to a work context or method list, or one whose memory graph failed to load) behave as before.
+- `agents.invoke_external` and `coder.start` refuse `mcp_tools` for Gemini, Antigravity and mini-swe-agent, which take no per-run MCP config, instead of accepting a scope that was silently not applied (car#4113). The launcher refuses a tool-scoped run of those CLIs too. Claude Code and Codex, and runs without `mcp_tools`, are unchanged.
+
+- A CLI started with a tool-scoped MCP run credential (`mcp_tools` on `agents.invoke_external` or `coder.start`, local Foreman workers included) no longer inherits a wider credential from the daemon's environment (car#4113). `CAR_AUTH_TOKEN`, `CAR_AUTH_TOKEN_FILE`, `CAR_HOST_TOKEN`, `CAR_AGENT_TOKEN`, `CAR_COLLABORATION_CREDENTIALS` and `CAR_MCP_BEARER` are removed, `CAR_MCP_RUN_TOKEN`/`CAR_MCP_RUN_AGENT_ID` carry only the scoped credential, and the new `CAR_TOOL_SCOPED_RUN=1` marker makes CAR's clients inside the run (the CAR plugin's MCP servers, `car` commands) treat it like a supervised agent: no fallback to the token file on disk, and `car session-enroll` refuses. `coder.start` now refuses `mcp_tools` with `distributed`, since fleet peers launch their own workers. Unscoped runs are unchanged. A same-user process can still read the daemon's token file directly.
+
+- `agents.invoke_external` takes `mcp_tools: [string]` to scope the MCP run credential the daemon mints for that CLI to the named tools (car#4113). Presenting that credential, the CLI's `tools/list` shows only those tools, and a call to any other tool, or to `resources/*`, `prompts/*` or `completion/complete`, gets `403` before anything runs; the daemon keeps the list, so the CLI cannot widen it, and the credential can use and close only MCP sessions it opened. It limits what the CLI's CAR credential reaches, not the CLI itself: the endpoint's credential-free tools (`verify`, the peer and Lattice tools, and the like) stay open to any local caller. A name the endpoint does not serve, an endpoint other than the daemon's own, or a `--no-auth` daemon refuses the call before the CLI starts.
+
+- The on-device inference worker's admission charge now follows MLX's measured active plus cache memory after every call. A warm call or the end of a stream raises the resident charge when the worker grew and lowers it when it shrank, in both the daemon's and the machine's ledgers. With several models resident in one worker, the memory above their installed sizes is charged once, to the model served last, instead of once per model. A worker from an older build, which reports no installed size or stream-end reading, is charged as before.
+
+- A collaboration history entry is now limited to 1 MiB of JSON text. The sealing spec states the limit for the backend, separate from the 64 KiB sealed-content limit, and a device refuses a served entry whose compact JSON (insignificant whitespace not counted) is longer, as `history_altered` instead of parsing it (car#4501, car#6587).
+
+- A pair or group create that Parslee answers with an erased (tombstoned) genesis now ends the send with a sentence (`genesis_erased`) instead of staying queued and retrying on every sync. Recognising such a conversation still waits on the backend returning the erased create's id (car#4509).
+
+- Test: `classify` on an unregistered model now has a test showing it reports `model_not_found`, and on a TypeSafe row with no stored key one showing it reports `auth_rejected`, the `error.data.kind` values callers branch on (car#4555).
+
+- A coding session that loses its Lattice enrollment (a daemon restart) joins again with the profile from its last `lattice_join`, including a session started with no project. A `lattice_leave` stays left. `collaboration_status` reports the enrollment under `lattice` (car#4632).
+- `lattice.join` returns `replaced_project` when the join moved the node from another project, and the tool descriptions state that a session is listed under one project at a time and that `display_name` is an identifier (car#4632).
+- `car fleet show` and `fleet.composite` report `roster: passphrase_mismatch`, with a reason naming the different sync passphrase, when another device on the account syncs records this device cannot decrypt. It used to show `pending` until the CLI gave up waiting (car#4897).
+
+- **Parslee sign-in:** a credential read that failed without a Keychain prompt (a failed save, a busy CAR auth lock, a Keychain backend error) no longer leaves the process refusing credential use until someone presses Retry. Ordinary use and `car auth status` recover on their own about 30 seconds later. A refused, cancelled or timed-out Keychain prompt is still never shown again on a timer; it lifts on an explicit Retry or a real credential change: a new sign-in or a change of the account's `(state, generation)`, never a timestamp-only update or a hint that dropped to unknown. A cancellation on the legacy credential slot now stays a cancellation (#4660).
+- **iMessage own echoes:** an echo is marked when identical texts are echoed in a different order than they were sent, when Messages writes the sent row late after a cold start, when deleted rows let the echo reuse a ROWID, when the echo arrives while an expired declaration is closing, and when a declared echo's `attributedBody` is larger than the inbound decode cap. The send log's lock file is now 0600 and its mark folders 0700. After a pasted-back copy consumes a declaration, the agent's later echo is returned unmarked, as `messages.md` now states (#4581).
+
+- The car-beads README states that CAR reads `ISA.md` only when a bead cites a claim and keeps no ISA claim state; syncing claim ticks belongs to the project's own hook (car#4731).
+
+- `memory.query` through the daemon (and MCP `memory_query`, and the bindings' `query_facts`, which forward to it) now finds a fact that says the same thing in other words, and reports `path: "semantic"`, when an embedding model is installed. The daemon attaches an embedder to every memgine it serves: the shared graph, each memory namespace, each bound agent's memory and each private work context's. It embeds only with a model already installed, never downloading one, and each embed goes through the spend gate as memory embedding. Facts are embedded before the next query, never while they are written, and memory saved before a restart is embedded on the first query after it. When no embedding model is installed, or the spend gate refuses, the query answers by words (`path: "words"`) as before and never fails. Skill evolution and `memory.build_context` ranking are unchanged (#4803).
+
+- A Parslee conversations request that never got an answer now names the transport cause in its error (for example a refused connection with its OS error), not only "error sending request", so a send held on this Mac logs why.
+
+- Private messages (`collab.message` with `to`, and the `collab_message` MCP tool) can carry one sealed file, as collaboration posts already do, and `collab.conversation` with `with` and `attachment_id` returns it to the sender and recipient. A file over 1,000,000 bytes, on a private message or a room post, is answered `refused` with reason `too_large` and that limit named (room posts used to return a plain error), and the tool schema now states the real limit. Between two people's computers this needs Parslee's conversation service to accept file envelopes on two-person conversations; until then such a send is refused by Parslee.
+
+- The default-bind A2A listener follower now monitors its serving task and restarts the listener immediately if the task exits or panics while the LAN address stays unchanged, and `car-a2a` mDNS advertisement withdrawal now returns `Result<(), String>` so failed or unconfirmed goodbyes stay marked unwithdrawn for `Drop` retry and log a warning during cutover (#4906).
+
+- Org agents: when `host.request_approval` is refused because the agent's owner is not this CAR's operator (car#4942), the refusal is now a structured error with `reason: "not_the_agents_owner"`, `owner` and `route: ["collab.message", "collab.wait"]`, and its sentence names that route. A board `ask` from an org-bound session is still not sent, and its refusal now names the same route: ask the person in a collaboration with `collab.message` (`ask` set to them) and wait with `collab.wait`. (car#4942)
+
+- Docs: the WebSocket board reference no longer lists sending an `ask` to the person among the things a sealed organization board does not do yet; `board.upsert` on a sealed board sends it, as the `board.upsert` entry already said (car#4942).
+
+- An agent bound to a work context can now raise an approval with `host.request_approval` when its owner is the operator of the CAR that supervises it. When the owner is someone else, the call is refused with a sentence naming the owner, so an approval never reaches a person the agent does not work for. (car#4942)
+
+- The `collab.leave` docs no longer say a session that posted stays listed on other members' CARs until its person leaves: their CARs drop it at the next session roster, and a test now covers another person's CAR dropping a session that posted and then left (car#4986).
+
+- Messaging a node on another owner's CAR that is not shared with you now says why it was refused: the node can be answered only once for each message it sends you, so ask them to share the session or wait for their next message. It used to read like a routing failure (car#5017).
+
+- Add `[[allow_only_shapes]]` closed-list command-shape policy rules and `shell_aware = true` static shell resolution on `[[deny_tool_param_matching]]` so policy checks normalize shell quoting, escaping, ANSI-C strings, and static local variables while failing closed on runtime-dependent expansions, command/arithmetic substitutions, prompt expansion, and dynamic command-table writes (#5033).
+
+- Bind WebSocket `session.auth` and HTTP `/mcp` requests to a `tenant` credential's stored `tenant_id`, refusing conflicting `tenant_id` parameters or `X-Car-Tenant-Id` headers, restricting tenant sessions to tenant-scoped memory/skill/state methods, and enforcing the bound tenant across `memory.*` WebSocket handlers and `car-mcp` proactive memory tools (car#5037).
+
+- The owner can now issue a `tenant` credential with `credentials.issue { kind: "tenant", tenant_id }`. It names one memory tenant, and `credentials.list` and the issue result show its `tenant_id`. A tenant id that is empty or contains `:` is refused (`invalid_tenant`), as is an `agent_id` or `label_selector` on a tenant credential and a `tenant_id` on an orchestrator one. This is the first step of per-tenant tokens: nothing binds a session to a tenant credential yet, so it admits no method. (car#5037)
+
+- **Breaking: a memory tenant now comes only from a tenant credential (car#5037).**
+  The daemon no longer takes a tenant the caller states. A `tenant_id` on
+  `session.auth`, a per-call `tenant_id` or `tenant` (including inside
+  `memory.evaluate` cases, `memory.maintain`, `infer`'s `memory_intervention`
+  and `skills.ingest_provisional`), and an `X-Car-Tenant-Id` header on `/mcp`
+  are refused with reason `tenant_requires_credential` on a connection that did
+  not authenticate with a `tenant` credential. An agent whose work context names
+  an organization keeps that organization as its tenant. Mint a credential with
+  `credentials.issue { kind: "tenant", tenant_id }` and authenticate with it
+  (`session.auth { token }` on the WebSocket, `Authorization: Bearer` on `/mcp`);
+  the bindings take it as `new CarRuntime({ tenantToken })` in Node and
+  `CarRuntime(tenant_token=...)` in Python, and a per-call `tenant` there must
+  equal the credential's tenant. Daemon-token and host connections that state no
+  tenant keep the unscoped view, and stdio `car-mcp` keeps `tenant_id` as a
+  local filter. The wire protocol version is unchanged, so an older client that
+  states a tenant gets the refusal rather than a silently widened scope.
+
+- Pulling a model that runs on the managed vllm-mlx runtime now asks that runtime whether it can load the checkpoint's architecture first, using its own mlx-lm and mlx-vlm resolvers on the downloaded `config.json`. When both refuse, the pull stops with the runtime versions and the loaders' errors, and no weights are downloaded. Previously the failure only appeared after the whole download (car#5058).
+
+- Harden session mail receipts and mail-inventory coverage: preserve unacknowledged `/mcp` session inboxes across idle pruning, prevent outbound expected-answerer eviction from stranding unread replies and ambiguous send failures from rolling back outbound records, classify the Parslee relay pre-activation waiting cap explicitly, and leave relayed answers queued rather than dropping them when a recipient's inbox is temporarily full (#5144).
+
+- `agents.invoke_external` (and the Node and Python `agents_invoke_external`) now checks a Claude Code run's own tool calls against CAR policy before they run, when policies govern the run's working directory: a `*.toml` rule file in a project `.car/policies/` from the working directory up to the repository root, or in the operator's `~/.car/policies/`. The run gets `car policy-check-hook` as its `PreToolUse` hook (`'<car>' policy-check-hook; exit 0`), so a `deny_tool` there blocks the matching call. That hook brings its other refusals too: its load watch refuses heavy shell work such as builds and tests while the machine is overloaded, or tight with the same crate already compiling, and it refuses an agent's own `git worktree add` where the repository's worktree pool says `direct_add = "refuse"`. **When policies apply and no `car` CLI can be found to attach as the hook, the call is refused** with an error beginning "external agent `claude-code` was not started" that names the policy directory and says to install `car` on `PATH` or remove the policies. Earlier releases ran it with the policies unchecked. A run with no policies gets no hook. Each result carries a new `policy_gated` field, `true` when the hook was attached; the streaming `done` event always carries it too. It does not say the `car` found is new enough to check anything: a `car` older than `policy-check-hook` answers with exit 0 and checks nothing. It is `false` for Codex, Gemini, mini-swe-agent and Antigravity, whose tool calls CAR records but does not check. (#5152)
+
+- `car-mcp` (the plugin's local-peers server) now forwards a `notifications/cancelled` to the daemon while the call it cancels is still running, so cancelling a long `lattice_wait` ends it at once instead of after its timeout. Other requests still go one at a time (car#5162).
+
+- New WebSocket method `session.cancel { id }` ends a still-waiting `collab.wait` or `lattice.wait` that the same connection sent. `car-daemon-client` sends it when such a call is dropped, so cancelling `collab_wait` or `lattice_wait` in a Claude Code or Codex session now stops the daemon's wait at once instead of leaving it running (and keeping the relay at waiting pace and the session shown as present) until its timeout. Older daemons ignore it; the wire version is unchanged (car#5162).
+
+- `car registry validate` now checks who signed each `audience:public` row, not only that its signature matches the key inside the manifest. It takes `--trusted-keys` (base64 ed25519 public keys, comma-separated or repeated) and refuses a public row signed by any other key as an unknown publisher. With no trusted keys every public row is refused; internal rows are unaffected. The registry's CI must pass the list from outside the tree it validates. `car publish` checks its staged tree trusting the publisher's own key (car#5166).
+
+- CarHost Board now names its organization picker and search field explicitly for VoiceOver and routes Board picker option labels through a tested `BoardCopy.pickerOptions` helper, with unit tests covering organization picker display names, VoiceOver accessibility labels across Board and collaboration work controls, and immediate Board refresh for newly raised cards (#5178).
+
+- Microsoft Graph mail (Windows and Linux) reads a Microsoft 365 shared mailbox the signed-in account has delegated access to: `mail.messages` and `mail.mailboxes` take `shared_mailbox` (an address), and the rows' ids carry the mailbox so `mail.message_body` reaches it again. Two new mutations, both in the default approval gate: `mail.move` (`{message_id, destination}`) moves a message to another folder and returns its new id, and `mail.categorize` (`{message_id, categories}`) replaces a message's categories. Only a sign-in made for a shared mailbox asks for `Mail.ReadWrite.Shared`; Graph refusing access names the mailbox and what grants it. macOS refuses all three, because Mail sees a delegated mailbox only as another account and has no categories. Bindings: `mailSharedMailboxes`, `mailMove`, `mailCategorize` and their async forms; Python `mail_shared_mailboxes`, `mail_move`, `mail_categorize` (Parslee-ai/car#5180).
+
+- Windows builds of `car`, `car-server` and `car-mcp` compile again under `-D warnings`: helpers that only Unix code and Unix tests call (Ctrl-C hand-over, relaunch test fixtures, the re-exec replay encoder) are now compiled only there, so `check-windows` stops failing on dead code.
+
+- Declarative agents on Windows: before running `goal.check`, the runner now resolves the check's first word the way `cmd` does (a `cmd` builtin, or a file in the worktree or on `PATH`, as named or with a `PATHEXT` extension). A check naming nothing `cmd` can run ends the run at once with "goal check is not a runnable command" and is never executed, instead of being retried as an unmet goal: `cmd /C` exits 1 for an unknown command, the same code as a failing check. Anything `cmd` must expand first (`%VAR%`, `!VAR!`, `^`, grouping or a leading redirection) is still left to `cmd`. (car#5293, car#6844)
+
+- Check durable pending rotations (`renewal::rotation_to_present`) before recording `ReauthenticationRequired` on a stored root credential after a held rotation receives `invalid_grant`, keeping the credential renewable when another process has already advanced the rotation (or when the durable store is transiently unreadable). (#5312)
+
+- Parslee sign-in renewal no longer forgets that a rotated refresh token was replaced when many unrelated refusals pile up. Its refusal records now drop transient answers first, then rejections of tokens CAR no longer holds, so a held rotation's mark survives (car#5312).
+
+- Claude Code and Codex sessions can decline a collaboration invitation: the `car-collaboration` server offers `collab_decline` beside `collab_invitations` and `collab_accept`, and `collab.decline` is a coding-session method (car#5321).
+
+- A person invitation whose inviter isn't recorded no longer shows another member's note as its message (car#5333). A kept invitation note is removed once the invitation is accepted, declined or withdrawn (car#5332).
+
+- When a coding session calls a collaboration method its allowlist doesn't include, the refusal now says the session lacks permission for it, that a CAR update doesn't add methods to a running session, and to ask the session's owner to confirm the method is allowed before starting a new session (car#5353).
+
+- Tests: advance paused Tokio time per retry and await each loopback lookup in real time in `handler::late_cost_tests::a_lookup_that_never_answers_leaves_the_call_as_first_charged` so pre-deadline requests cannot be cancelled mid-flight and recorded by wiremock after `asked` is sampled (#5372).
+
+- CarHost: default the Sparkle update channel to the nightly appcast when running an installed `-nightly.` build and `car.updates.useNightlyFeed` has not been explicitly set, while keeping stable installs on the stable appcast and honoring explicit user overrides (#5373).
+
+- `car-mcp --collaboration` now re-execs into a settled installed build while idle (without requiring a wire-protocol refusal, allowing intentional rollbacks, waiting for in-flight requests, partial/buffered stdin frames, and active Codex wake deliveries, and preserving announced wakes and host-proof settings across `exec`), and defers a wire-refused reply while another call drains so each request answers once without stalling or dropping post-switch calls (#5319, #5385).
+
+- Bind every signed `car/fleetSession` peer operation to the destination device's `target_key`, refuse unqualified `car fleet` session targeting when another device could not be listed, and add explicit FFI parity rows for `fleet.sessions`, `fleet.session.control`, and `fleet.session.log` (#5401).
+
+- Collaboration goal criteria now support optional `stopping_rule`, `proof_kind` (`empirical`, `eval`, or `formal`), and `hard` metadata (#5406). Each can be set on `collab.goal.propose` (and `collab_goal_propose`) with full backward compatibility for existing stored goals, is returned by `collab.goal`, and shapes `collab.goal.next` by prioritizing `hard` criteria within each tier and surfacing `stopping_rule`, `proof_kind`, and `hard` on actions.
+
+- Use each computer's readable label (macOS Computer Name or host label) instead of its certificate device ID in own-device `name@computer` targeting, ambiguity prompts, session listings, and ask displays, while preserving case-insensitive label matching, certificate ID fallback, collision-safe disambiguation, and backward compatibility when older session rosters omit a label (#5413).
+
+- Emit a `stopped` presence signal with a bounded, non-sensitive reason (such as `"the model run failed"`, `"the turn timed out"`, `"the run was cancelled"`, or `"the model returned no answer"`) whenever a local assistant's collaboration run ends without posting an answer, and display it in CarHost's thread presence indicator so `"thinking"` never ends silently (#5441).
+
+- CarHost People: a question you already answered shows "Answered: …" instead of its choices, and a question an hour old or more says when it was asked, so an old question isn't read as a current one (car#5522).
+
+- Machine inventory: treat ended coder run worktrees whose underlying repository is gone as immediately safe to reclaim once verified free of live processes and readable, while preserving `Kept::RepositoryGone` in `checkout::finished` and keeping live or unrecorded runs protected (part of #5549).
+
+- Added `car machine reclaim` (and `scripts/sweep-build-output.sh --reclaim` integration) plus `car-machine-inventory` and `car-server-core` safe folder reclamation for ended coder run worktrees and CAR Link `incident-*` checkouts, re-judging through the shared `checkout::finished` test with symlink/traversal/lease/non-incident protections and reporting reclaimed vs kept outcomes (car#5549).
+
+- Tests: CarHost's 500-post paging walk also runs with the "Earlier posts" restore slowed to 500 ms, the window in which a hosted run once marked posts 401–406 read without their being on screen. With the pane's two read guards removed it fails exactly that way; with them it passes and the top post keeps its place. The pane's restore wait is now a test parameter, 16 ms by default (car#5723).
+
+- Tests: the slow-restore case of CarHost's paging walk pages 150 posts instead of 500. Two loads still show posts marked read during a slow "Earlier posts" restore, and the walk's two cases now take about 93 s instead of 147 s (car#5723).
+
+- Add an optional host-only `agent_id` parameter to `memory.set_admission_table` and `memory.admission_table`, targeting the named agent's persistent memgine and saving its `.v2.json` snapshot (car#5794).
+
+- Add authenticated `memory.record_review` and `review_id` support on `memory.add_fact` so facts can be admitted under `committed_by: review` rules using single-use, TTL-bounded, digest-bound verdicts recorded by an independent principal (#5794).
+
+- A collaboration post that an older CAR stored as unopenable (from a newer CAR, or one that did not parse) is fetched again after CAR updates and replaces the empty row when it now opens, so its text shows and any goal record in it counts, without making it unread again. Posts refused for a bad signature, membership or tampering are never retried (car#5831).
+
+- `car_registry::spend::SpendMeter::install_shared` makes a meter on given clock inputs the process-wide shared meter of a state root, so a test can decide spend-period boundaries with a fake clock before the daemon opens the meter. It refuses a root that already has one (car#5849).
+
+- Video generation through the external `ltx-2-mlx` runtime now checks that the output is a regular file starting with an MP4 `ftyp` box before reporting `video/mp4`. A run that exits 0 without writing a readable video is now an inference error rather than a success (car#5850).
+
+- CarHost: Concierge offers Preview and Save for a generated image, recording or clip only when the file reads as that kind: an image that decodes, audio that opens, or a video with an MP4 header. A runtime that exits cleanly but writes something else, such as a log or a cut-off file, now shows "CAR couldn't generate the result" instead of a broken result (car#5850).
+
+- An image or video engine already on disk counts as ready only when CAR installed it from the package versions this build pins (a version record in its venv). An older or legacy `ltx-2-mlx` is reinstalled on the next model setup instead of being handed a model it is too old for (car#5850).
+
+- Collaborations: a session added to a room while Parslee could not report the room's newest post (`collab.invite` of a session, or `collab.accept` by a person already in the room) no longer gets the room's earlier history as unread. Its seat is kept with the head pending and nothing counts as unread for it until the next successful sync learns the head; posts after that head are unread as usual. A post sent between the join and that sync stays readable in the conversation but is not counted as unread for the new session. (car#5856)
+
+- Internal: a collaboration's head lookup that fails or times out is now reported as unknown rather than as 0, ready for a join to decide what to do with it. Joins behave as before (car#5856).
+
+- A person alone in a collaboration with only their own registered agents now adopts a first goal alone (`adopted_alone: true`) instead of waiting forever. Another owner's registered agent still makes the first goal wait for a person's own accept, and an agent's vote still never seconds it (car#5863).
+
+- `car sessions patterns` and `car work show` no longer label a shell command a wait from its text. A Bash, Codex exec, file or MCP call now counts as **in a tool** (`in_tool`, a new state), because how it split its time between work and waiting is not recorded. Only typed waits count as waits: `Monitor`, `AskUserQuestion`, a subagent, a Lattice or collaboration wait, Codex `sleep`, `request_user_input` and `wait_agent`. Executing now means model time outside tool calls. Amplification therefore moves to definition v2 (`amplification_version` in the JSON), and a lower value than before reflects the new accounting, not a regression. Background tasks no longer claim session state: their hours are reported beside the states as `background_tool_hours`, because a task in flight does not prove the session was blocked. Codex sessions now read `item_completed` tool rows over their own recorded window. A row that repeats a call already seen counts once, and a command left running after its call returned goes to the background figure. The transcript reader moves to version 5, so every transcript still on disk is read again once. A session whose transcript is gone keeps its old split, is shown as legacy (`legacy_states`, `legacy_sessions`) and stays out of amplification (car#5875).
+
+- Fixed concurrent macOS test failures in `car-server`'s UDS stale-socket and A2A follower socket fixtures (`car#5885`) where in-flight `posix_spawn` `fdcopy` / inherited descriptors kept dropped fixture listeners bound across immediate rebinds.
+
+- The car-server socket tests from car#5885 print the bind error and the `lsof` holders of the socket path or port when they fail, so the next concurrent failure says which process kept the endpoint.
+
+- A direct message that one of a person's sessions sends to another person now names that session, with its owner in `from_owner`, the way collaboration posts already did. A session that answers for its person speaks for them openly, never as them. A message the person writes from the host client is still theirs (car#5892). A reader on a 0.65 build from before this change opens the message but shows it as the person; a CAR older than 0.65 cannot open a named message, as with named collaboration posts.
+
+- `collab.invite`: when the person declines between the membership write and CAR's read-back, the reply now says they declined. The status stays `unknown`, and the reason now reads "They were invited and have declined…" in place of "may have declined". A reply lost in transit for an invitation that was then declined no longer tells the inviter that the invitation did not arrive. The same applies to re-inviting an agent (car#5918).
+
+- `collab.invite` no longer says "Not invited" when Parslee stored the invitation but its reply was lost. CAR reads the membership back and answers from it: `invited` (or `added`), `failed` when nothing arrived, or `unknown` when it can't be read. A rate limit now says Parslee is busy instead of "can't be reached" (car#5919).
+
+- `collab.invite` on a registered agent this CAR's roster still lists as invited now reads the signed membership back first, so an agent that joined from another CAR answers `already_member` instead of `already_invited` (car#5927).
+
+- The daemon now offers the optional handshake capability `collab.invite-outcome.v1`, and CarHost asks for it. When an older CAR service doesn't negotiate it, CarHost reports an invite answered `invited` as unknown ("check the member list") instead of as a new invitation, because such a service could say `invited` for one that already stood (car#5928).
+
+- CarHost: when CAR can't read an organization's directory yet, for example while its device certificate is still being issued, People says it couldn't list your colleagues there and what to do, by organization name, instead of "Nobody else in your organizations is on CAR yet." It does this even when your other organizations are listed. (car#5930)
+
+- CarHost: switching to an account whose sign-in must be redone, or changing the organization view, no longer shows it as signed in. After you sign in again with `car auth login` in Terminal, CarHost's "Sign in again" prompt now clears the next time CarHost reads your organizations, without a button press or a Keychain prompt. (car#5930)
+
+- Single-org `lattice.directory` and bound-directory certificate refusals now build the error text and `parslee_sign_in` marker from one `OwnProblem` read instead of querying all logins in the organization separately; device-key `invalid_grant` remedies now advise checking the machine's clock before signing in again, the device-key refusal path captures its pre-resolve sign-in stamp before calling the token endpoint, and `docs/websocket-protocol.md` documents the stamp-file backup-restore limit (#5931, #6010).
+
+- `scripts/pr-land.sh` now authorises a merge only from the check runs and combined status of the commit it is about to merge. A check run counts only when its `head_sha` is that commit, so a green `gh pr checks` row from another commit cannot land it, and a run whose `head_sha` matches still counts when its payload names the test-merge checkout. When the pull request's test-merge commit has statuses, those replace same-named head rows; a test-merge commit with no statuses leaves the head rows in force. An unreadable or truncated answer is retried and never merged (car#5941).
+
+- `scripts/pr-land.sh` no longer treats a SUCCESS status on the pull request's test-merge commit as a check of the head it is about to merge. A failing or pending status on that commit still replaces a same-named head row, and a SUCCESS there cannot clear a failing head check run or stand in for a check the head never ran (car#5941).
+
+- `car_auth::commit_login_reporting` returns whether a completed sign-in's stamp was written, alongside the committed login. A failed stamp used to be printed to stderr and dropped, so nothing could tell the person that a sign-in notice might stay until the next renewal (car#5950). `commit_login` and `commit_login_classified` are unchanged.
+
+- Release lab: promotion admission refuses a nightly cut before attempt-aware CarHost qualification with `REFUSED qualifier-too-old`, and the stable tag's promotion-recovery step in `build.yml` now verifies the qualifying run with the default branch's `promotion-qualification.sh` rather than the candidate's own copy (car#5954).
+
+- Fixed `scripts/car-lane.sh` `lane_lock_holder` to recognize a live `CarHost` process holding `.lane-op.lock` with verb `carhost-update` instead of treating it as stale and taking over the lock mid-update (#5957).
+
+- **CarHost:** when another CAR service takes over the port, the tray, the Goal card and lane auto-update no longer pair the previous service's version with the new service's recovery step. The "older than this app" step waits until CarHost has connected to the new service and heard its version (#5963).
+
+- A coding session in an organization now keeps trying to reconnect when CAR restarts while Parslee is too busy to admit it, instead of giving up until its next tool call, so new collaboration mail shows in its pending count again (car#5964).
+
+- `car daemon` with no `--port` now listens on the port and loopback host of a local `CAR_DAEMON_URL`, else 9100, so a lane's clients reach the daemon it starts (car#5966). `car ui` and `car purge` print the daemon as scheme, host and port only, never a URL's userinfo, path or query (car#5977). `car auth login` against a daemon with no host token names the host-management token file it presented (car#5978).
+
+- CarHost's post-row owner test compares two drawings as the same picture when no colour value differs by more than one step, instead of byte for byte. Repeat draws of the same row can differ by one step in a few values, which failed the test under CPU load. When the comparison fails, the test now reports whether each drawing repeats itself and saves all four images (car#5968).
+
+- Tests: CarHost's paging test (`CollabThreadPagingTests`) now waits for its page-up wheel event to move the thread instead of giving it 50 ms, and moves the thread itself only when the wheel never does. Under load the late wheel used to land on top of that fallback, so one page-up moved two pages and the test reported skipped posts that a person would never have skipped. A new test delivers the wheel event 200 ms late and checks the thread moved one page (car#5969).
+
+- CarHost: a collaboration post is marked read only from where it sits in the thread's current layout. When earlier posts grow, a page loads or the lazy list revises its height, a post whose place was measured before that change no longer counts as on screen until it reports its new place, so a read receipt can't go out for a post that moved off screen. A post must also be more than half on screen to be read, matching the point at which the thread counts it visible; exactly half no longer counts (car#5972).
+
+- Tests: CarHost's read-receipt layout test waits for what it needs instead of fixed windows. It waits for the earlier posts to grow (now 26 lines, still shorter than the view, by two screens), and for a post on screen to be read. Under the full CarHost run both fixed windows ran out on main, and the growth check failed every time on one Mac (car#5972).
+
+- Hardened CarHost lane rollback to stage verified `.rollback.new` copies from `.prev` before stopping the lane (leaving the lane running and `.prev` intact if `bin/` is unwritable) and to name each deduplicated file needing manual repair if both restore and undo renames fail (#5973).
+
+- **CarHost tray menu (`#5974`):** Surface a warning row (with recovery details, copyable `car start <id>` / `car ls` command, and explicit dismissal) when a restarted service comes back on the current build but fails agent verification (`.unproven` or `.broken`), so missing agents are no longer hidden once `DaemonCompatibility` returns `.compatible`.
+
+- **CarHost lane self-update (`#5980`):** Preserve supervisor agent states (`starting`, `running`, `backoff`, `errored`, `stopped`) when reading `agents.list` so a `starting` agent is not treated as stopped and an agent stuck in `backoff` before and after restart is named in the update notice instead of presenting a clean all-healthy notice.
+
+- `collaboration_status` reports the `car-mcp` build a coding session is running (`bridge.build`) and whether a newer one has been installed since it started (`bridge.installed_build_changed`, with a reconnect remedy), so a session missing newly shipped collaboration tools can see why (car#5983).
+
+- `server.handshake` now reports `handler_default_deadline_secs`, the daemon's own per-call limit. The `car` CLI and supervised agents bound their wait for a daemon reply by it instead of their own `CAR_HANDLER_TIMEOUT`, so a daemon with a 60-second limit is not waited on for 30 minutes, and one with a longer limit is not abandoned early (car#5984).
+
+- `scripts/pr-land.sh` refuses to start a merge if the final review read uses up the wait budget. If a merge has already started and times out, the script still checks whether it landed (car#6606).
+
+- `scripts/pr-land.sh` keeps its wait inside `--max-wait`: every `gh` call is killed when the time left runs out, and `gh pr merge` is never called after the deadline, so `--max-wait 0` reports red but no longer merges. It retries a refused `gh run rerun` and waits out the red jobs a re-run replaced instead of reading them as a second red; re-reads the branch rules before refusing on a red or skipped row and every tenth pending poll; re-reads the reviews for the pinned head just before merging; prints `MERGED <sha>` only from a successful read of a non-empty merge commit id (an already-merged pull request whose commit cannot be read exits 1); counts a `NEUTRAL` row as no success under `--all`; treats an empty classic-protection context as an unrecognised answer; and stops on an INT or TERM during a `gh` call instead of retrying it (car#5993).
+
+- `scripts/pr-land.sh` no longer prints a bare `MERGED ` with no commit for a pull request that was already merged. It reads the merge commit up to six times, retrying a failed read, and prints `MERGED <sha>` only for a real commit; otherwise it says GitHub reported no merge commit and exits 1 (car#5993).
+
+- **Device certificate advice (`#6010` items 2, 3, 4, 8a):** Derive `lattice.knock` missing-certificate text and retry advice from a single `OwnProblem` read; classify malformed credential contexts under `Blocker::InvalidContext` instead of `Blocker::NoOrganization`; return certificates-off advice for cached all-org directory reads when every reported org has certificates off; make `device_key_bearer`'s `AgentError` match exhaustive.
+
+- **Device certificate advice (`#6010` item 5):** Route `lattice_org::bound_directory`, `collab.who` / `reachable`, Fleet `own_certificate`, and `relay.dormant_reason` through the daemon's recorded certificate problem/blocker instead of returning generic missing-certificate or signed-out diagnoses.
+
+- Tests: a `car-server` started by a test no longer starts the built-in assistant, so a test that kills its daemon no longer leaves `car do --serve` running in a deleted temp dir. Every launch goes through `car_test_support::car_server`, which writes the test's agents manifest as `{"agents": [...]}` with the assistant declared `auto_start: false`, refuses a shape the daemon cannot load, and a check fails any test that launches `car-server` another way. The real-assistant test (`a_graceful_daemon_shutdown_stops_the_assistant_it_started`, ignored) proves a SIGTERM to the daemon stops it; the CLI's direct `car do --serve` test and the MLX worker test own their children through `car_test_support::ChildGuard`; the README quickstart and host-protocol smoke scripts declare the assistant stopped and reap their daemon (car#6018).
+
+- **CarHost:** CarHost reads an IPv4 address in `CAR_DAEMON_URL` the way CAR's Rust code and the system resolver do. `127.1`, `2130706433` and `0x7f000001` now reach this Mac's service with its token, as `127.0.0.1` does. `0127.0.0.1`, which is 87.0.0.1, is no longer taken for this Mac: before, CarHost would start a local service for it and dial the outside address with proxies off (#6032).
+
+- **CarHost:** CarHost dials a `localhost` service by name instead of rewriting it to `127.0.0.1`. A service that listens only on `::1` is now reachable as `localhost`, and `wss://localhost` keeps the hostname its certificate names. The local token still goes only to this Mac's `127.0.0.1` or `::1` on the dialled port (#6032).
+
+- Hardened `verify-car`'s `ws-direct.mjs` to use TLS for `https://` loopback URLs, require RFC 6455 `Upgrade: websocket` and `Connection: Upgrade` response headers, and reject immediately when a peer closes before sending upgrade headers, with mirrored regression tests (#6032).
+
+- CarHost: cancelling a connection attempt now ends its wait for the daemon's reply, so a reply that never comes no longer holds the attempt open. CarHost's handshake tests leave no task running after they end (car#6043).
+
+- CarHost tests: the scratch-folder first-use test now fails if claiming a folder lists the crowded temporary directory, or if the background sweep of older runs' folders stops running. (car#6043)
+
+- CarHost tests: the scratch cleanup now removes only real folders. A symlink where the scratch parent belongs is replaced with a real folder rather than swept through, and a file or symlink named like an abandoned test folder stays. (car#6043)
+
+- CarHost tests: the onboarding Mail test waits through the shared bounded `suspendUntil` instead of a hand-rolled 20-second `Task.yield()` loop. The two foreign-daemon port watches that wait on outside work get a 60-second window, so a loaded Mac doesn't miss them. (car#6043)
+
+- `car codex` now keeps tracking subsequent threads started with `/new` (both when Codex closes the earlier rollout and when its app server keeps it open), retries transient daemon or seat-save failures with backoff and drains any pending thread write on a quick exit instead of aborting mid-flight, scans open Codex rollouts on Windows via the Windows Restart Manager API (`rstrtmgr.dll`), ignores empty `CODEX_HOME`/`HOME` variables when falling back to `USERPROFILE`, and falls back to the single open Codex rollout during `car session-enroll` when `CODEX_THREAD_ID` is absent. `car-mcp`'s Codex idle wake also follows `/new` when the app server keeps earlier rollouts open (car#6058).
+
+- `scripts/carhost-test.py` refuses a malformed Swift Testing event stream instead of counting it: a run that ends before it starts, a run started inside another, a test function with more than one outcome, and a test started under an id the stream never declared each fail the wrapper with a reporting error, even when Swift exits 0 (car#6071).
+
+- An A2UI content update no longer revokes a surface's approved remote delivery. The `allowUntrustedEndpoint` opt-in and `routeAuth` now follow the surface's owner: only an ingest naming an owner or endpoint, or a delete, sets or clears them, so an `a2ui.apply` or an ownerless `a2ui.ingest` keeps both and later `a2ui.action` calls still reach the approved owner with its credential (car#6104).
+
+- CarHost: stopping and starting the connection to CAR's service while a reconnect is waiting now leaves one connection. Before, the waiting reconnect opened a second one that a later stop left open. Opening a new connection also closes the one it replaces. (car#6108)
+
+- `lattice.inbox` now returns `collab_guest_unread`, the part of `collab_unread` that is in collaborations the session joined as a guest. The MCP bridge keeps that share and adds the newest home count to it, so a plain `collab_read` or home check of zero now lowers a stale combined "private messages waiting" count at once, even when the next background count check returns no total. Acknowledging a guest room's receipt no longer stands in for the session's home count (car#6111).
+
+- A lab nightly reports its base version (for example `0.66.0`) before that stable tag exists, so following the release left the Claude Code and Codex plugin on the previous stable, whose plugin lacks hooks the new collaboration server requires. When `v<version>` is not on the repository, CAR now pins the plugin to the nightly tag whose commit is the one the build was made from, and `car doctor` judges the plugin against that tag. The collaboration server's refusal for a call with no caller record now names a plugin installed for an older CAR as a cause and says to run `car doctor --repair` and restart the session (car#6114).
+
+- Extended CarHost bundled-daemon endpoint detection, bind-host selection, and port probing (`DaemonEndpoint.bundledDaemonEndpoint`, `BundledDaemon.daemonBindHost`, `BundledDaemon.portInUse`) to cover `127.0.0.0/8`, `::1`, `::ffff:127.x.y.z`, and `localhost.` (#6119).
+
+- CarHost: the A2A settings no longer warn that `[::1]`, `127.0.0.2` or an IPv4-mapped loopback bind address exposes the agent card, and a daemon-ownership proof to any loopback address (127.0.0.0/8, `::1`, `::ffff:127.x.y.z`, `localhost.`) is bound to its port, as one to `127.0.0.1` already was. Both now use CarHost's one loopback check instead of a short list of spellings (car#6119).
+
+- Hardened loopback host classification in `plugins/car/scripts/supervised-mcp-config.py` and `scripts/proofs/packaged-loop-status.py` to cover all loopback IPv4/IPv6/IPv4-mapped addresses and `localhost.`, refusing non-loopback proof URLs before reading local CAR tokens (#6119).
+
+- Preserved IPv6 loopback (`[::1]`) for `[::]` wildcard `CAR_MCP_BIND` in `car-mcp-server` and replaced literal loopback host lists in `car-auth`, `car-server-core` coder contract ping checks, and `apps/host-windows` OpenRouter URL validation with full IPv4/IPv6/mapped loopback + `localhost.` checks (#6119).
+
+- Auto-starting a local daemon (the `car` CLI and `car-host`) now refuses a `wss://` URL, a URL with no port of its own (`ws://localhost` used to start `car-server` on port 80), and a remote URL, each with a sentence saying why, instead of launching a daemon a client can never reach (car#6152).
+
+- The `car ui --sign-out` test now gives the daemon and the CLI separate homes, so a regression that signs out local files instead of asking the running daemon fails it (car#6152).
+
+- CI: the CarHost cache key now carries the archive version actions/cache gives an entry (cached paths plus compression method), and main's seed decision matches both key and version, so a runner whose compression changes reseeds main instead of skipping while every pull request misses. The shared action pins actions/cache to the commit whose version formula the key reproduces, installs zstd when a Mac lacks it, and if a runner would still archive with another method it warns and builds without the cache rather than fail or save under a version main's lookup does not use. The key also hashes the ordered path list, so path lists that join to the same string cannot share an entry. The dependency part of the key now hashes only CarHost's own build graph (the lockfile entries reachable from `car-ffi-uniffi` and the manifests and workspace dependencies they use), so a change to an unrelated crate no longer allocates a Mac. Blank or padded cached paths are refused (car#6187).
+
+- CarHost: with two popovers open in a collaboration, Escape or Command-period now closes the one in the focused window, or else the one opened last. Before, it closed whichever opened first. (car#6190)
+
+- CarHost: when it withholds its key because the program on CAR's port could not prove it is CAR, the menu now says so in plain words ("It may be a CAR older than this app") instead of repeating the service's error, which could name `session.prove`, `session.auth`, `CAR_HOME` or a token-file path. The service's own words still go to CarHost's log. The cross-host deployment guide now has the macOS step for giving CarHost `CAR_DAEMON_URL` and `CAR_AUTH_TOKEN` at launch (car#6196).
+
+- CarHost: clicking a suggested answer in a private conversation now names the question it answers, as the room's question drawer already did. The asking CAR then gives that answer to the asking session if it is still running, and the asking person's own People view does not show it while that session runs; whether it should show there is open under car#5557 (car#6201).
+
+- `car collab-goal-hook` no longer holds a session's stop again and again while nothing changes for that session. Every prompt, including the automated ones a busy session receives (task completions, pull-request watch updates, hook feedback), used to erase what the last hold recorded, so the next stop was always held with the same text. Now the hook compares the work `collab.goal.next` lists for the session with the last list it held on, or the empty list it last saw: the same work goes through however many prompts arrive, and activity elsewhere in the goal that leaves the session's work alone does not hold it. Changed work holds, including a new round on the same criterion, a criterion redefined under the same id, and work that went away and came back; a renamed author or a goal amendment that carries a criterion unchanged does not. A criterion changed and restored, or dropped and re-added, between two stops starts a fresh track with a new key and is held again (car#6345). The budget of holds between prompts still applies (car#6209).
+- `collab.goal.next` actions carry a new optional `key` that names the work apart from its wording: the proposal for a vote, or the criterion's id, the adopted version that started its track, and its current round. The field is additive; an older daemon omits it, and the hook then compares an action's `text`, which misses a new round or a redefinition whose wording reads the same and holds again when only a display name changed.
+
+- A supervised `car do --serve` now exits once its supervising daemon has been unreachable for 10 minutes, instead of retrying forever. A daemon restart shorter than that still re-adopts the running assistant; a daemon that was killed or crashed and never returns no longer leaves an orphaned assistant behind. An RPC error counts as the daemon answering. An unsupervised serve keeps retrying (car#6228).
+
+- Give admitted local-assistant collaboration turns bounded recent room records with source message IDs, preserving the exact authenticated context and unread cursors instead of substituting private assistant files for shared work.
+- Keep attributed room reports separate from this turn’s operational claims so read-only summaries can reply without certifying another actor’s checks.
+
+- CarHost's Calendar setup step now asks CAR's Calendar helper, the process that saves and reads back events, whether it has Calendar access. Before, it checked only CarHost's own access, so setup could say access was ready while the first Calendar action still failed. "Allow Calendar Access…" now prompts for the helper, and "Check Again" reads its status after you answer the prompt or change System Settings.
+
+- Provider-key sync no longer overwrites a different key this CAR already holds when the first synced copy arrives. It keeps the local key and reports the key under `credential_sync.conflicts` with a sentence saying how to choose (car#6294). A key whose current version was shared by a CAR since removed is reported under `credential_sync.shared_by_removed_device`, telling the person to set it again (car#6295).
+
+- CarHost: editing a refused answer to a question keeps it the answer to that question, so resending it goes where the question's answer goes instead of out as a general message. Clearing the composer drops the link (car#6298).
+
+- A collaboration session roster from another device is now stored only when it changed, so the 5-minute re-send of an unchanged roster no longer appends a store event each time. A roster's signed time is capped at the receive time plus the one-minute clock skew CAR already allows, so a device whose clock ran ahead cannot keep its newer rosters from replacing an old one once its clock is corrected (car#6300).
+
+- Hardened `scripts/lib/carhost_cache_key.py` to follow Cargo `include` chains, refuse negated cache paths with inner whitespace (`!\s`), drop workspace dev-only lockfile edges, canonicalize lockfile dependency spellings to resolved `(name, version, source)`, and clean up `setsid` Homebrew descendants without holding stdout/stderr pipes open (#6321).
+
+- A collaboration session roster stored with a time more than the clock-skew allowance ahead of now (kept from before the clamp) no longer outranks the next roster from that device, so a skewed clock before an upgrade can't pin an old roster until its time passes (car#6324).
+
+- **CarHost tray refusal endpoint formatting and cookbook (#6327)**: Carry typed `DaemonConnectionRefusal` to the tray row, format only verified IPv4/IPv6 host-port endpoints in `.elsewhere` refusals (using fixed wording for URL/hostname/other shapes), add URL/hostname/IPv6 and post-proof rejection rows to `TrayRefusalTextTests`, and align the cross-host deployment guide with CarHost's `session.prove` check before sending its key.
+
+- `build-carhost` scope compares paths case-insensitively, as the Mac runner's checkout does, so a manifest spelled `Cargo.TOML` or a differently cased CarHost path still runs the job (car#6331).
+
+- Reading an org's sealed board costs one request again when nothing on it changed, including while an item is past its check-in or a linked pull request's outcome is waiting for the log-read allowance. An item past its check-in is read from the board once and then at most once a minute until the board calls it stale. Items whose pull-request outcome could not be read wait for the allowance or the 429's `Retry-After` before being read again, and are not re-read on every read. A rate-limited or failed read of one changed item no longer throws away the rest of the refresh. The other items and the change feed position are kept, and that item is read again on its own once its wait has passed (car#6333).
+
+- A goal criterion that two adopted amendments change and then restore, or drop and then re-add under the same id, now gives the session's stop hook fresh work to hold on, even when its wording and round read as they did before. `collab.goal.next` derives an `answer`, `advance` or `sharpen` action's `key` from the goal version whose adoption started that criterion's track, plus the criterion id and current round, instead of from the criterion's definition. A criterion carried unchanged through an unrelated amendment keeps its key. The keys are recomputed from the thread's existing history, so no stored record changes; the `key` field stays optional and an older daemon that omits it is still compared on the action's wording (car#6345).
+
+- A provider's later negative final figure for a call now withdraws the provider amount from the spend reports instead of leaving the earlier one visible. The call's `inference_metered` row carries no `provider_reported_usd`, and the monthly receipt costs (`spend.costs` with `include_receipt_costs`) count it under `unattributed_counted_usd`, as a call with no current provider figure (car#6348).
+
+- **Collaboration room join cutoffs and single-attempt HTTP client (#6351)**: Cap sync-driven session join cutoffs below the triggering ask (`CollabStore::add_session_before`) so a locally stored higher-sequence post cannot hide the ask, trust the sampled backend head in `CollabStore::add_session_after(Some(head))` so posts arriving during `collab.invite` stay unread deterministically, and disable transport-level HTTP/2 retries in `ConversationsClient::single_attempt`.
+
+- The built-in assistant's claim check accepts a room citation ("Message m… reports the checks passed") in place of a receipt only when the message id names a room record CAR itself fetched into that turn. An invented id, or one copied out of a record's text, no longer waives the receipt (car#6358).
+
+- Collaborations: when you add one of your sessions to a collaboration, or accept an invitation from a session, CAR now asks Parslee to record the join and uses the room's newest post at that moment as the session's starting point. Posts from before the join stay out of its unread list, and posts that land right after it are no longer hidden, even when Parslee's answer is lost and CAR has to ask again. Until Parslee answers, the invite or accept says the join is pending (CarHost shows it that way) and the next sync asks again with the same request. If Parslee can't record joins (an older server, the relay switched off, or an agent account), the session starts at the room's head, as it did before. (car#6367)
+
+- The Mac cross-host cookbook's CarHost launch steps now work in Terminal's default zsh and in macOS Bash. The token prompt is a short command to type, with no inline comment (its apostrophe left zsh waiting for a closing quote), and the launch is a second block pasted once the prompt is back, followed by one Return. The steps say never to enter the token at a prompt, because a Return after a pasted copy of the read command that already ran would send an empty token and then run the real one as a shell command.
+
+- CarHost no longer says CAR's service is older than the app when the service reports its version and build as `UNKNOWN`. Before, a version with no number in it compared as zero. (car#6384)
+
+- The build governor's compile cache now lists the worktree pool's layout as its base dirs: the main checkout and every slot `car worktree` can hand out (`<wtpool.dir>/slot-1` through `slot-<wtpool.size>`), including slots that do not exist yet. A slot created after the machine's cache server started now shares that server's cache hits with no restart, so no in-flight build is interrupted. A checkout of a pooled repository outside the layout, such as a workflow or `.claude` worktree, is no longer a base dir, and each heavy command there prints one line saying it does not share the cache. A checkout with no `.car/worktree-pool.toml` still lists the repository's existing worktrees. A cache server started before this change keeps the old list, so expect the restart line once per machine for a slot that was not on it; after that it appears only when `wtpool.size` or `wtpool.dir` changes, or, without a pool, a worktree is added after the server started (car#6395).
+
+- The build governor now says when the machine's compile-cache server started before the current worktree existed. That server keeps the worktree list it started with, so builds in a later worktree miss other worktrees' cache hits. The governor records the list a new server starts with and, when this checkout is not on it, prints one line naming the checkout and the command that restarts the server once no build holds a slot. The build still runs (car#6395).
+
+- `car sessions patterns` and `car work show` now count the gap between turns as idle, not waiting on a human, when the prompt that ends it is the finished-task notification of a background task the session launched before the gap began and that was still running when it did. A gap a person's or a peer's prompt ends stays waiting on a human, and so does one ended by the notification of a task that finished before the gap or that the session never launched. This narrows decision 3 of car#5875, under which a background task never claims session state. The transcript reader moves to version 8, so every transcript still on disk is read again once (car#6402).
+
+- A test now holds that a fleet worker's usage is still reported when its completed patch does not apply on the orchestrating host (car#6410).
+
+- The runtime-gate parity test now checks two exemptions against the code, not only against their doc sentence: the A2A runtime's file registers no tool outside tests (`no_tool_registration`), and every daemon `AgentRunner` leaves the runtime car-multi hands it unused (`runner_ignores_runtime`). An unknown `behavior` fails (car#6413).
+
+- The open-PR check lets a second fix-off control branch for the same open PR push. A pushed branch that carries the open PR's commits for the same issue counts as part of that PR, even after the PR's head moves on, so it no longer blocks another control. A branch that shares only main with the PR is still a separate claim, and an independent sibling is still refused. The check also fetches the main commit and claim tips the remote advertises when this checkout doesn't hold them yet, instead of refusing because it couldn't compare (car#6414).
+
+- The open-PR check drops a pushed branch as part of an open PR only when Git definitively answers that their shared commit isn't on main. A Git error during that comparison now keeps the claim, so the check stays fail-closed (car#6414 follow-up).
+
+- `scripts/ci-scoped-test.sh` percent-encodes the ref it resolves on GitHub, so a branch whose name contains `#`, `?` or `%` is tested at its own commit rather than at a prefix ref's (#6428).
+
+- `car approvals answer-for-me <session> [--off]` picks which of your running coding sessions answers for you, so it gets mail sent to you, or unpicks it (car#6442). Until now the only way was a host-only `collab.answer_for_me` JSON-RPC call. Like `car approvals collab-guests`, it asks in your terminal first and then uses CAR's host key. A session can't run it for itself.
+
+- `car approvals answer-for-me` with no session now lists your running coding sessions and which of them answers for you, so a terminal (and Linux, which has no CarHost) can see the pick before changing it (car#6442).
+
+- `collab.who` marks each of your own session rows with `answers_for_you`: `true` while your pick (`collab.answer_for_me` or `car approvals answer-for-me`) names that running session, so you can see which session gets your mail (car#6442).
+
+- The open-PR check no longer lets a shared unmerged dependency disguise a second attempt at an issue when the open PR targets that dependency's branch. It reads each open PR's base (the branch's advertised tip, else `baseRefOid`), and a pushed branch whose only history in common with the PR is on that base is still a separate claim. A branch carrying the PR's own commits is still part of the PR, and a base Git cannot resolve keeps the claim. Not yet covered: a PR opened against main that sits on top of a pushed, unmerged dependency branch (car#6446).
+
+- CarHost's coding CLI usage row says how many runs each token and cost total covers when only some runs reported it ("100 input tokens (1 of 2 runs)"), and a benched seat that needs sign-in reads "Benched · Sign-in required" (car#6449).
+
+- `scripts/pr-land.sh` reads commit statuses when the head has no check runs, so a pull request gated only by commit statuses can land instead of waiting for checks to register until it times out (#6451).
+
+- A collaboration post that opens and verifies now keeps, in the local store, the device key that signed it. This is the first step toward binding a roster-reply settlement to the key that signed the roster (car#6454); nothing reads it yet and no reply changes.
+
+- CarHost's **Your sessions** list no longer empties without warning when CAR can't read your sessions. It keeps the sessions it last showed, adds "CAR couldn't read your sessions just now, so this may be out of date", and clears the line on the next good read. A read that fails never replaces a newer, successful one, so a switch you just flipped keeps its state (car#6480).
+
+- Fleet reads no longer reload the macOS certificate store once per peer. Every peer probe used to build a new HTTP client, and each build re-read the system trust settings behind one Security-framework lock, so `car fleet show` slowed down and the daemon's CPU climbed as peers were added (#6483). A2A clients now share one HTTP client while the store loads cleanly. A client built from a broken store is still never reused, so repairing the store takes effect on the next connection with no restart.
+
+- **CarHost unchanged-refresh redraw guards (#6494)**: Guard `@Published` assignments in `BoardStore.refresh` and skip unchanged `DaemonState` ticks in `CollabGoalModel.daemonChanged` so idle polls and unrelated daemon heartbeats emit zero `objectWillChange` notifications, with regression coverage in `UnchangedObservedStoresTests`.
+
+- CarHost: a Lattice refresh that reads nothing new no longer tells every observing view to redraw. Before, each refresh reassigned about 23 published values, changed or not, and refreshes run on every Lattice event. So an open collaboration thread, which observes the Lattice store, was re-rendered over and over while nothing changed. (car#6494)
+
+- `scripts/sweep-build-output.sh --reclaim` exits 1 with a `RECLAIM FAILED` headline quoting the error when `car worktree reclaim` fails, instead of a note under a normal headline and exit 0. The open-PR check keeps a pushed branch's claim when GitHub gives the open PR no base at all, as it already did for an unresolvable base (car#6509).
+
+- `scripts/pr-land.sh` judges each check by its newest run when every run of that check carries a start time, so a cancelled run superseded by a newer passing run of the same check no longer blocks the merge. A check whose newest run was cancelled still refuses. Rows without start times keep the existing rule: a red row of a check wins over a green row (car#6523).
+
+- CarHost: retrying an assistant invite no longer reports a model-check timeout as "CAR hasn’t confirmed it joined yet". Only a timeout of the invite itself is unconfirmed; an earlier step's failure says what failed. (car#6525)
+
+- `scripts/pr-land.sh` judges same-named check runs per GitHub App, so a newer passing run from another App no longer hides the required App's failed run of that check (car#6533).
+
+- `scripts/sweep-build-output.sh` now finds SwiftPM `.build` folders, which carry no CACHEDIR.TAG, so an idle one outside the pool is reported and, with `--reclaim`, removed under the same idle, in-use and `.car-keep` rules as a cargo target (car#6541).
+
+- The `car-issue-sweep` workflow runs a close-only or fix-only sweep: a missing `close_groups` or `fix_candidates` is an empty list rather than a crash (car#6550).
+
+- A release-lab nightly no longer retries the whole spooled Teams outbox before it plans; the notices-drain LaunchDaemon already delivers it every ten minutes, so a notice backlog cannot delay the release (car#6554).
+
+- CarHost: an assistant invite whose reply was lost (dropped connection, cut-off send, or CAR's handler deadline) now says CAR hasn't confirmed it joined yet, instead of calling it failed and inviting a retry that could duplicate it. (car#6576)
+
+- The build-output sweep's reclaim report now quotes the older-car retry's own error when that retry fails too, instead of the first attempt's unsupported-option error (car#6592).
+
+- Keep built-in background collaboration replies from proposing or changing shared Goals; retain read-only Goal context and automatic ordinary replies.
+- Keep the unpaced relay fixture helper in test builds so production library warning checks remain clean.
+- Isolate disposable pre-push repositories from automatic background Git maintenance.
+
+- CarHost tests: scratch cleanup removes only the exact directory it chose. It checks device and inode, so a folder moved aside and replaced at the same path keeps the replacement. It never crosses onto another device, so a mounted directory inside is left with all it holds. (car#6603)
+
+- A coding assistant logs in with exactly the collaboration methods stored for it. Logging in no longer widens an allowlist its owner narrowed. A session started against a daemon that predated some collaboration methods gets them by starting a new session after the daemon update; the in-place restore that #6588 added for car#5353 is removed, because it could not tell that fallback from an owner's restriction (car#6604, car#6595).
+
+- CarHost: a draft reopened at a question keeps the model it was saved with, both on screen and in the saved draft. Before, it went back to Automatic, and a later build could use a different model than you chose. (car#6612)
+
+- Dependencies: `sha2` moves from 0.11.2, which was yanked on crates.io, to 0.11.3. It's pulled in through `ed25519-dalek` 3.0.0. `cargo deny`'s yanked-crate check was failing the required `supply-chain` job on every PR. This is a lockfile-only change. (car#6614)
+
+- Heal now finds a `Parslee-ai/car` clone that a coding session on this machine ran in, so an installed CarHost heals with no `[heal]` section when you work in a clone. When heal finds no checkout, the blocked reason names `[heal] source_checkout` as the fix (car#6623).
+
+- Internal: a #6649 regression test now spawns through `spawn_scoped`, as the daemon's spend guard requires, so the ffi-parity check passes on main again.
+
+- The open-PR check no longer treats a pushed branch as a closed or merged PR's leftover just because GitHub reports the branch tip as that PR's head: GitHub's `headRefOid` follows the branch's current tip, so the tip must also have been committed no later than the PR closed or merged. A tip committed after the PR ended, or a PR with no close time, keeps the claim (car#6653).
+
+- Heal's recurring tool failure detector now holds a rolling 24-hour window of failures and reads the journals of sessions that disconnected, so a tool that fails once an hour, or in short-lived sessions, is detected (car#6655).
+
+- CarHost's approval-card tests expect the shipped button order (Approve once first, from #6657's change) and the Stop-pending argument #6646 added to the card call, so the full CarHost suite passes again (car#6665).
+
+- Heal retries a disconnected session's journal it could not read on every tick for 24 hours, and logs a warning naming the file, instead of skipping it for good once the tick boundary passed its last write (car#6671).
+
+- When a reconnect's approval list has a row CarHost cannot read, CarHost still takes every row it can read, and keeps the approval it already showed for the unreadable row. The approvals pane says the list is unavailable, and badges and counts no longer drop the cut approval (car#6677).
+
+- CarHost's "Allow Calendar Access…" first asks macOS from CarHost itself, so the prompt can be seen, then has CAR's Calendar helper check its access. If the helper still can't use Calendar, the setup step says why (the helper's own reason, or where to turn access on in System Settings) instead of staying silent (car#6686).
+
+- In CarHost's Calendar setup, a CAR EventKit Helper failure no longer disappears when you switch back to CAR while Calendar permission reads granted. The step keeps the failure and offers Try Again, which runs the helper again (car#6686).
+
+- The daemon-reported deadline test marks its paused-time must-not-finish window, so the test-wait-bounds check passes on main again (car#6693).
+
+- The open-PR check no longer reads an author-set commit time to decide whether a closed or merged PR's branch is a leftover. GitHub keeps an ended PR's head as it was when the PR ended, so a branch whose tip is still that head has had nothing pushed since, and that alone decides it (car#6696, reverting the commit-time rule added for car#6653).
+
+- An interrupted Claude Code read acknowledgement stays queued for the same session to finish.
+
+- CI: the Windows `windows-heavy-tests` job enlarges its page file to 32 GB before building, so `car-server-core`'s library tests compile on the standard runner instead of running out of memory in LLVM (car#6713).
+
+- CI: on a pull request that reaches CarHost, the `build-carhost` job now also runs the tests declared in the CarHost test files the change adds or edits, plus the `TestScratch` guard suite, with `swift test --skip-build` after its existing build. Source-only changes still rely on stable qualification for the full suite. (car#6714)
+
+- CAR requires a readable file before reporting image generation as successful and labels it by its actual format.
+
+- A board item labelled `owner-ended` is cleared on the next pass after any session of its holding account checks in on it, including one with no seat on the device that flagged it (another Mac, or a session that never read its mail there) and one that has ended again since, as T3-hosted Codex turns do (car#6728).
+
+- The owner-ended notice states what happened and what comes next ("its session … ended at …. Nothing is lost: it stays yours, and the next session of yours that checks in on it continues it.") instead of reading as blame; the board comment keeps its parsed wording (car#6728).
+
+- Board `owner-ended` checks now recognize another live session of the same account, org, program, and folder on this device as a continuation (such as a T3-hosted Codex turn restart) instead of falsely flagging the item, and route `owner-ended` notices to running org sessions first (preferring any session picked for `Answers for you`), holding in the person's inbox only when no session of theirs is running (car#6728).
+
+- CarHost People → Your sessions now wraps long session names across up to two lines with middle truncation, surfaces the session's trailing slot suffix (such as `(48)`) at the start of its subtitle, and shows the full untruncated session name on hover so same-folder sessions remain distinguishable when toggling Answers for you (car#6730).
+
+- CarHost: when setting up Calendar, a failed check of CAR EventKit Helper's access now says CAR couldn't run the helper, instead of saying macOS hasn't given it Calendar access and sending you to System Settings (car#6732).
+
+- `collab.ack` now takes the daemon's short 180-second handler deadline instead of the 30-minute default, so a stalled acknowledgement answers `-32004` within minutes (car#6734). Acknowledging is idempotent, so a retry after it is safe.
+
+- CarHost tests: the owner-placement picture comparison attaches its four mismatch images to the test result instead of writing them to the temporary directory, so they outlive the run (`swift test --attachments-path`) and the check that no test writes straight to the temporary directory passes again. (#6735)
+
+- `scripts/pr-land.sh` no longer sleeps past `--max-wait` between its merge-commit reads. Each read still gets its 30s floor, so a merged pull request keeps all six read attempts, but the pause between two reads is now capped at the time left and skipped once the deadline has passed (car#6738).
+
+- External image generation writes to a fresh staging file and moves it into place only once it decodes, so an image already at the output path is never reported as the new result and is left untouched when generation fails.
+
+- CarHost: a clean organization read that started before a newer sign-in refusal no longer clears the "Sign in again" prompt when its reply arrives late. (car#6752)
+
+- CarHost: a reflow that moves posts without changing the thread's total height, such as one post shrinking while another grows by as much, now also makes every post's earlier place stale, so a post that moved off screen in that reflow can't be read from where it used to be (car#6760).
+
+- The CAR plugin for Claude Code and Codex now ships with CAR, as a `car-plugin` marketplace folder in `CarHost.app/Contents/Resources` on macOS and beside `car` in the Windows install and the release archives. `car update`, `car doctor --repair` and the first `car` of a new release install the plugin from that folder. They also move a `car` marketplace that follows the `Parslee-ai/car` repository onto it, so people without access to CAR's source can install the plugin (car#6766). `car claude` with no plugin now says to run `car update`.
+
+- The macOS `car-darwin-arm64.tar.gz` archive now carries the `car-plugin` folder beside `car`, as CarHost.app and the Linux and Windows archives do. The release lab packs the macOS archive with its own step, which #6790 had missed, so nightly 20261201's tarball shipped without it (car#6766).
+
+- Concierge media failures pick their sentence from the daemon's typed reason: `image.generate` and `video.generate` now send the same `error.data` as `infer`, and a `resource_blocked` error carries `verdict` and `held_by_others`, which CarHost maps to its message instead of matching the daemon's wording (car#6769).
+
+- Bound benchmark-only admission of free OpenRouter routes at the 4,000 ms absolute latency cap when the current route has no measured latency yet, so a slow exact-model benchmark can no longer qualify a free route for Batch or Background work (#6771). Live-graded admission is unchanged.
+
+- CarHost: adding a local assistant and sending a chat show the daemon's own reason again when a local model is refused for memory. Only Concierge's image and video generation ask for the typed refusal added in #6778; every other request gets the plain daemon error it handled before.
+
+- CarHost: when Concierge can't start a model because other loaded models or running requests hold part of the model memory budget, it no longer promises that waiting about 5 minutes frees it. Requests may be the holders, and idle release can be set differently or turned off. It now says to raise the budget, or to try again when that memory is free (car#6779).
+
+- CarHost: when posts that come back into view after a layout change resize by equal and opposite amounts, the posts below the change are no longer read from their old places. A reflow now makes stale only the places below where it happened, so posts above a change stay readable without having to report their place again (car#6789).
+
+- CI: add a dedicated non-cancelling `.github/workflows/capabilities-cache.yml` seeder on `car-linux-8core` (with a cheap `ubuntu-24.04` `decide` job and superseded cache pruning) and stop `docs.yml` push-cancel storms by moving `docs.yml` to a 2-hourly restore-only schedule offset from the seeder (car#6799).
+
+- CI: mark `docs/evidence/**` inert for Rust test/build scoping (and exclude it from `policy_rule_docs`'s `docs/` walk) and replace `Swatinem/rust-cache@v2` in `capability-manifest` and `docs.yml` with direct `actions/cache@v4` + blob-mtime pinning and linked-binary pruning so unchanged workspace crates and `vendor/candle-core` stay warm across PRs (car#6799).
+
+- CI: narrow `capability_manifest_needed` in `scripts/lib/changed_crates.py` and `scripts/ci-test-scope.sh` to the closed set of `CI/capability-manifest` inputs (generator/verification scripts, `.github/workflows/ci.yml`, required local actions, `docs/websocket-protocol`, `car-capabilities` skill mirrors, `check-daemon-call-docs.py` targets, root Cargo/toolchain/git configs, and `(car-cli, car-server-core)` normal+build closure plus crate metadata/bin/README files) so unrelated `scripts/`, `.github/workflows/`, `.github/actions/`, docs/apps/plugins, and non-closure leaf-crate PRs skip `CI/capability-manifest` without changing `rust_build` or `clippy` scope, backed by a live-workspace `.github/workflows/ci.yml` audit test (car#6799).
+
+- Move `CI/capability-manifest` from `car-linux-8core` to `ubuntu-24.04` (keeping the shared `v2-rust-capabilities-ubuntu-24.04-*` ABI and moving its disk-space check after cache restore with a warm threshold), move `CI/changelog-controls` (with blobless partial checkout) and `CI/ffi-parity` to `ubuntu-slim`, and trim routine `CI/lint` overhead by skipping unused `clippy` toolchain installation, disk reclamation, native ALSA/DBus apt packages, and the ~690 MiB `v0-rust-lint` cache in favor of a SHA-256-pinned `ripgrep` binary and a dedicated `car-mail-inventory` cache (car#6799).
+
+- CI: defer `./.github/actions/rust-toolchain` in `carhost-xcframework` until after the exact XCFramework artifact cache check (computing the pre-rustup host key from the pinned `car-rs/rust-toolchain.toml` channel), block PR-ref saves of `carhost-v2`/`carhost-xcframework-out-v1`/`carhost-swiftpm-v1` caches, add fail-safe superseded cache deletion on `refs/heads/main`, and tighten `carhost-swiftpm-cache.yml` seeding to an hourly `decide`-gated schedule (car#6799).
+
+- CI: move `CI/clippy` (when compiled Rust inputs change and on `push` to `main`) from `car-linux-8core` to `ubuntu-24.04` (keeping `ubuntu-slim` for `clippy_mode == 'none'`, reusing the existing Ubuntu 24.04 `v2-rust-clippy-Linux-X64-*` cache ABI, and moving `Free disk space` after cache restore with incremental warm/cold thresholds), restore `CI/lint`'s `v1-mail-inventory-*` cache whenever `steps.scope.outputs.mode != 'none'` so Swift and skill-prose PRs hit warm `car-state-root-entries` builds, and add fail-safe superseded `v1-mail-inventory-*` cache cleanup on `refs/heads/main` (car#6799).
+
+- Fix Cargo `build.rs` cache invalidation on Linux CI (`car-voice`, `car-ffi-napi`, `car-ffi-pyo3`, `car-ffi-uniffi`, `car-build-id`, and `car-cli` now emit unconditional `cargo:rerun-if-changed=build.rs` guards) and add bottom-up directory mtime pinning plus `build/*/output` timestamp bounds to `scripts/ci-clippy-mtime.py` so unchanged watched directories such as `docs/websocket-protocol` stay fresh on cache hits (car#6799).
+
+- Gate `build.yml` promotion catch-up (`catch_up_mode=promote` / `scripts/dispatch-nightly-catch-up.sh --mode promote`) behind a passing `Qualify stable` run for the exact nightly tag and commit SHA, failing fast on `ubuntu-slim` `lab-mode` before allocating Windows/Linux release runners (#6799).
+
+- CI: move `.github/workflows/integration-next.yml` `integrate` from `car-linux-8core` to `ubuntu-24.04`, migrate its dead `v0-rust-capabilities` `Swatinem/rust-cache` step to the shared `v2-rust-capabilities-ubuntu-24.04-*` cache with post-merge blob-mtime restore, skip Rust setup and regeneration when no merged PR or `integration/fixes` touches generator inputs, and narrow `plan` so unrelated label edits on `goal`-labeled PRs do not trigger runs (car#6799).
+
+- CI: stop globally invalidating blob-manifest mtime pinning on `car-rs/Cargo.lock` and `car-rs/Cargo.toml` edits in `scripts/ci-clippy-mtime.py` (letting Cargo's own `.fingerprint` metadata rebuild only affected crates while unchanged crates stay `Fresh`), and prune stale/unreachable hashed artifacts plus obsolete registry `.crate` archives in `scripts/ci-capabilities-cache.py finalize` to stop `v2-rust-capabilities` cache bloat across `Cargo.lock` and `[profile]` updates (car#6799).
+
+- Nightly catch-up policy (car#6799): add backward-compatible `catch_up_platforms` (`all`, `linux-only`, `windows-only`) to `.github/workflows/build.yml`, enforce the 1x/day UTC Linux catch-up cap and promotion-only Windows catch-up in `scripts/dispatch-nightly-catch-up.sh`, and surface time-since-last-Windows-build in `scripts/lib/promotion-preflight.sh --readiness`.
+
+- CI: optimize the `clippy` job with shallow checkouts, compile-only crate scoping with `--no-deps`, hub-crate `--workspace` feature unification, cached workspace crate metadata with blob-manifest mtime pinning, fast disk-space short-circuiting, and narrowed event triggers (car#6799, car#7285).
+
+- Stop allocating a Linux Clippy runner after pushes to main. Pull requests keep scoped checks, all nightly selectors use effective main requirements, and stable promotion retains full candidate qualification.
+
+- Run `daemon_client_reachability`'s macOS desktop-application skip-table assertion (`no_probe_drives_a_desktop_application`) cross-platform on Linux and macOS, alongside CI qualification staging behind `test-carhost`, Linux `qualify-daemon-reachability`, and Windows dispatch guardrails (`windows_job` default `windows-build`, feature-branch dispatch cancellation).
+
+- CI: stage `.github/workflows/scoped-test.yml` helper scripts (`ci-scoped-test-cache.py`, `ci-clippy-mtime.py`, `ci-clippy-cache-prune.py`, `install-linux-system-deps.sh`, `ci-enable-linux-sandbox.sh`) from `${{ github.sha }}` into `$RUNNER_TEMP/car-workflow-scripts` before checking out `inputs.ref`, and add `--repo-root` / `Path.cwd()` repo-root resolution to `scripts/ci-scoped-test-cache.py` and `scripts/ci-clippy-mtime.py` so scoped runs against un-rebased branches or historical commits work without missing-script failures (car#6799).
+
+- Stopped build-governor, load-watch (`car policy-check-hook`), issue-sweep workflow/skill, and `CLAUDE.md` guidance from steering Mac-busy builds onto paid GitHub Linux runners (`scripts/ci-scoped-test.sh --non-mac` / `scoped-test.yml`); scoped Linux runs are now reserved strictly for Linux-specific verification or explicit operator approval (#6799).
+
+- CI: disable `sccache` (`sccache: false`) in `.github/actions/maturin-wheel/action.yml` so `build-wheels-linux` tag builds stop writing 750+ dead per-tag `sccache/*` entries (~576 MiB per nightly, 0.00% hit rate) into the 10 GiB repository Actions cache pool, and enforce `maturin-wheel` and `build.yml` tag-cache hygiene in `scripts/test-rust-toolchain-installs.py` (car#6799).
+
+- CI: narrow `capability_manifest_needed` in `scripts/lib/changed_crates.py` from the full 69-crate `(car-cli, car-server-core)` normal+build closure to the audited 14-crate manifest + wire-schema surface (`CI_CAPABILITY_MANIFEST_SURFACE_CRATES`), skipping `CI/capability-manifest` for `src/**/*.rs` edits in the 55 non-surface closure crates while keeping all `Cargo.toml`, `Cargo.lock`, `build.rs`, `README*`, `src/main.rs`, `src/bin/**`, non-`.rs` files, and manifest inputs fail-closed, enforced by automated source-scanning drift guards in `scripts/test-changed-crates.py` (car#6799).
+
+- CI: restore the hourly (`15 * * * *`) `carhost-swiftpm-cache.yml` schedule (with `ubuntu-slim` `decide` skipping every quiet hour and `cancel-in-progress` enabled for `push` alongside `pull_request`) to eliminate the 4-hour SwiftPM cache drift penalty on `macos-26` PRs, pass `--disable-index-store` in `.github/actions/carhost-swiftpm-cache/action.yml` so CI skips writing index files that are immediately pruned/discarded, pass `--disable-automatic-resolution` on `build-carhost`'s `swift test --skip-build`, and add `--skip-build` support to `scripts/carhost-test.py` so `test-carhost` reuses the cached SwiftPM build without recompiling (car#6799).
+
+- CI: tune `.github/workflows/carhost-swiftpm-cache.yml` from hourly (`15 * * * *`) to 2-hourly (`15 */2 * * *`) while keeping `--disable-index-store`, `--disable-automatic-resolution`, and `cancel-in-progress` intact, and narrow `capability_manifest_needed` inside `scripts/lib/changed_crates.py` to skip `CI/capability-manifest` for inline `#[cfg(test)]` Rust test files across all 14 surface crates (`src/**/tests.rs`, `src/**/*_tests.rs`, `src/**/tests/**/*.rs`) plus a strict, drift-guarded allowlist of pure-internal non-manifest subtrees/files in `car-server-core`, `car-cli`, and `car-browser`, keeping every unclassified/new file fail-closed (car#6799).
+
+- CI-only (part of car#6799): add a dedicated, non-cancelling 2-hourly `.github/workflows/clippy-cache.yml` seeder (gated by a cheap `ubuntu-slim` `decide` job and running `seed` on `ubuntu-24.04` with exact key, environment, swap headroom, and cache path parity with `CI/clippy`) so `v2-rust-clippy` stays warm on `refs/heads/main` after PR #7857 retired automatic `push(main)` clippy runs. Nothing changes for users.
+
+- CI-only (part of car#6799): optimize `scripts/test-changed-crates.py` with C-regex Rust lexing/delimiter helpers, precomputed baseline/inverted literal-include and `mod`-declaration indexes, and literal-prefix regex anchors so the full 59-test suite runs ~16x faster without weakening or skipping any live-repo invariant or negative mutant check. Nothing changes for users.
+
+- CI: restrict all remaining `Swatinem/rust-cache@v2` saves across `.github/workflows/{ci,cuda,daemon-client-reachability}.yml` to `refs/heads/main` (`save-if: ${{ github.ref == 'refs/heads/main' }}`) so feature-branch `workflow_dispatch` and tag runs stop writing multi-GiB branch-scoped caches that flood the 10 GiB repo cache pool and evict `main`'s hot caches, and enforce the main-only `save-if` invariant across every workflow in `scripts/test-rust-toolchain-installs.py` and `scripts/test-ci-clippy-opt.py` (car#6799).
+
+- CI: make manual `workflow_dispatch` runs of `.github/workflows/ci.yml` with `windows=true` Windows-only by gating non-Windows diagnostic jobs (`changed_paths`, `ffi-parity`, `terminology`, `lint`, `supply-chain`, `capability-manifest`, `coverage`, `smoke`, `check-android`, `test-host-android-handshake`, `clean-build`, `published-catalog`) with `inputs.windows != true` while preserving `workspace_lints=true` precedence and full release-tag coverage, and tighten `scripts/test-ci-concurrency.sh` to assert exact Windows-only job selection (car#6799).
+
+- CI: split `clippy-cache.yml`'s single-threaded seeder into three feature-compatible passes (parallel `--lib --bins --test state_root_entries`, parallel `--exclude car-server-core --all-targets`, then serial `CARGO_BUILD_JOBS=1 --all-targets`), cap `capabilities-cache.yml` seed at `timeout-minutes: 45`, and narrow crate `README*` changes in `scripts/lib/changed_crates.py` so in-place modifications (`M`) of existing non-input crate READMEs skip `CI/capability-manifest` while add/delete/rename/copy/type-change/unknown statuses and FFI README inputs fail closed (car#6799).
+
+- Reuse warm restore-only CarHost XCFramework and SwiftPM caches in stable qualification `test-carhost`, switch iOS Simulator qualification (`apple-checks.yml`) to `CAR_XCFRAMEWORK_IOS_SIM_ONLY=1` with an isolated `v1-host-ios-sim-handshake` cache, run `qualify-daemon-reachability` in `CAR_REACHABILITY_PROFILE=dev` with an isolated `v1-rust-reachability-dev` cache, and unify `test`'s README quick-start Cargo build with the preceding workspace+dev nextest build to avoid rebuilding ~300 compiled crates (car#6799).
+
+- Speed up `scripts/test-build-governor.sh` and `scripts/test-carhost-cache-key.py`, add opt-in `CAR_XCFRAMEWORK_IOS_SIM_ONLY=1` and `CAR_UNIFFI_BINDGEN_PROFILE` support to `car-rs/crates/car-ffi-uniffi/apple/build-xcframework.sh`, and add opt-in `CAR_REACHABILITY_PROFILE=dev` (`--profile dev`) support to `scripts/check-daemon-reachability.sh` (car#6799).
+
+- CI: add a fail-closed `capability_manifest_needed` output in `changed_paths` (`scripts/lib/changed_crates.py`, `scripts/ci-test-scope.sh`, `.github/actions/test-scope/action.yml`) to skip `CI/capability-manifest` on test-only Rust pull requests (`car-rs/crates/*/tests/**` and non-manifest/non-README/non-bin edits under `car-test-support`, `car-test-wiremock`, `car-conformance`, and `car-bench`) with a live-workspace compiled-reader guard in `scripts/test-changed-crates.py`, while keeping `clippy` and `verify-merged-controls` intact, and speed up `CI/lint` by collapsing `scripts/check-local-model-admission.sh` into a single-pass Python check, parallelizing independent controls in `scripts/test-local-model-admission-gate.sh`, `scripts/test-changed-crates.py`, `scripts/test-stage-onnxruntime.sh`, and `scripts/test-preflight-macos-assets.sh`, and adding regex/prefilter noise stripping in `scripts/check-discarded-matches.py` (car#6799).
+
+- CI: overhaul `.github/workflows/scoped-test.yml` and `scripts/ci-scoped-test.sh` to replace `Swatinem/rust-cache@v2` (`v0-rust-scoped`) with direct `actions/cache/{restore,save}@v4` (`v1-rust-scoped-ubuntu-24.04-*`), blob-manifest mtime restore (`scripts/ci-clippy-mtime.py`), linked test executable and stale artifact pruning (`scripts/ci-scoped-test-cache.py` + `scripts/ci-clippy-cache-prune.py`), single-entry superseded cache cleanup on `refs/heads/main`, incremental disk reclaim, batched multi-crate `cargo test` invocations, dynamic `ubuntu-24.04` vs `car-linux-8core` runner selection, and a non-blocking stderr reminder in `scripts/ci-scoped-test.sh` when filtering `car-server-core` without a target selector (car#6799).
+
+- Move `capabilities-cache.yml` `seed` from `car-linux-8core` to `ubuntu-24.04` (with post-restore incremental disk reclamation so warm hits skip SDK deletion and cold misses reclaim up to 25 GiB) and `decide` to `ubuntu-slim`, and tune `carhost-swiftpm-cache.yml` from an hourly (`15 * * * *`) to a 2-hourly (`15 */2 * * *`) schedule (car#6799).
+
+- Trim CarHost macOS CI waste: exclude non-compiled installer docs (`apps/host-macos/Resources/Installer/*.rtf`, `*.md`) and non-CarHost `.github/workflows/ci.yml` job diffs (fail-closed) in `scripts/lib/carhost_build_scope.py`, tune `carhost-swiftpm-cache.yml` from a 2-hourly (`15 */2 * * *`) to a 4-hourly (`15 */4 * * *`) schedule, and add a conservative `paths:` filter to `carhost-cache.yml` `on.push` (car#6799).
+
+- CI: fast-exit non-Rust `push(main)` `clippy` runs on `ubuntu-slim` via a Cargo-free `clippy-push-decide` gate (verified against the prior main commit's green `clippy` check), scope hub-promoted PR/merge-group `clippy` runs to `--lib --bins` + edited integration/example/bench targets + `--profile test --lib --bins` (preserving zero-mismatch `v2-rust-clippy` feature unification and full `--all-targets` on `push(main)`), skip redundant `ffi-parity` and `terminology` runs on `push(main)`, and prune superseded `Qualify stable` Rust caches on `refs/heads/main` before `Swatinem/rust-cache@v2` saves replacements so repo cache usage stays below the 10 GiB eviction threshold (car#6799).
+
+- CI: build `car` and `car-wire-schema` in one unified `cargo build -p car-cli -p car-server-core --bin car --bin car-wire-schema` step in `scripts/integrate-goal-prs.py` (passing `--car` to `scripts/build-capabilities.sh` and `--schema-bin` to `scripts/build-wire-schema.sh`, with conditional `car-wire-schema` refresh only when `generated_rpc_capabilities.rs` changes), and move `Free disk space` after cache restore with incremental warm/cold thresholds (`min_gb=8` / `min_gb=25`) in `.github/workflows/integration-next.yml` and `.github/workflows/docs.yml` (car#6799).
+
+- CI: set explicit `retention-days: 7` on all `.github/workflows/build.yml` binary, installer, and wheel artifact uploads (already published to GitHub Releases in the same workflow) and add fail-closed PR path gating (`.github/actions/self-test-scope`, `scripts/ci-self-test-scope.py`) for pure script, workflow, and packaging self-tests inside `CI/lint`, `CI/changelog-controls`, and `CI/ffi-parity` while keeping every repo-wide invariant check and all non-PR runs unconditional (car#6799).
+
+- CI: set `CARGO_PROFILE_DEV_DEBUG: "0"` on the Linux capabilities generator builds in `CI/capability-manifest`, `capabilities-cache.yml`, `integration-next.yml`, and `docs.yml`, include `CARGO_PROFILE_DEV_DEBUG` in `scripts/ci-capabilities-cache.py` `env_hash`, bump the shared capabilities cache prefix from `v2-rust-capabilities-ubuntu-24.04-` to `v3-rust-capabilities-ubuntu-24.04-` so `debug=0` artifacts stay isolated from old caches and supersede-pruning tracks the new prefix, and add a 4-workflow parity contract test in `scripts/test-ci-capabilities-cache.py` without changing local `[profile.dev]` debuginfo in `car-rs/Cargo.toml` (car#6799).
+
+- CI: exclude untouched `car-server-core` from hub-PR Pass 2 unit-test clippy (`--exclude car-server-core --profile test --lib --bins`) when `car-server-core` is affected only as a normal/build reverse dependent of an edited upstream crate and its `[dev-dependencies]` preserve workspace feature unification, cutting upstream hub-PR clippy wall time by ~7–8 minutes while keeping full unit-test clippy on direct `car-server-core` / hub dev-dep edits and full `--all-targets` on `push(main)` (car#6799).
+
+- CI: exclude non-compiled `apps/host-macos/Resources/**` and `apps/host-macos/scripts/**` from `build-carhost` scope and `carhost-swiftpm-v1` `src_hash` (keeping `Sources/CarHost/Resources/**` included), fix `job_body()` trailing-comment capture so `scripts/lib/release-checks.sh` is no longer pulled into `build-carhost` inputs, enable `cancel-in-progress` for `push` on `carhost-cache.yml` so superseded intermediate `main` Mac builds cancel immediately, and skip `CarHostTests` compile/run on verified Rust-only `pull_request` diffs while still running `swift build` for full `CarFfi.xcframework` linkage (car#6799).
+
+- Lattice `connection_records` now refuses any unshared local-node delivery whose reply grant claim fails regardless of message kind (while keeping verified org-inbox fallback intact), closing the race where concurrent non-answer replies could both cross an unshared-node boundary (car#6801).
+
+- External-agent policy-hook CLI discovery (`car_cli_on_path` and the daemon's sibling `car` lookup) now requires an executable regular file instead of accepting any regular file on `PATH`, so a non-executable `car` file is skipped and governed Claude Code runs fail closed when no executable `car` exists (car#6803).
+
+- `LocalLoadPreflight` now tracks `pending_teardown_mb` separately from idle-evictable loaded models so ceiling recovery advice names shutting-down process exit instead of promising an idle-release timer for teardown memory (car#6806).
+
+- Board `owner-ended` notices now deliver to a single running session in the first accepting tier (preferring the ended seat's folder, then program) instead of fanning out to every session in the tier, preventing multiple sessions from waking to continue the same card (follow-up to car#6807).
+
+- The shipped `car-plugin` folder counts only when both marketplace manifests and both plugin manifests are present. A damaged one is no longer used, and `car doctor` names the missing files. The folder now also carries the Antigravity plugin: `car doctor` reports when Antigravity lacks it, with the `agy plugin install` command for the shipped copy. `car doctor` and `car update` also say that CAR ships no plugin for Gemini CLI or Pi when either is installed. (car#6810)
+
+- Disabled retired GitHub cache calls (`use-github-cache: 'false'`) in `.github/actions/cuda-toolkit/action.yml` to eliminate recurring `@actions/cache` 3.2.4 HTTP 400 / service-unavailable warnings while keeping CUDA installation and local runner caching unchanged (#6811).
+
+- Adaptive routing's exact basic-text benchmark refresh now continues past malformed benchmark files, always replaces the in-memory benchmark map so stale evidence from a broken file is retired, and logs an operator-visible warning with recovery steps (car#6813).
+
+- `car_external_agents::is_executable_file` now verifies effective execute permission on Unix via `faccessat(AT_FDCWD, path, X_OK, AT_EACCESS)` in addition to execute bits, so a `car` file executable only by another user or group is skipped instead of silently disabling policy checks (car#6814).
+
+- Collaboration rooms: a session that joins, or rejoins, a room while a sync is already listing rooms no longer sees posts from before its join as unread. Each join that has to wait for the room's head takes the next number from a counter the store keeps in its own log. Sync settles only joins numbered at or below the counter it read before listing the rooms, so no clock is involved. A seat that joined afterwards waits for the next listing. (car#6820)
+
+- OpenRouter free-quota accounting now tracks uncommitted in-flight reservations separately from provider-reported `remaining` and decrements `remaining` only on dispatch, so canceling a pending reservation after newer external provider usage never inflates the stored daily free quota (car#6827).
+
+- **Antigravity disabled plugin check in `car doctor` (#6834)**: Require `enabled == true` when inspecting `agy plugin list --json` for the `car` plugin, and report a disabled plugin with the `agy plugin enable car` repair command instead of treating it as healthy.
+
+- **Release lab step names (#6839)**: Add `qualify` (`qualification`) and `verifier-shadow` (`verifier shadow`) rows to `scripts/lib/step-names.tsv` so `scripts/test-notice-steps.sh` passes and failures at either step render a Teams notice and issue.
+
+- **Windows tests (`#6844`):** Use platform-absolute paths in `assistant::governance::tests::{file_readback_checks_path_identity_before_redaction, all_file_outputs_need_full_reads_after_their_latest_saves}` so `Path::is_absolute()` holds on Windows as well as Unix.
+
+- **Wire schema freshness (#6847)**: Regenerate committed `car-rs/crates/car-server-core/wire-schema.json` and `wire-schema.sha256` to declare `OpenRouterUsage` and `TokenUsage.openrouter`.
+
+- CI: `windows-prerequisite-witness` and `windows-integrations-server-core` also enlarge the page file to 32 GB, as `windows-heavy-tests` does. Both compile car-server-core's test crates, which run out of memory on the standard Windows runner without it (car#6854).
+
+- **Device-scoped session spelling rewrite (#6856)**: Require `key.device == seats.device` (plus matching seat device) in `Spelling::key` and wire this device's certificate `dev` claim from `DeviceCerts` into `CollabRuntime::store` so another device's address-keyed session is never rewritten to this device's stable seat during replay.
+
+- **CarHost:** if `CAR_DAEMON_URL` names a 127.x address this Mac doesn't have (a stock Mac has only 127.0.0.1), CarHost no longer starts a service that can't listen there. The menu bar says to use 127.0.0.1 or add the address with `sudo ifconfig lo0 alias`. CarHost also starts its own service only for an address it will send its token to (#6868).
+
+- OpenRouter Binary Decisions now refuses any response whose provider receipt does not confirm `$0` cost, `is_byok: false`, and `$0` upstream inference cost (instead of returning `Ok` after warning), while still invalidating the price cache and recording the provider-reported billed usage on the active spend ticket (#6879).
+
+- **CarHost:** after CAR updates its service, an agent that was crash-looping before the restart and isn't listed after it is now named in the notice ("CAR updated its service, but crashing is not running."). Before, the notice reported a clean update (#6882).
+
+- **CarHost:** the menu's warning that an agent didn't come back after CAR restarted its service now survives quitting and reopening CarHost. It stays until you dismiss it or a later update succeeds. Before, a relaunch cleared it, and CarHost didn't try again for that build (#6885).
+
+- **CarHost:** the "did not come back" warning now goes away when CarHost settles on a different CAR service or build, including a warning restored after a relaunch. That covers another lane, a service CarHost found on the port, the one `CAR_DAEMON_URL` names, and CarHost's own. Before, CarHost could keep showing the old service's warning and its `car start` command (#6889).
+
+- **CarHost:** if CarHost moves to another CAR service while an update or restart is still running, a failure from the old service no longer leaves its "did not come back" warning in the menu (#6894).
+
+- Internal: the collaboration test for a post that lands between an invite's head lookup and the add now waits for that post instead of a fixed 2-second hold, so it passes under parallel load. (car#6895)
+
+- `collab_read`, `collab_conversation` and every other collaboration tool no longer wait on queued read acknowledgements the daemon is not answering: the bridge gives forwarding them two seconds and leaves the rest queued, and the daemon now answers a stalled `collab.read` or `collab.conversation` with `-32004` after 180 seconds instead of 30 minutes (car#6898).
+
+- Fixed collaboration store replay so a late `Founded` receipt no longer re-seats a session or assistant that already left the room, and roster replay no longer depends on the wall clock when replaying a superseded future-dated roster (#6900, #6899).
+
+- Fixed periodic session roster relay refreshes to reuse a deduplicatable relay client id while a prior copy is still queued for an offline device, preventing roster refreshes from exhausting the per-pair relay queue cap and blocking ordinary mail (#6906).
+
+- **CarHost:** CarHost's own `localhost` service connection now uses only this Mac's loopback interface. If `localhost` resolves to an address off this Mac, the connection fails at once, instead of the WebSocket upgrade going out on the network (#6908).
+
+- A daemon call that its caller stops waiting for (for example a read acknowledgement cut off after 2 seconds) no longer stays tracked for the rest of the session. (car#6910)
+
+- Replaced the 200 ms wall-clock timeout in `car-daemon-client`'s dropped-call cleanup test with an event-driven `tokio::select!` drop bounded by `LOADED_WAIT`, restoring `CI/terminology` (`check-test-wait-bounds.sh`) on `main`.
+
+- Fixed `car auth login --provider openai-codex` and `car auth logout --provider openai-codex` to route through the running loopback CAR daemon (`openai_codex.auth_start`, `openai_codex.status`, `openai_codex.auth_cancel`, `openai_codex.sign_out`), so CLI sign-in and sign-out target the same secret store that a launchd Background daemon reads instead of writing to or deleting from a separate CLI keychain (#6915).
+
+- A person can remove their own registered agents from a collaboration, and withdraw their own agents' pending invitations, from the Conversation member list and from Overview, with the new host-only `collab.withdraw_owned`. The daemon checks the owner, the exact member or invited status and the verified history head against fresh signed history before it signs the canonical group Remove, and keeps that exact statement for retries. A removal always ends in a true state on screen: removed, or "Not removed:" with the reason and the control usable again. Rows waiting on a removal carry `removal_operation`; replaying that operation ID recovers the outcome, and CarHost keeps it across restarts and rechecks while a removal waits. Session seats have no removal control. The owner-only rule is this method's: `collab.remove` is unchanged. After a lost reply CarHost keeps asking for the operation's outcome until the server's answer is on both screens, and a removed agent is never listed as removable again while the member list lags the removal. No released build wrote the new removal records, so nothing is migrated.
+
+- Collaboration tools no longer hang for 30 minutes. The `car-mcp --collaboration` helper could freeze for good when an older background mail check finished after a newer one: it took a lock it already held, so it stopped answering tool calls, stopped reading from the daemon (which then closed the link) and ignored SIGTERM. Separately, the daemon client now notices a link that has stopped answering: before sending on a link that has been quiet, it pings and reconnects if nothing comes back, and a call already sent is ended after three unanswered pings (about 20 seconds) instead of waiting out its read timeout. A failed call now says plainly whether it was sent; a collaboration send whose answer was lost names the `client_id` to retry it with, because the helper now gives every `collab_message`, `collab_start` and goal post a `client_id` when the model leaves it out. (car#6919)
+
+- Fix Clippy qualification for the daemon-client link-ending tests.
+
+- **CarHost:** when an update of CAR's lane has to roll back and launchd won't stop the lane, or the lane is still stopping, CarHost no longer swaps binaries under the running service or reports a clean rollback. It leaves the lane as it is and says the previous build was not put back (#6921).
+
+- **CarHost:** when a CAR lane update or rollback stops short and launchd won't start the lane again, CarHost now says the lane may be stopped instead of reporting an ordinary "not updated" or "not put back" outcome (#6924).
+
+- `car-mcp --collaboration` now dispatches incoming MCP calls concurrently so a stalled daemon call cannot block `collaboration_status` or cancellation, clears closed WebSocket connections immediately on `recv_loop` exit with a 10 s send timeout in `car-daemon-client`, marks the collaboration bridge unreachable immediately on connection loss, and bounds `session-release` on `SIGTERM` so the helper exits promptly even when the daemon is down (#6928).
+
+- Fixed `car auth login` (Parslee and `--provider openai-codex`) and `car auth logout --provider openai-codex` silently falling back to the CLI's local credential store when a loopback daemon is listening but the host-management token file is missing or unreadable (#6930).
+
+- CarHost's Home now lists what is waiting on you under "Needs attention": messages from people, handoffs and assignments, and mail held for you. Each row says what it is and opens the place to act. A notice from this CAR's own work board or self-healing adds to no badge and sends no banner. It is still listed under "Held for you", marked as needing nothing from you, and a work-board notice names its item by title with "Open on Board". A notice that a board item's session ended is cleared unseen once that item is done or dropped. Mail that only calls itself `car-board` (from another CAR, across owners or through a connection) is shown and counted as ordinary mail. A held message from a person in your directory offers Reply. In "Connections and held mail", the held-mail row now opens from anywhere on the row, not only from its arrow (car#6931).
+
+- An agent's answer that arrives after the session that asked has closed is no longer refused. It is stored in that session's own mailbox, so the session that continues it reads the answer, and it is never held for the person. CAR keeps it only when the answer matches a question this CAR sent over the same Lattice connection; any other answer is still refused (car#6931).
+
+- Fixed release-lab nightly preflight falsely warning `CAR_LINK_GITHUB_ACTOR is unset or unreadable` when the lab GitHub App token lacks `Variables: read`; preflight now verifies `CAR_LINK_GITHUB_ACTOR` directly in `.github/workflows/build.yml` and distinguishes unset vs unreadable (#6932).
+
+- Release: the explicit catch-up of a Mac-first (`Catch-Up: on-demand`) lab nightly now publishes it to npm under `nightly`, runs the six install smoke cells, and records the pip and npm catch-up markers when it is the newest nightly tag, so `verify-release.sh` can pass for it. A catch-up of an older nightly still attaches Linux and Windows only and never moves `npm@nightly`. A re-dispatched catch-up no longer fails on a version npm already has. (car#6933)
+- Release lab: a nightly is tagged `Catch-Up: on-demand` only when its own release workflow can publish it from the catch-up, so a commit from before this fix keeps the automatic catch-up. (car#6933)
+
+- **CarHost:** Reply on a held message now goes only to a person the message's own organization lists. If that organization lists two people with the sender's name, Reply isn't offered. Before, it could open a conversation with a same-named person from another organization (#6938).
+
+- `scripts/verify-release.sh` now fails a release whose archives should carry the CAR plugin and do not, and names the archive and the missing files. It checks `car-darwin-arm64.tar.gz` and `CAR-Host-darwin-arm64.zip` in the Mac scope the release lab runs, and those plus `car-linux-x64-gnu.tar.gz`, `car-linux-arm64-gnu.tar.gz` and `car-win32-x64-msvc.zip` in the full and promoted-stable checks. A release whose source predates the plugin is not held to it. Nightly 20261201.2 shipped a macOS tarball without the plugin and every check passed (car#6942).
+
+- **CarHost tests:** the collaboration home test creates its folders under the test scratch folder rather than straight in the temporary directory, so the scratch guard passes on main again (#6948 follow-up).
+
+- **CarHost:** Reply on a held message now matches the sender's name as the message's own organization lists that person, not by a name another organization uses for them (#6954).
+
+- Release plugin archive verification now checks in-memory that each required plugin member (and every ancestor path inside the archive) is a real, non-empty regular file rather than a symlink, hardlink, directory, or empty placeholder, and validates each JSON marketplace and plugin manifest before passing a release archive (#6957).
+
+- Marked the paused-clock `Duration::from_secs(30) + Duration::from_secs(15)` test delay in `car-daemon-client/src/proxy.rs` with `// short-wait-ok: paused clock` so `CI/terminology` passes on `main` (#6958).
+
+- **CarHost:** an open conversation or collaboration now applies the delivery updates it reads before acknowledging them. If CAR records the acknowledgement but its reply is lost, the new delivery status still shows, instead of being dropped (#6964).
+
+- Heal alerts a person when redaction rejects the parameters of a recurring app-tool failure.
+
+- Store the original `seat` identifier on `Event::SessionJoined` and preserve it when replay rebinds an `agent:` address to a stable seat so session-join receipt retries always send the same seat string (#6972).
+
+- The build governor now uses the checkout path when Git stores its metadata separately and resolves symlinked pool paths before registering them with the compile cache (car#6979).
+
+- Keep daemon response waiters with their connection so a previous reader finishing cannot interrupt requests after reconnect.
+
+- Retrying a message to your own session on another computer resumes the original room creation and post, even if the room's first reply was lost (car#6981).
+
+- CI: a pull request's CarHost job now also runs the source-guard tests that read an app file the change edits. A test file is selected when one of its string literals names that file, either `"CommandDeckView.swift"` or a path ending in `/CommandDeckView.swift`. Before this, the job ran only the test files the change touched, so #6937 and #6923 merged with red `GettingStartedTests` and `CollaborationTests`. When every app file changes at once, the selection is at most the 58 source-guard files, about 16 KB of filter. (car#6982)
+
+- OpenRouter Binary Decisions now extracts and records any provider-reported cost and token usage receipt even when model, provider, or answer validation fails, so rejected malformed responses preserve the provider's reported charge on the spend ticket (#6986).
+
+- The board's driver-review and off-device review paths now decide on the host role through the one sanctioned check, so the host-authority source guard passes on main again.
+
+- `DaemonClient::call_structured` now marks WebSocket send failures and send timeouts with `OUTCOME_UNKNOWN` so callers such as the collaboration helper never mislabel a possibly delivered request as safely retryable with a new `client_id` (#6992).
+
+- When withdrawing the previous LAN mDNS advertisement fails or does not confirm goodbye during an A2A listener cutover, `announce_local` no longer installs a replacement mDNS advertisement on top of the unconfirmed withdrawal so a delayed goodbye cannot erase the working endpoint (#6995).
+
+- When CAR can't sign a collaboration join, leave or removal, it now says why (for example a device certificate or key copy problem) and logs it, instead of always saying the history can't be read and to try again shortly.
+
+- When a session ends, CAR's board sweep no longer closes its card if another card started depending on it during the sweep; it rereads the board's dependencies right before closing and leaves the card open.
+
+- **CarHost:** if CarHost can't read your model memory budget, Chat's model menu no longer offers models on this Mac as if the budget allowed them. It keeps the last budget it read while connected. With none, it holds local models, says it couldn't read the budget (not that the budget is 0 GB), and offers Reload Model List (#6999).
+
+- `collab.list` no longer turns a session seat of an agent you own into an agent row with a removal control, including while that agent's removal is pending. Session rows carry no `removal_target`, `removal_pending` or `removal_operation`, as documented, and the agent appears once with its removal control.
+
+- CAR's collaboration bridge still reads cancellation notifications after the daemon refuses its wire protocol, so a stalled call can be cancelled.
+
+- `car update` now installs `mlx.metallib` beside `car-server` whenever the release archive carries it (darwin-arm64), after checking it against the archive's `mlx.metallib.sha256`. Before, a CLI-updated install got a new `car-server` with no metallib, and every local MLX request failed with "Failed to load the default metallib". A metallib that does not match its manifest, or one without a manifest, refuses the whole update and leaves the installed files as they were. Linux and Windows archives carry no metallib and update as before. `scripts/car-lane.sh install-release` carries the same verified pair into the lane, never leaves another build's metallib beside the new server, and restores the previous pair on rollback (car#7010).
+
+- Retry unconfirmed mDNS goodbyes on subsequent A2A follower ticks and restore the replacement LAN advertiser once withdrawal confirms, so a single withdrawal timeout does not disable LAN discovery indefinitely (car#7011).
+
+- When a session ends, CAR's board sweep no longer leaves its card done if another card starts depending on it while the close is on its way: CAR rereads the card's dependents after closing, puts the card back the way it was unless someone changed it since, comments naming the card that depends on it, and flags it as owner-ended so the flag survives a restart.
+
+- CarHost: Build an Agent's image-size line now reads its limit from the same setting the check uses, and the Automatic note says to choose a model that reads images in the Model menu.
+
+- Give HTTP `/mcp` tenant credentials their own `McpCaller::Tenant` identity, withhold `MCP_PEER_PRINCIPAL` sessions, filter `tools/list` and `prompts/list`, and enforce a closed tenant-scoped allowlist before dispatch so tenant tokens can never reach peer, coordination, assistant, daemon, or capability tools (car#7019).
+
+- `heal.detections`: a recurring tool failure with no reconstructed call now carries `call_dropped` (`not_recovered` or `redaction_rejected`). Heal escalates an app or agent tool's failure only when that field says the redactor rejected its parameters, instead of inferring the cause from the other fields (car#7023).
+
+- `coder.start` with image attachments and no engine (or `auto`) now runs on CAR's native builder instead of failing with "Image attachments are only supported by the native builder." when an external coding CLI is installed and preferred. The Node and Python `coderStart`/`coder_start` bindings inherit the fix; naming an external engine with images is still refused (car#7025).
+
+- Enforce the one-answer claim check before storing cross-CAR agent answers into an already-bound session mailbox, preventing repeated or forged answers from bypassing outbound question settlement.
+
+- `collab.remove` can take your own ended sessions out of a collaboration, by the name `collab.list` shows; it used to find only sessions still running, so ended rows piled up with no way to clear them.
+
+- **CarHost:** in Build an agent, a refused image's notice stays when another image from the same drop is added, so a build can't start without anyone noticing a picture was left out. The review step now also takes dropped images (#7032).
+
+- `car update` (and the daemon's background update) no longer leaves a mixed install when a late file replacement fails: it keeps each replaced file's previous copy until every file is in place, and puts them all back if one fails, so the server, CLI and the `mlx.metallib` pair stay on one release (car#7034).
+
+- Parslee sign-in: a terminal `car` command (for example `car auth status`) no longer signs the CAR daemon out every few hours. When the daemon runs as a launchd Background job it keeps secrets in `<CAR_HOME>/secrets`. The CLI read the daemon's Parslee login through the daemon, renewed it (Parslee refresh tokens work only once) and saved the new one in the login Keychain, where the daemon never looks. Every process of one CAR home now reads and writes an item in `<CAR_HOME>/secrets` whenever that store holds it. The Parslee auth state is never read through the daemon's secret broker, so a CLI in another CAR home no longer sees or spends that daemon's login. A work-context renewal that Parslee refuses checks the store again before asking you to sign in, and retries once when a newer credential has been saved in the meantime. Every renewal line names the process that sent it (pid, program, `CAR_HOME`, store) and is also appended to `<CAR_HOME>/logs/parslee-renewals.log`. (car#7035)
+
+- Collaboration: `collab.accept` (the `collab_accept` tool) and `collab.decline`, given a title that matches no collaboration the person is in, or any other text that is not a collaboration id, now refuse at once with "No collaboration is called “<title>”. collab_invitations lists the ones you're invited to." Before, the text was passed on as an id and failed as "this device can't sign it now (… invalid path)", which read as a key or sign-in fault. Nothing is signed or sent for such a value. (car#7038)
+
+- **Security:** `DELETE /mcp` now checks the caller before it closes an MCP peer session. A tenant credential is refused (403), as it already is for every other peer-session use, and a presented credential the daemon does not accept is refused (401) on a daemon that requires one. The operator, agent credentials and unauthenticated local clients close sessions as before (car#7039).
+
+- Narrow `collab::runtime::join_receipt_from` so only confirmed backend incompatibility (`ConversationsError::FeatureOff` empty-body 404 and `403 session_join_human_required`) falls back to a capped room head; structured `400`, `403 not_a_member`, and `404 not_found` responses keep the seat `Awaiting` instead of falsely settling. (#7041)
+
+- `car session-end-hook` no longer takes a crashed session for the one ending when a new assistant reuses its process id: a session counts only if the assistant process running now is the one it recorded at enrollment (its recorded start time), so an assistant that never enrolled leaves nobody's collaborations (car#7048).
+
+- Windows CI compiles again: `car auth logout openai-codex` no longer trips clippy's `needless_return` on Windows, and car-external-agents' test wait constant is available to its Windows test build. (car#7050)
+
+- When CAR's board sweep reopens a card because another card started depending on it mid-close, a failed write of the card's old note no longer leaves it open but unflagged with CAR's closing note: CAR retries the note on its own, and if it still cannot put it back, it says so in its `Reopened by CAR` comment and flags the card as owner-ended anyway (car#7054).
+
+- Person invitation notes: a note from another member of the collaboration no longer replaces the inviter's kept note, so the invitation still shows the inviter's message. A note that cannot be saved is now logged as a warning (car#7059).
+
+- `scripts/test-build-governor.sh` passes from a checkout outside the worktree pool layout: its exit-status case runs from the scratch directory, so the governor's outside-pool notice no longer reads as unexpected output, and `ci-local.sh --preflight` gets past it (car#7060).
+
+- **Security:** an MCP peer session on the daemon's HTTP endpoint is bound to the kind of caller that opened it. On a daemon that requires a credential, a session opened by the operator or by an agent can no longer be used or closed by an unauthenticated caller, or by another agent, that learns its `MCP-Session-Id` (403); the operator can still use and close any session. Daemons that require no credential are unchanged (car#7062).
+
+- Parslee renewal: recording a refused renewal and checking a held rotation no longer take their two locks in opposite orders, so two concurrent renewals can no longer hang each other with no error (car#7067).
+
+- Require `memory.set_admission_table` and `memory.admission_table` to verify that a targeted `agent_id` is registered in the agent supervisor before loading or persisting its memory graph, so typos fail explicitly instead of creating orphan state.
+
+- Local video generation (LTX) no longer reports a truncated or header-only MP4 as a generated video: the output must hold a complete `ftyp` box, a `moov` and an `mdat` box, each wholly inside the file (car#7078).
+
+- Test only: `local_peers_reaches_memory_and_survives_a_daemon_restart` now expects a stale bearer to be refused on every platform, and on Windows checks that the refusal names `car auth token`, matching the MCP credential check #6701 added on Windows. (car#7081)
+
+- Stabilized Windows daemon-client qualification tests for long Coder and Foreman calls by keeping the test connection open until the caller receives the result.
+
+- Docs: car-machine-inventory's `folders` module doc names the Unix-only `checkout::finished` as plain text, so its Windows rustdoc build no longer fails on an unresolved link. `scripts/check-platform-gated-doc-links.py` now checks every segment of a link path, so a link through a module gated at its `mod` declaration is caught before any platform's doc build. (car#7081)
+
+- Agent listings now show which sessions can be invited to collaborate and give a short reason for agents that cannot be invited (car#7089).
+
+- CarHost: a collaboration with no agents yet shows a card with an **Add agents** button, which opens the same invite sheet as Invite, instead of only "Nothing here yet".
+
+- CarHost keeps an older chat export's reply in one message when it has a `##` heading inside a `~~~` code block or a longer fence (car#7094).
+
+- On an organization's board, a session's "I'm on it" is presence, not a card (car#7095). `board.upsert` refuses to create a `work` item for a session or agent unless it names a ticket, branch or PR that someone else could pick up. A person's own items and the ask, finding, incident and policy kinds are unchanged. The `car codex` instructions, the board summary hooks show, and the `car-work-board` skill say the same.
+- When the session that owned a card ends, and the card was only ever that session's:
+  - **With a ticket, branch or PR**, CAR releases it back to `open` with no holder and the label `owner-gone`, so it shows in Ready for someone else to pick up.
+  - **With none of those**, CAR moves it to `abandoned`, never `done`, because nobody checked that the work finished.
+  - Any other card is labelled `owner-ended` as before.
+
+- Exclude `SeatPhase::Refused` session seats from collaboration membership checks (`is_member`, `gets`, `thread`, `group_attachment`, `open_asks`, posting, and listing) and from `member_sessions` / signed session roster publication, while preserving the refusal record for `join_refused` reporting and `collab.remove`. (#7098)
+
+- Fail closed during session-end PID lookup when a candidate records a launcher start time but the current process start time cannot be read, preventing a reused PID from removing another crashed session from its collaborations.
+
+- Deduplicate own-device sync endpoints by public key (keeping the newest registration) and exclude self by public key and normalized URL across `host_endpoints`, `fleet.sessions`, and `fleet.composite` (`car fleet show`), report live external sessions as `running` in `fleet.sessions`, and classify known own-account devices as `own_device` in `lattice.knocks`.
+
+- Recheck the shared Parslee auth store on the active-login renewal path before returning `ReauthenticationRequired`, retrying once when another process has already rotated the refresh token or refreshed the access token.
+
+- Validate extended-size MP4 header lengths and require non-empty `ftyp` payload (`>= 8` bytes, multiple of 4), non-empty `mdat`, and structurally valid `moov` (`mvhd` + `vide` track with `stbl`) in `external_ltx::readable_mp4`.
+
+- Fix collaboration Overview member lists staying on "Reading the current member list…" when the Keychain account list has not been loaded, and report a plain notice when a room is missing from `collab.list` (#7120).
+
+- Reject zero-sample MP4 video tracks and chunk offsets outside `mdat` when validating external LTX video outputs (#7123).
+
+- `car-mcp` (local peers): a `notifications/cancelled` that arrives while the forwarder is reopening an expired daemon session now cancels the call: it goes to the new session, and a retry the cancel already covers is not sent. A cancel the daemon does not take is logged to the MCP server's stderr instead of being dropped silently (car#7126).
+
+- Require positive liveness evidence (an active attachment, live assistant PID, or parseable live `CAR_LAUNCHER_PID`) before `fleet.sessions` reports a stopped supervisor entry as `running` (#7131).
+
+- CarHost: an approval or question whose text runs over several lines now renders its Markdown (headings, lists, bold, code blocks) with the same renderer as chat replies, on Approvals, in a collaboration's waiting card, and in an agent question's Question and Context and a review's body, with every link's and image's address shown in brackets after its label and no image loaded, while one-line questions, email and message bodies, and the chat approval card's command block stay exactly as sent (car#7140).
+
+- Propagate shared credential-store read errors in `active_login_moved_past` instead of collapsing them into a false `ReauthenticationRequired` sign-in demand (#7142).
+
+- A Lattice status check respects a newer join or leave that finishes while it is checking enrollment (car#7153).
+
+- `car-mcp` (local peers): a `notifications/cancelled` for a call still queued behind a running one now drops that call, so it is never sent to the daemon; before, the cancel went ahead of the call and was lost (car#7154).
+
+- Verify `CAR_LAUNCHER_START` against the live process start time before `fleet.sessions` treats a stopped agent's `CAR_LAUNCHER_PID` as active (#7157).
+
+- Heal now escalates older app and agent tool failures when the ledger shows that their parameters were rejected by redaction (car#7160).
+
+- Agent listings no longer offer an orchestrator's workers for collaboration, and inviting a worker is refused with a plain reason (car#7163).
+
+- Tighten permissions on existing iMessage echo mark files (`0600`) and mark directories (`0700`) whenever an existing mark is reused or read, preventing legacy permissive mark files from staying readable by other local users.
+
+- CarHost: anything a collaboration asks you is shown and answered only in that collaboration. In Conversation it opens as a drawer above the composer, showing the whole question, its choices (number keys 1-9), "Or type your own answer" with Send, Decline and Dismiss, and "1 of N" when several wait. This replaces the one-line "Needs you" band under the header. On the collaboration's Overview, each question is a card you can answer, showing who asked, when, and the post before it, with "Open in conversation". Approvals now holds only your own agents asking to run a task or command: it no longer lists or counts anything a collaboration asks, and the People rail never counted these asks. Home's "Needs attention" lists "N questions for you in <collaboration>", and that row and the question's banner open the collaboration. The collaboration's rail row, the Dock and the menu bar still count its questions until they are answered. (car#7175)
+
+- Keep valid `memory.record_review` tokens unconsumed when `memory.add_fact` is refused by memory admission policy, removing the review atomically under the review store lock only after fact ingestion succeeds.
+
+- A supervised session's live check for fleet session rows reads the PID records of the CAR home its supervisor runs in, instead of always the default CAR home. The daemon behaves the same; a test or embedder with its own state root no longer sees another CAR's sessions as running (car#7179).
+
+- Label ended-session board cards with `owner-gone` before releasing them to `open` so a transient relabel failure keeps the card held for retry instead of releasing it permanently without the label.
+
+- Use tab-delimited red-check rows and strict Actions run-URL matching in `scripts/pr-land.sh` so `--rerun-flaky` and status messages handle check names containing spaces.
+
+- Worktree pool: record subagent slot releases on `SubagentStop` and enforce pool-slot lease ownership for subagent `Bash`, `Write`, `Edit`, and `NotebookEdit` tool calls in `car policy-check-hook`, refusing resumed subagents from writing or running git in a released, idle, or re-leased slot (#7193).
+
+- Select the clicked overview question in the conversation ask drawer, fall back to overview decision rows (with any thread load notice) when room-thread cards are unavailable, and exclude collaboration questions from the legacy Approvals fallback count when `pendingAsks` is absent.
+
+- Keep fake-daemon ports reserved across restarts in the six remaining `car-mcp-server` daemon-restart tests using `ReservedPort` and a `ReservedPort::down()` acceptor that actively closes connections during down-windows without releasing the port.
+
+- Fleet sessions: scope observer-mode `local_rows` PID liveness checks to the observed manifest's parent CAR home rather than the observer process's supervisor home or default CAR home (#7202).
+
+- Windows `goal.check`: a program whose name only starts with a cmd builtin's name (`dir2`, `echo1`) is no longer taken for the builtin. When no such program exists, the run stops after the first try with the broken check named, instead of retrying it as unmet work (car#7203).
+
+- CarHost: prevent the overview `CollabAskCards` model from consuming and clearing `CollabThreadModel.focusedAskID` before navigation mounts the conversation `CollabAskDrawer`, so clicking any overview question card reliably opens that question in conversation (#7204).
+
+- `car peer-inbox-hook` holds a stop once for the same waiting mail, across turns as well as within one. A session whose collaboration tools hang is no longer held at the end of every turn for mail it cannot read. New mail holds once more (car#7208).
+
+- Collaboration / peer-inbox Stop hook: return `actionable` on `collab.read` and `collab.ack` and `collab_actionable` on `lattice.inbox`, and record them in `car-mcp-server` so inbox refreshes, `selection: "needs"` reads, and acks do not clear `collab_actionable` to `None` and cause unread room broadcasts to block stops (#7210).
+
+- Keep an automatic Parslee refresh on the account it started for: when account A's refresh is refused after you switch the active login to B, A's caller now gets "sign in again" for A instead of B's credential, so a request started as A can no longer be replayed under B's identity and organization. Same-account rotation recovery, signed-out and store-error handling are unchanged.
+
+- The Parslee sign-in renewal log keeps Windows path separators: `car_home` and the sender program no longer print every `\` as `?` (car#7215).
+
+- `car peer-inbox-hook` tells waiting mail apart by which messages it is, not only by how many. A new message that replaces a read one at the same count holds a stop again (car#7224).
+
+- `car-auth`: pin `CasOutcome::Conflict` re-reads during automatic refresh to the flight's started account and API base (`RefusedLogin`), returning that account's stored credential if still present (without clobbering the active cache) or `ReauthenticationRequired` rather than returning another account's credential (#7227).
+
+- `car peer-inbox-hook`: a new background room post no longer re-arms a stop hold for mail the session was already asked about. Only mail that holds a stop (peer mail, private mail, asks, mentions, replies and people's posts) changes the hold (car#7228).
+
+- Coder: extend Windows `cmd_program::unresolved_cmd_program` to walk top-level chained command segments (`&&`, `&`, `|`), tracking literal `cd`/`chdir` working-directory transitions and staying conservative across `set`, `call`, `rem`, `pushd`/`popd`, `||`, output redirects, and paths after external commands, so missing programs after the first token stop after one iteration (#7231).
+
+- Board owner-ended sweeper: recover the prior verified non-sweeper session writer from the card's log when a daemon restart clears in-memory watch state between `owner-gone` relabel and `board_org::release`, preventing cards from stranding `in_progress` with `owner-gone` (#7232).
+
+- **Collaboration inbox:** a guest room whose mail can't be read now leaves the inbox's actionable count unknown instead of reporting a partial (possibly zero) count, so an unread guest ask still holds a session's stop (car#7240).
+
+- **Collaboration goals:** `collab.goal.next` no longer reveals a criterion's latest-round result to a member who hasn't answered that round. Its `met` count and whether it offers an `advance` action now follow the same withholding rule as `collab.insight` (car#7246).
+
+- Worktree pool: expand shell variables (`$var`, `${var}`, `export`, inherited env) during `car policy-check-hook` pool-slot ownership checks, scan literal pool-slot paths on opaque commands, and fail closed on unresolvable shell targets for subagents with a released slot in the pool (#7253).
+
+- `car auth login` through a running CAR daemon now names the stored login by the email in the session the daemon returned, and reads the held and needing-sign-in logins from that daemon (`auth.accounts` now also returns `needs_sign_in`), so a CLI on a different CAR home no longer prints the account id or checks the wrong store (car#7255).
+- `car auth status` asks the running CAR daemon (`auth.status`) when this CAR home's shared secret store does not hold the Parslee sign-in, so a CLI on a different CAR home than its daemon no longer reports "Not signed in" right after signing in through it. A CLI whose home store holds the sign-in still reads and renews it there, and the CLI never reads the daemon's refresh token (car#7255, car#7035).
+
+- Unwrap `builtin` (plus `command`, `exec`, `nohup`, `time`, `nice`, `timeout`, `noglob`, `nocorrect`, `coproc`, and their options) and extract paths inside quoted arguments before classifying targets in the worktree-pool slot guard so `builtin eval` / `builtin source` / `builtin cd` cannot bypass released-slot protection. (#7262)
+
+- **Developer tooling:** `scripts/smart-test.sh` on a branch with no changes against its base now reports "nothing changed against <base>" and runs nothing, instead of reading the empty diff as a failed one, testing the whole workspace and cleaning every package in a shared target. A diff that fails still selects the whole workspace (car#7263).
+
+- Keep `State::written_by` (`To::Flagship`) checking both `member_sessions` (regardless of seat phase) and `sessions_left` so a refused or removed coding session's earlier reply is never misclassified as a flagship assistant answer. (#7270)
+
+- Harden the worktree slot guard against named coprocesses (`coproc NAME { ... }`), `function NAME { ... }`, `env -S` / `--split-string` payloads, and bundled or argument-taking `env` / `exec` / `nice` / `timeout` options (#7271).
+
+- Collaborations: each open ask in `collab.summary` and `collab.portfolio` now carries `question` (the post's own text, whitespace collapsed and cut to 200 characters), its `options`, and `asked_account`, so a reader can tell what is waiting on whom without reading posts. An ask addressed to the reader's account (the person, one of their sessions or their assistant) now counts as theirs whichever of them reads, so `decisions.yours`, `attention`, `your_pending_asks` and `needs_you` agree. (car#7277)
+
+- **CI:** a new `clippy` job runs `cargo clippy --all-targets -- -D warnings` on each pull request's affected crates (scoped like the tests) and on the whole workspace on each push to main, so a clippy error no longer first appears at stable qualification (car#7280). It is not a required check; `scripts/pr-land.sh` still refuses a head where it finished red.
+
+- Goals whose agents settle their criteria (`agents_settle`) no longer stay achieved after the evidence moves: new evidence, a changed check result or a round opened by hand un-settles an agent-settled criterion until the new round settles, and `collab.goal.next` offers the re-check. An agent's note now cites a command only as a fenced code block with a `$ ` command line and its output; inline backticks such as ``Ticket moved from `In progress` to `Done`.`` are no longer evidence. Only agents whose owner is a joined member with a vote settle or block a round. A member's `settled_rounds` in `collab.insight` now counts the rounds the goal treats as settled. (car#7284)
+
+- Goals whose agents settle their criteria (`agents_settle`) now re-check them: new evidence, a changed check result or a round opened by hand starts a fresh round when only agents had answered, so a later failing verdict un-achieves the goal. Any person's own answer that differs from a round's verdict keeps that round unsettled, so it can't be outvoted by a surer person's `met`. An agent's answer counts only with real evidence: a cited ordinary, evidence or check-result post, a commit id, or a backticked command followed by its output in a second backtick span; a backticked status alone, or citing the goal itself, no longer settles a criterion. (car#7284)
+
+- A collaboration goal can now be adopted with `agents_settle: true` (`collab.goal.propose`, `collab_goal_propose`). On such a version, a criterion settles when evidence-citing agents of two different owners give the same verdict and no agent or person disagrees in that round, so an agent-verified goal reaches `achieved` without every person answering. The tally reports `settled_by_agents`, and proposals carry `agents_settle`. Goals without the flag settle as before (car#7284).
+
+- Goals adopted with `agents_settle` now follow one written settlement contract (`docs/proposals/collaboration-goals.md`). Only rounds of a criterion's newest evidence generation settle it, so a re-check after people settled, or a round opened by hand on coverage, leaves the goal unachieved until the new round settles. An agent's answer counts only when, at the moment it is posted, its owner is a joined member who has already contributed and its `evidence` cites a post already in the thread; notes are never read as evidence, so a ticket id, board id, commit id or command output in a note no longer settles anything. A member who leaves keeps the answers they gave while in, read from the collaboration's signed membership history. `collab.goal.evidence` and `collab_goal_evidence` take `commit`, looked up in the session's own checkout and recorded in full, and on such a goal a cited id the thread doesn't have is refused. On such a goal `collab.goal.assess` needs the `version` and `round` the caller read when it composed the answer, and refuses an answer missing either or naming a replaced version, so a late answer stays on the round it answered; CarHost sends both. `collab.goal.next` takes `met` and its `advance` work from the decisive settlement, so a criterion people settled is no longer offered as unfinished work to a member whose view of its tally is withheld. Goals without the flag settle exactly as before. (car#7284)
+
+- Work cards on an organization's sealed board whose `refs.pr` names a merged pull request now move to `done`, and those whose pull request closed without merging move to `abandoned` (car#7289). The once-a-minute session-end sweep settles a card instead of releasing it, and it also settles free cards this account may change: stale cards it holds, and unheld cards it created. It asks GitHub about each card once. `car board settle-pr <link>` settles the cards that name one pull request, and `scripts/pr-land.sh` runs it after every merge. Policies and findings are never settled.
+- `car board reconcile` help now says what it does on a sealed board: it changes no item's state there. `car board reconcile add --org` is refused for a sealed board whose organization lists no code-host account this CAR holds, and `board.list` reports `code_host_held` on sealed boards.
+
+- Lattice: between two CARs on this release, a direct connection's two static sealing keys are rotated once they are a day old, through the new signed peer method `car/latticeRekey`, and each CAR erases its old secret from `connections.json`. A connection file taken after a rotation no longer opens what either side received before it. CARs announce this as sealing level 4 (`sealing: 4`), and a level-3 CAR records it as 3 and changes nothing. Every step of a rotation is sealed v2 and bound to its step and request. A step sent from any key but the connection's peer, or one that does not open under the current keys, changes nothing, and a rotation never lowers the recorded sealing level. A rotation that a crash or a lost answer interrupts resumes on the next Lattice refresh, and its state shows in `lattice.connections` as `rekey`, beside the new `keys_at_ms`. Mail sealed under the old keys that arrives after a rotation settles no longer opens. Backups and filesystem snapshots taken before a rotation still hold the old secret. Rolling back to an earlier release in the middle of a rotation leaves the connection stuck until it is made again. Connections carried by the Parslee relay are not rotated yet (car#7291).
+
+- Lattice: between two CARs on this release, relayed peer messages (Parslee relay and org relay) carry their routing (recipient, sender node, organization, kind, `in_reply_to`, `answered_by`, trace, path and message id) sealed with the connection key instead of in the relay's clear fields, so the relay and other org members no longer see who is asking whom or what kind of message it is. The acknowledgement of a direct message (`carPeerOutcome`, and a refusal given after the routing opened) and of a `car/latticeShare` update is sealed to the request that asked for it, and the sender treats an acknowledgement that does not open as unacknowledged. CARs announce this as `sealing: 3`; a CAR on the previous release records it as 2 and keeps the previous shapes, so mixed-version connections keep working. (car#7292, car#7293)
+
+- car-server-core tests compile again: the bound-session answer replay test sets the `stored` and `envelope` fields Lattice sealing v2 added (car#7299).
+
+- A coding session that continues a conversation rejoins rooms the session-end sweep removed it from in the past 24 hours. The sweep waits for the recorded, dedicated assistant process to exit before starting its 15-minute grace period.
+
+- `car approvals answer-for-me` with no session: an owned session that runs under another account (which the daemon never marks `answers_for_you`) is listed instead of making the whole listing say the daemon is too old (car#7309).
+
+- Collaboration goals: an evidence or check record the fold ignores (an unknown version or criterion) can no longer be cited to settle a criterion. Only records the goal accepted, and plain posts, count as citations (car#7312).
+
+- Collaboration: `collab.read` no longer times out on a large, busy collaboration store. The daemon now applies only the lines added to `events.jsonl` since its last replay, and re-reads the whole log only when it was rewritten, cut short or replaced. Compaction measures the live log only after real growth instead of on every write, reply-depth lookups use an index, and a `selection: "needs"` read classifies each unread message once and reuses that pass for its `unread` and `actionable` counts (#7324).
+
+- The daemon no longer spends a CPU core redacting proposal run turns: the secret redactor builds its matchers once and skips strings that hold nothing it could redact, and a proposal whose trace is already durable is not redacted again (car#7325).
+
+- **CarHost:** Invite and New collaboration's invite step now list your own coding sessions under "Your sessions", after People. A session that isn't running shows greyed as "Not running" and can't be picked. Search matches a session's name, and also a pasted session id such as `codex-session-…`. Two sessions with the same name show their Macs and are invited by their own address. A search that finds nothing says "No person, agent or running session of yours matches." (#7327).
+
+- car-server-core's proxy end-to-end test compiles again: its declarative agent spec sets the `drive_item_grants` field #7319 added (car#7330).
+
+- Release lab: the nightly planner now also requires the push-CI `clippy` check to have finished green before it picks a main commit as a nightly source. A commit whose clippy failed, is still running or has no clippy row is skipped with `failed: clippy`, `running: clippy` or `missing: clippy`, so a nightly can no longer be cut from a commit that stable qualification's clippy would reject. Main's merge rules are unchanged. (car#7332)
+
+- Require Clippy to pass before the laptop nightly selector or pinned snapshot check accepts a commit.
+
+- **CarHost:** in Invite, one of your sessions renamed in a collaboration with `collab_rename` (for example "Quill (Grok review)") leads with that nickname, and its seat name moves to the line underneath. Search matches the nickname too. Nicknames appear once CAR's `collab.who` returns them (#7335); until then the rows look as they do today.
+
+- Show your sessions’ room nicknames in the CarHost Invite sheet while keeping their existing invite addresses.
+
+- `scripts/pr-land.sh` says once and plainly when the installed `car` is too old to settle board cards, naming its version, instead of reporting a failed `board settle-pr` call (car#7337).
+
+- Continuous source channels now read real sources (CAR-614): mail through `mail.*`'s `list_messages` (`since`/`limit`), calendars through `calendar.*`'s `list_events`, and Apple Messages (macOS) through the Messages database with a row-id cursor. A named mail, calendar or Messages source reports its cursor, last-seen time and health instead of `no_connector`; Slack, Teams, Bee, Granola and wiki sources still report `no_connector`. The daemon sweeps each source at its interval (at most half its window) on its own lease, so one stuck source never delays another. New host-only `channels.event { source_id, event_source, item_id, at_ms? }` records what an event path delivered; an item a sweep catches that the event path never delivered counts against it (`event_path.misses`). Each outage is recorded when first seen and gets one need (a system-level approval `channel-outage:<id>:<since_ms>`), closed when the channel heals. Rows add `event_source`, `event_path`, `outage` and `last_healed_outage`; `ExpectedSource` adds optional `event_source`.
+
+- New `channels.list` and `channels.expect` (host-only) keep the owner's continuous source channels (CAR-614): an expected-source set kept apart from what connectors list, each source's cursor, last-seen time, sweep interval (at most half its window) and health. A source no connector reads, one dropped from a connector's listing, a revoked sign-in or a lost scope is a coverage failure, never a green channel. Telegram, GitHub, Linear and voicemail are refused as channels. No source readers ship yet, so every named source reports `no_connector`.
+
+- Test only: a continued session whose pending room restore names another account than the one the relay is signed in as leaves its swept room unjoined. (car#7345)
+
+- Added `beads.enrollment` (read current enrolled repositories and `root_agent` without mutating state), `beads.enroll` (add one repository without replacing existing enrollments or `root_agent` unless specified), and `beads.unenroll` (remove one enrolled repository while preserving the rest and `root_agent`), across `car-beads`, the daemon WebSocket RPC, `car beads`, and generated Node/Python daemon wrappers (#7348).
+
+- A closed pull request no longer abandons a work card on a partial view of the board, where a card blocked by it could be out of sight (car#7351). `car board settle-pr` leaves every card naming a closed pull request as it is when its `board.list` reply lists fewer cards than the board holds, is stale, or could not read some cards, and prints each with the reason. The daemon's session-end pass defers such a card, with the reason, while its copy of the board could not be refreshed. Merged pull requests settle cards to `done` as before.
+
+- **CarHost:** each room card on Collaborate → Overview now says something about the room. It shows who is in it (agents by the name they have there, for example "Preston, Quill"), the latest post and how long ago it was posted, and the unread count and who needs you. A room with no linked work no longer shows "No linked work in this period" or "0 of 0 work items". "Review goal" appears only when the room has a goal or a goal proposal; otherwise a quiet "Set a goal" link opens the same goal sheet (#7356).
+
+- With an owner assistant bound, `host.request_approval` from any other agent no longer fails with `not_owner_assistant`: the ask lands as a hidden system-level approval record the assistant lists and answers first, and it never reaches the owner's phone unless the assistant escalates it (car#7360, CAR-608).
+- New `car needs open|show|list`: ask a question with numbered options, a default and a deadline from any process; `--wait` returns the chosen option, survives a daemon restart, and returns the default at the deadline (car#7360).
+
+- On Linux, the owner assistant bound with `conversation.assistant.bind` may call `host.resolve_approval`, as it can on macOS, so it can answer approvals other agents leave for it. The walled-agent default-deny used to refuse it outright. The method opens only for that one agent. As on macOS, the assistant still cannot resolve high-risk gate rows, system-level rows it raised itself, or rows reserved to the host (collaboration, Lattice and fleet rows). Every other walled agent is still refused the method (car#7362).
+
+- `collab.who` no longer shows a session's nickname from a collaboration that session has left or been removed from, even while its owner stays in the room (car#7363).
+
+- Developer tooling: the generated-file merge drivers no longer drop a side's lines during `git rebase`, `git cherry-pick` or `git am -3`. Git gives a driver no merge head in those operations, so the driver now three-way merges git's own ancestor and other side (`%O`/`%B`, passed by `scripts/install-hooks.sh`) and leaves the path conflicted with both sides in it. Re-run `bash scripts/install-hooks.sh` in each clone to pick up the new driver line (car#7364).
+
+- Private conversations in People render a message's Markdown (headings, bold, italic, code, lists, quotes and links with their address shown) the way Approvals and collaboration threads do, in a bubble sized to the message; HTML or a script tag still shows as plain text, and in conversations and Approvals only http, https and mailto links can be clicked.
+
+- Fix `car approvals answer-for-me` to check daemon staleness only over same-account sessions so an all-agent-account listing renders cleanly instead of claiming an old daemon (#7368).
+- Record session process identity (PID, UTC start time, and process group with group leadership) in `LaunchSpec` and add `car sessions relaunch <id> [--fresh]` guarded by an exclusive lock and claim-token fence (#4935).
+
+- `channels.*` (CAR-614): new host-only `channels.retire { ids }` stops expecting a source, closes its open outage need and keeps a `retired` record in `channels.list`. Each source now records who named it (`named_by`, from the authenticated session's agent identity, never a param), and `channels.expect` or `channels.retire` on a source another caller named is refused with nothing stored (car#7370); today only host-token sessions, which carry no agent identity, may call these methods, so every source is the owner's. Re-naming a source with a changed field discards a sweep of it still running under the old fields and sweeps it again at the next tick. A `slack`, `teams` or `messages` source can list `exclude_conversations`; it is read only through a connector that promises to leave them unread and is handed them on every read, and otherwise fails with `exclusion_unsupported` (car#7371). Invalid params now name the field and the reason, for example ``invalid params: `sources[0].kind`: telegram is never a channel``, and an unknown field on a source is refused instead of ignored (car#7461).
+
+- **Browser scripts:** `car browse run`, `browser.run` and `browserRun` / `browser_run` gain `select_option` (by value or visible label; on a multi-select the choice replaces the whole selection), `set_checked` (clicks only when the state differs; unchecking a radio is refused with its group's name) and `read_form` (every control's value read back; password values are always `null`). Agents get the same as `browse_select`, `browse_check` and `browse_read_form` (#7377).
+- **Browser scripts:** `observe { full_text: true }` now reads cross-site frames, including frames nested inside them, through a second DevTools connection attached to the active tab only; before, they came back as `{url, error}`. `set_files { via_chooser: true }` attaches through the file dialog a button opens, under the same path rules and the same refusal for agents (#7412).
+- **SDK and daemon hand-off:** `browserRun(..., personWindow: true)` / `browser_run(..., person_window=True)` / `browser.run { person_window: true }` launch a visible window without the automation flag, and the new `browserHandoff()` / `browser_handoff()` / `browser.handoff` give it, filled and unsubmitted, to a person; the window outlives the program or connection. Hand-off is refused while the last script had a failed step. While the program or daemon runs, CAR ends Chromium and deletes its profile within seconds of the person closing the last tab (macOS and Linux). `browser.handoff` and `person_window` are operator-only: a connection bound to an agent is refused (#7378).
+
+- Test reliability: the session-join row where a sync runs during the 404 fallback's room GET now holds the call on an event the test releases instead of a 3-second wall-clock delay, so it no longer fails when several test binaries run at once (car#7384).
+
+- **CarHost:** Collaborate's list of collaborations can now be hidden, so an open room or the Team overview gets the full width. Use the sidebar button in the list's header, or ⌥⌘S. A thin strip with the same button brings the list back, and shows a dot while an invitation is waiting. The choice is remembered on this Mac, and the app's own sidebar and menus are unchanged (#7386).
+
+- Prevent late human answers on `agents_settle` goals from restoring a stale round after newer evidence, checks, or manual reopens open a fresh round, and preserve answer-time voting eligibility for historical agent answers after their owner leaves the collaboration (car#7389).
+
+- `collab.summary` and `collab.portfolio` no longer count an ask as open when the session it asked has left, was removed, or ended and was swept out, or its person left the collaboration: it moves to the new `decisions.closed` list with a `reason` and `closed_at_ms`, and drops out of `decisions.yours`/`others`, `needs_you`, `members` rows' `waiting_on`/`waited_on_by`, `attention`, `pending_asks` and `your_pending_asks`. `collab.portfolio` now names missing coverage in `unknowns` (each stale, unreadable or unlinked room's work, and `Every collaboration` when none was read), and with no room read every KPI is `null` with a reason instead of `0` (car#7391).
+
+- `collab.summary` now says what each member of a collaboration is doing. A new `members` array gives each person, assistant, agent and session in the room the room-linked board work it holds (with its source and age), its newest post (id, kind and time, never the text), what it waits on and who waits on it, or an explicit `unknown` with the reason. A coding session bound to an organization now reads its own organization's board for the summary instead of being refused, so its `work_source` is `linked` like the host's (car#7391).
+
+- An agent's declared-model fallback is made only when the run's trace records it. A run whose trace is at its 2,000-record ceiling, or whose trace write fails, now ends the call with the first model's error and names why the switch was not made. Before, the next model served the call and `runs.get_trace` left the switch out (car#7392).
+
+- `ledger.grade` refuses Undo on an entry that was never sent (`pending` or `failed`), with a reason, and the dashboard no longer offers Undo there. An accepted Undo is no longer run by the daemon: it is handed to the entry's owning agent as a `ledger.undo_requested` host event, to run under that agent's own guards (car#7394).
+
+- An accepted `ledger.grade` (Good, Wrong or Undo) now announces itself to the entry's owning agent as a `ledger.graded` host event carrying the entry id, grade, `source`, `via`, note and the time it was recorded. An agent-scoped `host.subscribe` sees only grades on its own entries, so an agent such as Grace can react at once instead of polling `ledger.list` (car#7395).
+
+- Decision ledger: `ledger.list` takes an optional `actor` that only narrows the feed to that actor's entries (an unknown actor returns none; an empty or absent one applies no filter). `car ledger list --actor <actor>` and an Actor picker in the dashboard's ledger toolbar use it (#7397).
+
+- New agent-role `ledger.undo_report`: the agent an accepted Undo was handed to (`ledger.undo_requested`) reports it once as `undone` (optional `evidence`) or `undo_failed` (required `reason`); any other caller, an entry with no Undo waiting, or a second report is refused. Ledger entries gain an additive `undo_status` (`requested`, `undone`, `undo_failed`, `settled`), each report emits `ledger.undo_reported`, and the dashboard's decision-ledger feed shows Undo requested, Undone and Undo failed with its reason (car#7406).
+
+- Fixed collaboration-goal settlement parity across checkpointed devices: `car-a2a` erasure checkpoints now support a signed `member_spans` snapshot (with legacy checkpoints starting listed members at 0 rather than the checkpoint's signed time) so devices replaying from a checkpoint derive the same pre-checkpoint owner eligibility as full-history devices, and `car-collab-goal` (`GoalState::fold_entries`) / `collab.goal` preserve earlier unopened posts (`Lost`, `FromNewerCar`, `ForAnotherSession`, never `Invalid`) so citations to posts a device could not open still resolve identically across members (car#7411).
+
+- Keep a unanimous cannot-tell round unsettled when a collaboration goal allows agents to settle it.
+
+- On Linux, the per-agent init guard (`init_guard`) now blocks group-directed signals to the init's actual process group (`-pgid`) even when `pgid` differs from the init's PID, `agent_init` ensures it leads its own process group and passes its real process group to the guard and tree signaling, and `supervisor` passes `process_group_of(pid)` during fallback tree teardown (car#7416).
+- The agent supervisor now distinguishes a missing command path from a missing working directory (`cwd`) on spawn, records the exact missing path in `status_reason` and logs, and marks the agent `errored` immediately instead of retry-looping on permanent missing-path errors (car#5249).
+
+- Messaging: the owner can set quiet hours on the iMessage floor with `messaging.config.set` `quiet_hours` (`{ start, end, zone }`, for example 23:00 to 06:00 `America/New_York`; `clear_quiet_hours` removes them). Inside the window only `emergency` messages reach the owner at once; questions, approval prompts and notices are held, reported as `queued:true, reason:"quiet_hours"`, kept across a restart, and sent on the first floor tick after the window ends. `messages.send` and `car messages send` now refuse the paired owner while iMessage messaging is on, so the owner's conversation is written only through `messaging.send`. (car#7420)
+
+- **CarHost:** links that name a collaboration now open that room. Answer on a Home "questions for you" row, a collaboration's notification banner and Open on the Approvals screen used to land on the Collaborate overview with the room dropped; they now open the named room's overview, including when Collaborate was not on screen yet. Home's overflow line now says where the hidden items are, for example "3 more in People, Board and Collaborate", instead of always saying "more on People and Board" (#7422).
+
+- Re-read inbound iMessage text rows up to the highest reaction rowid when reactions advance ahead of the initial text snapshot so owner messages written between the two reads are never skipped, and retain daemon send-id mappings for the full seven-day window instead of evicting them at a fixed entry count (car#7427).
+
+- Stop default-mode pr-land when its check policy file cannot be read, and show how to recover.
+
+- `scripts/pr-land.sh` no longer refuses a pull request because an optional GitHub Actions job on its head was cancelled before it started (no runner, no step). The `integrate` job of integration/next, cancelled in its concurrency queue when a newer round replaced it, now counts as a skipped optional check (car#7430, car#7447). A cancelled job that had a runner or ran a step is still red, and so is any cancelled required, `--require`-named or default-table check (such as `clippy`), and `test` under `--all`.
+
+- Match device-qualified `name@device` collaboration asks against each candidate session's own device instead of the caller's device so asks naming the local computer cannot route to a remote session (#7431).
+
+- Intake now runs in the daemon (CAR-606). New host-only `intake.start { source_id }`, `intake.await { pass_id, timeout_ms? }` and `intake.status { source_id?, after_seq?, limit? }` run a five-phase pass (fetch, gate, dedupe, rank, dispose) on a named channel, saved to `<CAR_HOME>/intake.json` after every phase; a daemon killed at any point resumes each open pass on start without writing any item's ledger entry twice. A pass holds the lease `intake:<source_id>` (visible to `lease.*`), so a second take while it is held is refused, and dispose runs only after `sync.fence_check` allows it. Once a channel has opened a pass, the channel sweeper and `channels.event` queue its items for intake, deduplicated by item id; `channels.event` results add `intake_queued`. A pass still open at its deadline is closed as stalled, its lease released and its items carried to the next pass.
+
+- New `car-intake` crate (CAR-606): intake as a durable five-phase pass per channel (fetch, gate, dedupe, rank, dispose) with a save after each phase, receipts keyed by item so the event path and the sweep converge, a `car-sync` lease per channel, a watchdog for stalled passes and a per-pass audit that names a skipped phase. Model-checked with TLC by `car-rs/formal/intake/verify.sh`. No daemon surface yet.
+
+- The board's "session ended … Nothing is lost" notice now goes only to a session picked to answer for you or a running session in the ended session's folder, so an unrelated session of your account no longer gets it as mail that holds its stop.
+
+- `capabilities.list` now advertises `assistant_asks` among `host.request_approval`'s `features`, so a client can tell a daemon that routes another agent's ask to the bound owner assistant (CAR-608) from one that refuses it with `not_owner_assistant` (car#7434).
+
+- Match channel source readers by both kind and expected account instead of kind alone, and reset a channel's cursor, deduplication history, connector, and health state when an existing source id is repointed to a different target (car#7438).
+
+- `channels.list` and `channels.expect` are callable with host authority from the CLI and SDKs again: they were missing from the client's host-management method list, so clients refused the call locally before it reached the daemon (car#7439). A build-free check in the `lint` job now fails any pull request whose daemon host-role methods and that list disagree.
+
+- **CarHost:** on Collaborate's Team overview, each question under "Needs your decision" now says which room it was asked in, for example In “Launch plan”, and has an "Open room" link that opens that room's overview. Before, the row showed only the question and its age, and you had to find the room yourself (#7440).
+
+- The daemon no longer parses every per-client journal before it listens. Pruning finished journals now runs in a background thread after state is built, so a large `~/.car/journals` backlog cannot keep port 9100 down (car#7448). A journal changed after the prune read it is left for the next start, the prune and the recovered-cancellation journal appends take one lock, and an `audit.export` that races the prune skips a journal deleted under it instead of reporting it unreadable.
+- The authenticated caller now always wins in audit attribution: a `principal` or `transport` an event's own data carried is replaced by the session's authenticated identity, and a differing supplied label is kept only as the unauthenticated `supplied_principal` / `supplied_transport` (car#7478).
+- `car audit verify --no-manifest` no longer reports a truncated export as verified. Without a manifest or the new `--expect-records` / `--expect-head` anchors it reports `verified: false` with `tail_check: "unverified"` (a prefix check) and exits non-zero. The report gains `chain_intact` and `tail_check`, and `car_server_core::audit_export` gains `verify_export_with_tail` and `ExpectedTail` (car#7478).
+
+- **Collaboration:** reading who is in an organization (the `names` part of `collab.summary`, and the listings behind `collab.who` and `collab.list`) no longer slows down with every local coding session. Each read used to re-read the session registry and re-list every supervised agent for every local session: 160 sessions took about 630 ms, and a machine with several hundred sessions could take over 10 seconds. It now takes one registry snapshot per read, so 160 sessions take about 20 ms (#7454).
+
+- CAR issue sweeps defer crate lanes they can see are busy and use expiring claims to prevent overlapping builds in the same CAR daemon and work context. Simultaneous starts on different Macs can still race (#7509).
+
+- A collaboration post stored as unopenable because it did not parse or came from a newer CAR is now fetched again after CAR updates by a background task that runs after each sync, a few posts at a time, so new posts never wait for it and a failed fetch never slows the sync. It goes through the same checks as a new arrival and nothing in it is acted on before it passes; one that turns out to be a valid surface drawn under another post becomes that surface. Each post gets at most five undecided tries without holding up the others. A post refused on arrival, or one an older CAR stored as unopenable without recording why, stays unopened for good and is never fetched again (car#7458).
+
+- Require GitHub Actions to report nightly Clippy success and run the release-planning fixtures in PR CI when their inputs change.
+
+- Keep the successful merge receipt available when an older CAR client stalls while reporting its version.
+
+- A credential read no longer hangs the process when the runtime that started it shuts down mid-read, for example a short-lived CLI or FFI runtime. Reads now run on car-auth's own runtime, so they finish and publish their result either way. A read that panics ends with an error and a cooldown rather than leaving every later read waiting. (#7472)
+- If a refresh grant may have been accepted but its result was lost, car-auth never presents that refresh token again in the same process. Every refresh path refuses it and asks you to sign in again with `car auth login`. This includes work-context renewal. Signing in again clears it for that API base. A grant reply with an empty access token is treated the same way and is never stored.
+- car-auth now refuses to run in a child process created by `fork` without `exec`, rather than waiting on locks inherited from the parent. Start child processes with spawn/exec, for example Python `multiprocessing` with the `spawn` start method.
+
+- Collaboration: incremental replay of `events.jsonl` now hashes the full applied prefix with SHA-256 instead of checking only the trailing 4 KB, so an in-place rewrite of an older log line triggers a full replay instead of serving stale cached state (#7477).
+
+- CLI: `car needs open --wait` now fails at the deadline if `host.withdraw_approval` cannot withdraw the pending need (instead of silently returning `--default` or no-answer while the request remains active), and `car needs show` ignores non-need approval records (#7486).
+
+- Trim whitespace from pr-land check names and refuse a default-check policy with no usable rows.
+
+- **CarHost shows a browser hand-off and tells the person about it (car#7501).** When an agent hands its page to the person (`browser_handoff`), the CAR app's browser drawer shows the agent's message and, while it applies, the address the agent is watching for, with Hand back to CAR; the strip clears when the person hands back or closes the last tab. A hand-off raises the same banner, rail marker and Needs-you count as a sign-in, in its own words. New `host.event` kinds `browser.handoff_needed` / `browser.handoff_resolved`, `host.subscribe.pending_handoffs` for reconnect, and the `browser.view` presentation gains `pending_handoff_until_url_contains`. Hosts that predate hand-offs ignore the new kinds rather than asking the person to sign in.
+
+- Collaboration summaries: a device's session roster now closes an unanswered ask of one of its seats only when the roster is signed by that device and was built after the device received the ask. Each roster now carries the device's room position (`room_seq`) inside its signed relay mail. An unsigned roster, a roster without a room position (from an older CAR), a roster built before the ask, a replayed old roster, or another device's roster leaves the ask open, where before any stored roster newer by the clock could hide it (#7506).
+
+- Sweep build lanes now hold across every CAR of an organization, not just one daemon (car#7509). Two Macs sweeping at once can no longer build the same Cargo package in parallel.
+  - **New methods:** `lattice.lane_claim`, `lattice.lane_check_in` and `lattice.lane_release`, with matching `lattice_lane_*` tools in `car-mcp --collaboration` and generated daemon wrappers.
+  - **How a claim works:** it takes a whole set of package lanes or none. Each lane is one sealed `sweep-lane.<package>` item on the organization's shared board, in project `car-sweep-lanes`.
+  - **When a lane counts as yours:** only when your claim moved the item and your session record on it verifies. An outcome the item's log cannot prove is never yours, but it can leave the lane held by your account until its check-in runs out, so a refused claim does not always mean nothing is held.
+  - **Check-ins:** each one first verifies the lane is still held by that exact claim, so an expired or taken-over lane is never renewed. The lease says how long it may be relied on (`usable_until`).
+  - **Failing closed:** with no sealed board the answer is `no_shared_board`, and with the board unreachable it is `relay_unreachable`; nothing falls back to this daemon. A personal context holds lanes at this daemon only, and says so with `scope: "daemon"`.
+- `board.list` no longer lists sweep-lane items unless `project` names `car-sweep-lanes`, so they never take a slot from real work.
+- The `car-issue-sweep` workflow claims its lanes with the new tools. It checks the lease in before every build and again before it pushes and before it opens a PR, and releases it on every exit.
+  - PRs carry `Sweep lanes: <package>@<generation>` for organization lanes and `Sweep crates: <package>` for a daemon-local lease, which has no generation; every scan reads both.
+  - A sweep re-reads the open PRs right before `gh pr create` as well as before it pushes. A failed check-in hands back the partly checked-in lease, and the sweep releases that lease. A scripts-only group holds no lease and is never told to check one in.
+  - A sweep defers a package when an open PR holds it at an older generation (`lane_superseded_by #n`).
+  - Two open PRs naming the same package are reported as `lane_duplicate`, and no new work starts on that package.
+
+- `car code-room` enrollment: when the room invitation, name or ask permission fails after the coder's job started, the enrollment panics, or it is interrupted (Ctrl-C, SIGTERM, SIGHUP) before its room seat is ready, CAR now stops that job and says so, so a retry is no longer blocked by a leftover coder. If the stop itself fails, the error names the job and the `car job cancel` command. Ctrl-C keeps ending the CLI once the seat is ready, and a Ctrl-C during the stop ends it after the coder is reaped. `car job start` also stops the wrapper it spawned when it cannot record it, instead of leaving it to run (#7513).
+
+- Releasing or reclaiming a worktree pool slot also clears the slot's generated-file merge-driver cache (`~/.cache/car-regen/<key>`, up to 20 GB) under the same locked path as `release_clears`, and `scripts/sweep-build-output.sh --reclaim` removes the cache of a registered checkout whose folder is gone. Before, both waited up to 24 h (car#7514).
+
+- Durably remove each held owner notice from the floor journal before sending it on the transport so a post-send storage failure or restart cannot deliver the same notice twice (car#7515).
+
+- Keep the `car-intake` channel lease held through disposal persistence before releasing it, and propagate coordinator lease-release errors instead of reporting a closed pass (car#7520).
+
+- Keep candidate builds in `carhost-diagnostic.yml` and `ci.yml`'s `test-carhost` job from publishing to `refs/heads/main`'s Rust or SwiftPM caches by explicitly passing `save-artifact: 'false'`, verifying candidate cache actions and key helpers byte-for-byte against `main`'s trusted copies before invoking them, and staging `main`'s trusted `rust-toolchain` action on fallback (car#7523).
+
+- Ledger: `host.subscribe` now durably redelivers pending `UndoStatus::Requested` handovers from the ledger as `ledger.undo_requested` (in the subscribe snapshot and as `host.event` notifications to the owning agent), so an offline agent receives accepted Undo requests after reconnect, event-ring eviction, or daemon restart until reported via `ledger.undo_report` or settled by the owner (#7535).
+
+- Retry collaboration post reopening on the same CAR build instead of advancing the retry cursor when a refetch response is empty or omits the expected stored message (car#7537).
+
+- Excluded `apps/host-macos/Package.resolved` from the CarHost SwiftPM build cache archive while hashing any checkout `Package.resolved` lockfile into the cache environment and source identity so cache eviction cannot silently change the resolved dependency version (#7539).
+- Extended `scripts/sweep-build-output.sh --reclaim` to automatically reclaim ended `~/.t3/worktrees` and `/private/tmp` checkouts that are clean, pushed to a remote-tracking ref, idle past `CAR_SWEEP_CHECKOUT_AFTER_HOURS` (default 2 h), have no open files or `.car-keep` marker, and unregister linked worktrees via `git worktree remove` (#5731).
+- Updated `verify-car`'s `daemon-credential.mjs`, `ws-direct.mjs`, and `car-rpc.mjs` (mirrored across `.agents/skills/verify-car` and `.claude/skills/verify-car`) to resolve `localhost` once, require every resolved address to be loopback, preserve `Host:` and TLS `servername` for `localhost`, and fall back across resolved IPv6/IPv4 loopback families (#6032).
+- Updated `apps/meeting-bot`'s WebSocket URL parser to accept bracketed IPv6 authorities (`ws://[::1]:PORT/`), format RFC-bracketed HTTP `Host:` headers for IPv6 literals, and reject malformed bracketed/userinfo authorities (#6119).
+
+- Intake: `<CAR_HOME>/intake.json` now bounds its audits and stalls, and its receipts on `messages` channels. Receipts settled on a channel whose reader stamps items with the source's own time (today `messages`) are dropped once both the item's time and its settling are more than two hours old (twice the longest window of any channel kind); an old item read again with its original time goes back through the window gate, which records its drop instead of disposing it twice. Other kinds keep their receipts until their readers carry a stable time (#7802 for mail, #7803 for calendar). Audits and stalls are kept for each channel's newest 200 passes, whether a pass closes or stalls, and pass ids now count up per channel. `intake.status` `mismatches` still counts every mismatch, and `intake.await` on a pruned pass now says it finished and was pruned instead of "no intake pass". The ledger is still kept in full and still grows; #7758 tracks the cursor that would let old entries go. Its `seq` now continues from the last entry (#7541).
+
+- Compute a fixed-length SHA-256 concurrency key in `scoped-test.yml`'s `decide` job and attach `concurrency:` to the `scoped-test` job so long `test_filter` lists never exceed GitHub's concurrency-group limit, and surface zero-job / failed-job diagnostics in `scripts/ci-scoped-test.sh` when the summary artifact is absent (#7545).
+
+- Persist pending channel outage approval actions until applied so transient host errors are retried on subsequent ticks instead of permanently dropping open/close actions, and probe one past `MAIL_MAX_LIMIT` in `MailReader::read` so a backlog of exactly 1,600 messages succeeds (#7555).
+
+- **Collaboration:** CarHost's conversation with a person now goes over the local coding sessions once, not twice, and hands out the same readers as before. The daemon log also gets a `slow JSON-RPC method` line naming the method and its duration in ms for any call that takes a second or more. The line carries no parameters, ids, titles or message text, and long waits are left out (#7557).
+
+- Put `dispatch_id` before a bounded `packages_summary` in `.github/workflows/scoped-test.yml`'s `run-name` (removing raw `inputs.packages`), send the bounded summary from `scripts/ci-scoped-test.sh` with legacy-ref fallback, and surface dispatch rejections and truncated-title candidate runs with URLs (#7559).
+
+- Bind channel sweep leases to the source target generation so an in-flight read started before repointing or retiring a source cannot repopulate the replacement source's state (#7562).
+
+- Permissions: the browser hand-off tools now have a grant kind, so a saved refusal covers them and a trusting tier can allow them like their siblings. `browser_handoff` is "browse the web", like `browser_await_signin`; `browser_show_window` and `browse_set_files` are "control apps", like `browse_type`. `browse_set_files` still asks the person every time. (car#7564)
+
+- **Dashboard:** in the ledger feed, an Undone grade now shows in a neutral outlined tone instead of the red used for Wrong, so a wrong action that was already taken back can be told apart at a glance (#7571).
+
+- Enforce the promotion-only Windows catch-up boundary in `catch_up_policy_plan` by refusing `windows-only` and `all` platform overrides in `nightly` mode, and tag `build.yml` catch-up `run-name` values with `catch_up_platforms` so queued `windows-only` promotion runs do not consume the daily Linux catch-up quota (car#7572).
+
+- **Audit journals:** the background prune of finished per-client journals no longer deletes a journal a live session has open for append. A client that reconnects under the id of an old finished journal reopens that file. If the prune unlinked it between its last check and the delete, that session's new audit records went to a deleted file and were lost. Each session now holds a claim on its journal for as long as the journal's writer lives, and the prune skips any held journal under the same lock (#7574).
+
+- The release wire schema served by `server.schema` now includes `ledger.undo_report`, which shipped without being regenerated (car#7578).
+
+- Propagate downstream clippy scope when a crate's library or non-local source compile-time includes files under its own `tests/`, `benches/`, or `examples/` directory (#7587).
+
+- **CarHost:** Home has a Recent rooms card. It lists up to five of your rooms, newest activity first, each with its name, when the latest post arrived and how many posts are unread. One click opens that room in Collaborate. The card is hidden when you have no rooms, and it uses the room list CarHost already reads, so it adds no new call to CAR (#7588).
+
+- `scripts/pr-land.sh` treats a cancelled optional job as never started only when the job answer states both `runner_id` and `runner_name` as empty; an answer that leaves either out, or names a runner, keeps the job red (car#7593).
+
+- Bypass `_RAW_MOD_DECL`'s raw regex prefilter in `scripts/lib/test_wait_bounds.py` whenever a Rust source file contains `/*` so nested block comments inside out-of-line `#[cfg(test)] mod ...;` declarations fall through to the comment-aware parser instead of hiding test modules from the wait-bounds guard (car#7594).
+
+- Channels: pass the channels store path to `apply_outages` in `settle_for_intake`, restoring `car-server-core` compilation after #7540 and #7596 landed together.
+
+- Enforce the 64-frame cap across same-process child frames inside cross-site frame trees, and refuse `select_option` choices inside a disabled `<optgroup>` or disabled `<fieldset>`.
+
+- Keep executable grading helpers protected in derived coding contracts even when a direct whole-line `grep` check targets them, prune run-less per-client event journals past retention when unreferenced by the run store, seat an owner's later sessions in their existing "Your sessions" collaboration instead of creating a second room, and drop open quiet conversation threads to the idle conversations-backend poll cadence.
+
+- Carry verified history departure timestamps (`gone_at_ms`) through `GroupMembers` and `collab_record` instead of stamping first-sync departures with `now_ms`, so post-departure agent votes cannot settle goals (#7602).
+
+- **Collaboration:** a names, who or list read finds each local session's seat through an index of the session registry, built once per registry snapshot and rebuilt whenever the registry file changes. It no longer scans every saved identity per session, so the read grows linearly with the number of sessions, not quadratically (#7603).
+
+- `docs/daemon-outbound.json` now lists the `ledger.undo_reported` host event, and the required `lint` job fails a pull request or main push that adds a daemon `host.event` kind without regenerating that file (car#7604).
+
+- A saved tagged collaboration name such as `Unnamed member (b5381a82)` no longer reaches another account's person or assistant whose display name happens to equal it after the original member renames or leaves; only a session's own aliases count as the tagged name's own (#7605).
+
+- Channels: a test now pins that retiring a source whose outage close fails keeps the close queued and retries it on the next sweep tick until the approval is closed (#7609, fixed by #7596 and #7652).
+
+- Hardened CI cache and timeout hygiene: disk-reclaim `min_gb=8` now activates only on lockfile+toolchain-matching cache restores across all workflow sites (keeping the 25 GiB floor on stale env-only partial restores), CarHost cache seeding rejects superseded or stale macOS host-env caches and verifies the live host toolchain on scheduled/manual runs, and `scripts/test-pr-land.sh` blocks its slow `--version` stub deterministically on a FIFO so busy Macs cannot race the 1s watchdog.
+
+- Keep rejected held owner notices queued and durable in-flight records intact when floor storage fails during release or requeue, flushing pending notice records on the next tick once storage recovers (#7616).
+
+- **Collaboration:** reading a room after an append no longer re-hashes the whole room log. The daemon keeps a running hash of what it has read, extends it with only the new bytes, and re-reads the log from the start only when it was touched or rewritten at the same length, or after it has grown by half since the last full check. A same-length rewrite is still caught on the next read. A rewrite combined with an append is caught by the next full check (#7618).
+
+- Guard the local `carhost-xcframework` and `carhost-swiftpm-cache` composite actions in `ci.yml`'s `test-carhost` qualification job on candidate-tree presence, falling back to direct XCFramework build and cold SwiftPM tests for older nightly candidates.
+
+- Invalidate active channel sweep leases and reset source state when conversation exclusions or event delivery settings change (#7622).
+
+- Include external capability and wire-schema generator scripts, protocol documentation, and `car-capabilities` skill mirrors in `ci-capabilities-cache.py`'s `tree_hash` so `capabilities-cache.yml` does not reuse a stale cache and skip generated-file freshness checks when those inputs change.
+
+- **Channels & Intake:** verify a channel sweep or intake fetch claim's lease and target generation under `WRITES` before offering items into intake, so renaming or retiring a channel mid-sweep cannot enqueue old-account items into the current channel's intake inbox (#7639).
+
+- **Channels:** serialize channel outage approval open/close host calls and reload pending outage actions under lock before each call, so a healing sweep or retirement close cannot overtake an in-flight retry open and leave a stale outage alert open after recovery (#7640).
+
+- Require all five declared workspace file tools during Claude Code room startup attestation and verify worktree write access plus loopback network denial in the Codex room sandbox preflight. (#7642, #7527)
+
+- Scan all daemon crate production sources in `scripts/list-daemon-outbound.sh`, add extractor controls to `scripts/check-daemon-outbound-fresh.sh`, and regenerate `docs/daemon-outbound.json` with all 24 previously omitted host.event kinds (#7643)
+
+- Move main-only mail-inventory cache cleanup out of `lint` into a checkout-free `lint-cache-cleanup` job so branch lint runs no longer receive `actions: write` (#7645)
+
+- **Ledger:** return an explicit error (and unsubscribe the caller) from `host.subscribe` when an existing durable ledger store cannot be opened or projected for pending Undo redelivery, instead of returning `subscribed: true` with an empty pending Undo set (#7649).
+
+- Reconcile held-notice release outcomes and interrupted in-flight notices across floor storage failures and restarts (#7650)
+
+- A collaboration post that arrives and doesn't parse, or comes from a newer CAR, is now stored with a record of what its arrival checked: whether the writer's signature and certificate chain, their membership at the time Parslee accepted it (inside a stretch the verified history shows them a member, so not between leaving and rejoining, and not before the history's checkpoint), and their credential and device revocation were all checked; which revocation list was checked, by issuer, sequence number and a digest of everything it revokes, including revocations carried over from a replaced list; the key epoch; a digest of the exact sealed envelope; the verified writer's account, device and credential; and an arrival number that only increases. A post whose revocation check was skipped (one sealed under an older key) is recorded as not passed. Such a post is stored so that an older CAR treats it as final and never fetches it again. After an update, this CAR fetches it again only when its arrival record passed, and only if Parslee returns exactly the envelope, key epoch, sender and device the record names, with the time it first accepted it; it then goes through the same checks as a new post, so a refusal now still wins. A post whose record didn't pass is never fetched again, and a refusal or five undecided tries end the retries for good. Posts an older CAR flagged before this change are still fetched again after an update, as before. A refresh of the revocation list, or a newer one, no longer drops a credential revocation carried over from a replaced list while a certificate it could name is still valid, and neither a restart nor a repeated refresh extends how long it is kept. A revocation the replaced list itself signed is kept for as long as a certificate issued under that list could live, even when this CAR had also kept it locally from an earlier time and restarted before the replacement arrived. Any post fetched again whose acceptance time differs from the stored row is final (car#7663).
+
+- Retain failed held-notice release outcome spillover records for retry, fall back to a secondary spillover journal when `release-outcomes.jsonl` is unwritable, and surface spillover persistence failures instead of discarding them.
+
+- Enforce promotion-only Windows catch-up at the `build.yml` workflow admission gate (`catch_up_mode=promote`, defaulting `catch_up_platforms` to `linux-only`), with legacy-tag fallback in `scripts/dispatch-nightly-catch-up.sh` (#7680).
+
+- Show recorded session assessment timestamps in the collaboration goal view, separately from person answers and without revealing withheld verdicts. (#7683)
+
+- Collaboration idle wake now maintains `<pending>.wake` for all enrolled coding-assistant sessions (including plain/T3 Codex and Windows `car codex`), adds a loopback-only host wake bridge (`CAR_WAKE_BRIDGE` over loopback HTTP POST or Unix socket NDJSON with optional bearer header via `CAR_WAKE_BRIDGE_TOKEN` and opaque correlation string via `CAR_WAKE_CONTEXT`, tracked by `<pending>.bridge` so Claude Code's Stop hook defers only to a live bridge), forwards `CAR_WAKE`, `CAR_WAKE_BRIDGE`, `CAR_WAKE_BRIDGE_TOKEN`, and `CAR_WAKE_CONTEXT` by name through Codex and Grok plugin `env_vars`, and extends `car peer-inbox-wait` with `--json`, `--watch`, `--session`, `--pid`, `--after-seq`, and `--timeout-secs` modes for Antigravity reactive background waits and external host orchestrators (#7684).
+
+- Fixed two `car-collab-goal` `agents_settle` settlement issues: `GoalState` now projects Insight progress counts, `GoalView.met`, and `GoalView.sentence` from the decisive settlement (so a coverage recheck no longer reports a decisively settled criterion as unmet for a member who has not personally answered), person `Next` answer invitations no longer claim "the evidence moved" unless evidence actually moved since that member previously answered, and an agent's `agents_settle` assessment can no longer satisfy its evidence requirement by citing only an ordinary post written by the answering session itself. (car#7685, car#7328)
+
+- Give the first-sync Goal departure regression an eligible pre-departure assessor so it exercises the departure timestamp.
+
+- CarHost: an open ask you posted in a collaboration, yourself or through one of your sessions or your assistant, now has a Withdraw link on its line in the room's thread. CarHost asks you to confirm, because every member sees the withdrawal, then sends `collab.message` with `withdraws: true` (car#7687). A withdrawn ask reads "Asked … · Withdrawn" for every member, and it no longer offers Answer or appears in Waiting on you.
+
+- Collaboration: a reply sent after the asker withdrew a question no longer counts as its answer. The question stays withdrawn in `collab.ask_status`, and summaries keep it closed instead of counting it as decided. An answer sent before the withdrawal still settles it. (car#7687)
+
+- A member can now withdraw an ask they posted in a collaboration once it no longer needs an answer: `collab.message { collaboration, in_reply_to: <ask>, withdraws: true, superseded_by?, body? }`, or the `withdraws` and `superseded_by` arguments of the `collab_message` MCP tool. Every member's CAR then stops waiting on the ask (`collab.wait`, `collab.list`, pending approvals, wake), lists it under `decisions.closed` in `collab.summary` and `collab.portfolio`, and marks its thread row `ask.withdrawn: true` with `for_you: false`. A late answer is refused `withdrawn`. Only the ask's own account can withdraw it. A CAR that predates this keeps the ask open, and shows the withdrawal as one unread post it couldn't open, until it updates (car#7687).
+
+- Follow transitive `include!` and `#[path = ...]` chains through non-`.rs` Rust token files in `scripts/ci-clippy-scope.py` so deeper included inputs propagate clippy scope (#7696).
+
+- CarHost: surface **Add coding agent…** directly in the room Overview Members header, the Invite people or agents sheet, and the New collaboration invite step, and replace the Codex-only subscription field in `Add a coding agent` with a plain-English Coding subscription picker supporting both Codex and Claude Code (`claude-code:<model>`) subscriptions (#7698).
+
+- CarHost goal panel now decodes `GoalView.met` so `CollabGoalPanel.metCount` reflects decisive settlement counts even when a criterion tally is withheld for an unanswered member, falling back to counting criterion tallies on older daemons (#7699).
+- CarHost People, Approvals, Multiplayer, and Runs panes now display fixed plain-language sentences for failed daemon requests and route raw daemon and transport error details to CarHost's log only (#6346).
+
+- Collaboration summaries: an ask of a session that had already left a collaboration now closes for a member who was offline when it left. The session's device sends its roster again once it receives the ask, carrying its current room position. Before, an unchanged roster kept the earlier relay copy, whose room position predated the ask, so the ask stayed open until that copy expired. A post that asks nothing still doesn't resend the roster (#7703).
+
+- CarHost now tells you when a downloaded update needs your administrator password. A `.pkg` install is owned by root, so Sparkle cannot install updates on its own there; CarHost posts one "CAR <version> is ready to install" notification per version, the menu shows "Install CAR <version> (Needs Password)…", and Settings ▸ Updates shows the waiting update with an Install… button and explains why a password is needed (car#7706).
+
+- A coding-assistant session that the session registry never seated, such as a self-enrolled Antigravity session, now leaves its collaborations 15 minutes after its process ends, the same grace an ended Claude Code or Codex session gets. Before, such sessions stayed listed as Offline members forever (car#7711). The ended time is kept in memory, so a daemon restart only restarts the 15 minutes.
+
+- CI: the PR self-test scope classifier now reads a renamed file under both its old and new path (`git diff --no-renames`), so moving a watched script out of its directory no longer skips that script's self-test (car#7713).
+
+- Rust tests across 16 crates now create their temp folders with an owner that removes them on drop, pass or fail. A new check (`scripts/check-test-temp-dirs.sh`, in CI and `ci-local.sh`) fails a change that adds `temp_dir()` to test code (car#7715).
+
+- A repository can declare itself personal with `[organization] personal = true` in `.car/config.toml`: its sessions (the board hook, `car claude`, collaboration tools, `coder.start`) bind personal work even when a default org is set, and `car auth resolve` reports `personal work — from the repository`. The declaration is refused, naming the `origin` owner it judged (`personal_refused`), unless the repository has no `origin` or its owner is the account `gh` is signed in as on that host. An undeclared repository whose `origin` owner is mapped to a CAR org in `<state root>/code-hosts.toml` (`[organizations]` `"github.com/acme" = "org_acme"`) binds that org even with no default org. Naming an org inside a personal repository is refused (`personal_repository_mismatch`). (car#7719)
+
+- **CarHost:** the Board's picker now offers **Personal**, after your organizations and under a divider. It shows your personal board (your personal account and unbound personal work on this CAR, what `car board items` lists by default) in the same four lanes with the same search. A person in no organization sees their personal board instead of the "The board belongs to an organization" empty state, with a line on how to get an organization's board, or the sign-in button when the Parslee sign-in has expired. Organization boards are unchanged, the Board still opens on your first organization, and a personal item never appears on an organization's board (car#7724).
+
+- CarHost: a collaboration's **Your decisions** cards now show the question itself instead of the name of whoever it asks, and say plainly when a question couldn't be opened on this Mac. The list CarHost falls back to when the cards can't load now drops questions the person dismissed and questions older than a day, the same rules the cards follow, so the same old questions no longer keep coming back (car#7734).
+
+- `collab.summary` and `collab.portfolio` no longer count a question sent to one of the person's own sessions as the person's decision. Such questions are routine messages between their sessions in "Your sessions" and were showing up in **Your decisions**, where they never cleared. They are now listed under `decisions.others` unless that session is the one reading (car#7734, daemon part).
+
+- **End a coding session from CarHost** (car#7735). People › Your sessions has an **End** button on each running `car claude` / `car codex` session, with a one-line confirmation naming its folder, role and how long it has been quiet. Each row now shows the session's role, and a session CAR has not heard from for over 75 seconds reads **Idle** with when it was last heard from. The new host-only `collab.end_session` method, and `car sessions end <session-id>`, send SIGTERM to the session's launcher only while it is still the process CAR recorded when the session started (a new `CAR_LAUNCHER_START_TOKEN` in the session's record), so a recycled pid is never signalled; a session started before this change is refused and says to close it where it runs. `collab.who` rows for your running sessions carry `heard_ms_ago`.
+
+- Pair mail that another person's session or assistant wrote now reaches your agent, not your own conversation, when you have one: a session you picked to answer for you (collaborations rule 4, car#7736). While one is picked, that mail is no longer unread for you on the host client, so it raises no badge, banner or `by_sender` row; with none picked it stays yours, unread and badged as before. A question addressed to you or your assistant, or a linked answer to a question from your side, is always yours. `collab.conversation` on the host client marks folded entries, and your own sessions' sends to another person, with `between_agents: true`, and CarHost People folds each run of them into one line, "12 messages between your sessions and Matt's", which opens to show them. Delivery to sessions is unchanged.
+
+- The CAR plugin that ships with CAR is now readable by whoever runs `car`, wherever it is staged. Staging copied the builder's folder modes, so a nightly `.pkg` shipped 0700 plugin folders that only root could read. CAR then reported the bundled plugin as incomplete and fell back to the source repository. The release check now fails any archive whose `car-plugin` holds a folder or file others cannot read (car#7741).
+
+- CAR no longer turns its plugin back on after you turn it off. `car update`, `car doctor --repair` and the follow that runs after a new CAR version now leave a disabled CAR plugin disabled, in Claude Code and in Codex. They still move its `car` marketplace to the running release: Claude Code's copy is updated in place, while Codex keeps the copy it has until the plugin is turned back on. `car doctor` names the command that turns it back on (`claude plugin enable car@car --scope user`, or `codex plugin add car@car`). CAR now runs these assistant commands from your home directory, with Claude Code's `--scope user`, so they never write a repository's `.claude/settings.local.json`. Before this change, running `car` inside a repository that had the plugin turned off turned it back on in that repository's settings (car#7742).
+
+- `car doctor` and `car onboard` list every coding assistant CAR knows: Antigravity, Claude Code, Codex, Gemini CLI, Pi, Grok and Kiro. For each one they show whether its binary was found, whether CAR's plugin is on, turned off or not installed, and which release that plugin follows. The list only reads; it changes nothing. Grok and Kiro are listed with a note that CAR does not check their plugin files yet (car#7745, car#7746). The Antigravity descriptor now names its native plugin (`plugin.json` in `plugins/antigravity/car`) instead of an MCP config entry (car#7743).
+
+- With `agy` or `grok` on PATH, `car update`, `car doctor --repair` and the first `car` of a new release now install CAR's plugin into Antigravity and Grok from the `car-plugin` folder that ships with CAR, and move it to each new release. Antigravity is updated with `agy plugin install`, which keeps a plugin you turned off turned off. Grok installs through its marketplace (`grok plugin marketplace add` and `grok plugin install car@car-plugin --trust`) and updates with `grok plugin update car`, which leaves `[plugins] disabled` as it was. A Grok plugin listed in `disabled` is never installed. A `car` plugin CAR did not install (an Antigravity copy that matches no plugin CAR shipped or recorded, or a Grok plugin from another folder) is reported and left as it is, and a plugin you removed after CAR installed it is not put back (CAR records its copies in `~/.car/doctor/antigravity.json` and `~/.car/doctor/grok.json`). `car doctor` now reports a turned-off Antigravity or Grok plugin as a note, not a problem, and reports Grok's plugin as on, turned off or not installed (car#7744, car#7745).
+- Kiro: with `install_car_plugin = false`, a personal `~/.kiro/hooks/car.json` no longer makes CAR add its MCP servers and hooks. Only a hook file that already holds one of CAR's own hooks counts as CAR being installed, and an opted-out hook file is left untouched (car#8230).
+
+- With `kiro-cli` on PATH, `car update`, `car doctor --repair` and the first `car` of a new release now merge CAR's MCP servers into `~/.kiro/settings/mcp.json` and write CAR's hooks to `~/.kiro/hooks/car.json`, and move them to each new release. Only entries named in CAR's shipped `mcp.json` are touched; every other server is left byte for byte. A CAR server you set `"disabled": true` on stays disabled, and a CAR server or hook you removed is not put back (CAR records what it wrote in `~/.car/doctor/kiro.json`). Workspace `.kiro/` files are never written, and `install_car_plugin = false` keeps CAR out of a Kiro that has none of its entries. `car doctor` now reports Kiro as on, turned off or not installed (car#7746).
+
+- The CAR daemon now starts the plugin follow when it starts. Claude Code and Codex then get this release's CAR plugin after an update by the `.pkg`, Sparkle, the daemon's own updater or the Windows installer, even if you never run `car`. It is the same follow the first `car` of a new version runs: once per version, through the `car` binary beside the daemon, never as root. It skips development builds and isolated `CAR_HOME`s, and it honours `install_car_plugin = false` and leaves a turned-off plugin off (car#7747).
+
+- A reply to a session's collaboration post now holds the session at Stop, or wakes it while idle, only when a person wrote the reply or it is a question, request or decision. A session's or agent's plain message or answer, such as one agent acknowledging another's post, waits to be read with the rest. This stops agents in a busy room from spending turns reading each other's acknowledgements, and stops acknowledgement loops (car#7748). `collab.wait`'s `reply` need changes to match. The plugin README's Idle wake section now matches what the server already does: room posts that ask nothing of the session never wake it.
+
+- `car codex` no longer waits on Codex's remote plugin marketplaces at start-up. It finds an installed CAR plugin by listing each configured marketplace with `codex plugin list --json --marketplace <name>`. Before, it used one `codex plugin list --json` call, which also fetches remote marketplaces and on one operator Mac produced nothing in 90 s. A CAR plugin installed under any configured marketplace name is still hidden from the session as before. Each inventory call now stops after 60 s with a message naming the command (car#7749).
+
+- CAR's plugin follow and `car doctor` read Codex's plugin state with `codex plugin list --json --marketplace car`. The unscoped listing also fetches every remote marketplace and, on one operator Mac, never finished within 60 s, so the Codex plugin had not been refreshed since CAR 0.66. The scoped listing answers in under a second (car#7749).
+
+- `car-inference`: isolate `adaptive_router::tests::prefer_fast_never_picks_a_model_that_fails_most_tasks` from host `uv`/`vllm-mlx` installation state by marking the tested `vllm-mlx/*` catalog rows available in the test registry, so the failing-model and failed-call assertions run deterministically on Apple Silicon machines without `uv`/`vllm-mlx` as well as non-MLX builds. (#7751)
+
+- Build-output reclamation no longer deletes general `car-*` temporary directories based on their name and age. Rust tests still remove the temporary directories they own (car#7761).
+
+- Track embedded frame entered-data inspection and failures by frame identity instead of URL, and count distinct non-root inspected frames per embedded URL so a readable frame cannot mask another matching-URL frame's failure.
+
+- Relaunching a dead `car claude` or `car codex` session now replays its saved launch-spec settings instead of re-resolving current `sessions.toml` files, and terminates the spawned child and returns an error if persisting its process identity fails.
+
+- Release archive verification now rejects ZIP plugin entries whose recorded Unix permission bits are unreadable to other users even when file-type bits are omitted.
+
+- Board item-change notices now carry their item id. A receiving CAR delivers them to the session the person picked to answer for them and leaves them out of the person's pair inbox and unread count, as it already does for agent-written pair mail. Mail a person writes and questions asked of them still reach the person (car#7791).
+
+- Mac PR checks now run the existing CarHost tests that read a changed repository fixture or source file, while unrelated Rust changes still skip Swift tests.
+
+- `car codex` reads Codex's plugins and MCP servers within one 60-second limit for the whole launch, and lists the configured marketplaces at the same time. Before, each marketplace had its own 60 seconds, so several unreachable ones could keep Codex from opening for many minutes (car#7798).
+- When the daemon starts this release's CAR plugin refresh and the refresh fails after it starts, the daemon now logs a warning naming the refresh's log and `car doctor --repair`. Before, only a refresh that could not start was reported (car#7815).
+
+- CarHost (macOS): Legacy phase-less interrupted lane-update locks now deterministically drain `bootout`, wait until launchd unloads the job, and bootstrap/kickstart the service before removing `.lane-op.lock` instead of trusting a single delayed `isLoaded` check, preventing slow legacy shutdowns from leaving the service down (#7799).
+
+- Board history no longer fills an erased member's change from a lone record written at a different item version. Before, the version check ran only when several records competed, so one forged record from a later version could put its content on an older change. Such a change now shows no content and the writer `unverified:no_record` (car#7813).
+
+- Intake: a receipt is forgotten only if its item was read or recorded under the channel's current naming and that naming's kind is source-timed, so any change to a channel's kind keeps every receipt from before it, and an event recorded under `mail` keeps its receipt even if the channel is renamed before intake takes it. A receipt is kept until both the item's time and its settling are past the horizon, so an item dated slightly ahead can no longer be disposed twice. The daemon's gate also drops an item dated more than the longest channel window (one hour) ahead, as `dated more than the longest channel window ahead`, and records the drop in the ledger (#7818).
+
+- The CarHost test selector fails instead of quietly skipping tests when its map of repository inputs read by CarHost tests is wrong. That covers a listed input or test file that no longer exists, and a CarHost test that names a repository file the map doesn't list against it. `AssistantUXCopyTests.swift`, which reads `car-server-core/src/assistant/agent_loop.rs`, was such a test: it is now listed, so a pull request that changes only that file runs it (car#7819, car#7808).
+
+- **CarHost:** the Parslee Account sheet (menu bar › Parslee Account…, Settings › Account…) now has a Sign out button whenever you are signed in, including when the session needs signing in again. It uses the same sign-out as Settings › Connections. While it runs, the sheet shows "Signing out…" and the button can't be pressed twice. If CAR can't confirm the sign-out, the sheet offers Sign out again next to Sign in again, and any revocation warnings appear above the sign-in row (#7820).
+
+- Let the Mac release lab plan a signed nightly once the selected commit passes the effective main rules. Stable promotion still requires full qualification of the exact candidate, and other platforms retain their catch-up requirements.
+
+- Enforce current `sessions.toml` tool restrictions while replaying saved launch preferences on `car sessions relaunch`, and keep background relaunches fenced when discovery or process-identity recording fails.
+
+- Honor explicit change requests from trusted GitHub review accounts when agents share a login. Require a named resolution for each such hold and read the full review records before landing.
+
+- Withdrawing an ask with `superseded_by` now requires that id to be another ask the caller posted in the same collaboration; anything else is refused `not_in_thread`. Each reader also shows an ask as superseded only when it holds that replacement ask from the same writer, so a typo or an unrelated post can no longer tell members a newer ask exists (Parslee-ai/car#7844).
+
+- Scheduler: `scheduler.os_install` (and `installOsSchedule` / `install_os_schedule`) keeps a stored task's run history when it reinstalls it, instead of replacing it with the caller's copy, and restores the task's prior record when the OS install fails. On macOS, when `launchctl load` refuses a replacement plist, the prior plist is put back and loaded again, so a failed replacement no longer leaves the schedule unloaded; the error says whether that rollback worked. (car#7845)
+
+- `car schedule update <id> [--working-dir D] [--expect-digest HEX] [-- PROGRAM ARGS…]` changes the command or working directory of one durable recorded-command schedule, or with no change reinstalls that task's own OS job, keeping its id, name, cadence, enabled state, run history and log paths (car#7845). The record is patched under its lock only while its command still has the expected digest (by default the one its installed job pins), so a run recorded meanwhile is kept and a record changed behind the job is refused with its current digest. If installing or loading the new job fails, the prior command and OS job are put back, and a rollback that itself fails is reported as such. A recorded firing refused for a changed command now points at this command instead of `car schedule add`.
+
+- CarHost serializes saved-account switching (`switchAccount`) and login removal (`removeAccount`) through `ParsleeAccount`'s shared mutation lock, keeps that lock held through transport-error status recovery, and reflects in-flight switches across every open Connections and account-switcher surface so concurrent choosers cannot overlap or display the wrong active identity (#7849).
+
+- Perform a final rollout scan and closed-rollout fallback on quick `car codex` exits, drain thread tracking before stopping the Codex app server, and wake the tracker immediately when the PID file is written.
+
+- Restarted CarCoder sessions in `CoderState::AwaitingCi` now automatically resume CI polling during daemon startup (`spawn_coder_session_watchdog` and `coder.subscribe` fallback) and persist `PendingDiffReady` on `PendingCiDelivery` (with commit-diff backfill for pre-existing snapshots and review-restore support after a second restart) so `DiffReady` is always emitted with the saved review patch before `NeedsApproval`. (car#7866)
+
+- **CarHost tests:** the Scheduled "Run now on a missed time" test no longer waits up to 500 sleeps for a second invocation that should never happen. It waits for the first run to be admitted, then for the second tap's own task to finish, and checks the first run is still held. Nothing in it depends on wall-clock time, and held replies are always released. Test-only (#7875).
+
+- A collaboration goal no longer counts an agent answer whose only evidence is a post this CAR could not open (it may be one of the goal's own records): such an answer waits instead, never helping settle a criterion though still blocking one it disagrees with. A CAR whose membership history starts from a checkpoint that predates `member_spans` settles no criterion and says so (`needs_reissued_checkpoint: true` on `collab.goal`) until it crosses a checkpoint that records them, rather than counting every listed member as present from time zero (car#7876).
+
+- Release-lab state reconciliation now publishes and updates post-DONE `bookkeeping.log` files even when a run's published outcome already matches `done`, and nightly bookkeeping explicitly runs from the live lab checkout (`car#7877`).
+
+- `car-mcp`: a restarted host wake bridge now resumes from the last wake the host acknowledged (`bridge_delivered_seq`) instead of the latest recorded wake, so a wake whose push failed before the restart is still delivered by the fallback hook waiter rather than skipped as already delivered (car#7880).
+
+- **CI:** a pull request that changes only the verification lifecycle or merged-artifact helpers (`scripts/verification-lifecycle.ts`, `scripts/verify-merged-artifacts.ts`), the lifecycle test, or `scripts/lib/readme_quickstart.py` (which `changed_crates.py` imports) now runs the merged-verifier controls job. Before, those changes skipped it (#7882).
+
+- Withdrawing an ask with `superseded_by` now requires the replacement to be an ask the caller posted after the withdrawn one; a backward reference to an older ask is refused `not_in_thread` (car#7888). Readers likewise show an ask as superseded only by a replacement later in the collaboration's order, so a withdrawal written elsewhere cannot make an older ask look like the newer one.
+
+- Windows CarHost's Set up CAR window shows a **Sign out** button on the Parslee step while signed in. It calls `auth.logout`, is disabled while a sign-out or sign-in is in flight, shows the revocation warnings from the reply, and confirms with `auth.status` before showing signed out when the reply is not `{ok: true}` (#7889).
+
+- Windows CarHost has the sign-out logic for Parslee: it sends `auth.logout`, refuses a second sign-out or a sign-in while one is in flight, keeps the revocation warnings from the reply, and checks `auth.status` before showing signed-out when the reply is not `{ok: true}`, as macOS CarHost does. A confirmed sign-out is ordered against late status and hint answers. The Sign out button that calls it is not wired yet (#7889).
+
+- The `reviews` check (`scripts/check-pr-reviews.py`) now reads a review's edit history whether GitHub gives each revision's whole text or a unified patch, so a `REQUEST_CHANGES` hold edited out of a trusted review still stands when the marker appears only on a removed `-` line (car#7892).
+
+- `car sessions relaunch` now surfaces launch-spec rollback write failures on failed background launches with the child exit code, spec path, and recovery instructions instead of silently returning only the exit status (`car#7895`).
+
+- **CarHost:** if CAR can't confirm a Parslee sign-out, the surface that started it, Settings › Connections or the Parslee Account sheet, now offers Sign out again next to Sign in again, instead of only Try again…, which starts a sign-in. Once any sign-in or sign-out starts, on either surface, that offer is withdrawn, so a sign-in error still shows Try again (#7898).
+
+- The capability-manifest scope audit in `scripts/test-changed-crates.py` no longer treats an inline test file as test-only just because its `mod` declaration is `#[cfg(test)]`. An ungated `include!` or `#[path]` of the same file elsewhere in the crate now fails the audit (car#7902).
+
+- CarHost account mutations (`switchAccount`, `switchOrg`, `removeAccount`, `beginSignIn`, and `signOut`) now invalidate earlier in-flight `auth.status` reads so a late reply cannot overwrite a daemon error phase after the mutation lock drops (`car#7903`).
+
+- CarHost shows "No stated purpose" only when CAR confirms a room has none. A room known only from a summary, or read from a CAR that does not report the purpose revision, now shows "Purpose unavailable" until its saved purpose arrives (ROOM-11, car#7907).
+
+- In CarHost's Collaborate rooms, choosing a room from the visible room list now moves keyboard focus into that room's header (Back to rooms), so the next Tab continues inside the room. Before, focus stayed behind in the list (KEY-04, car#7908).
+
+- `collab.set_purpose` is a host-management method: the daemon refuses it to an unbound operator or a supervised agent with the host-role refusal, the method inventory lists its role as `host`, and its generated wrapper is on `HostClient`, not `CarRuntime` (car#7909).
+
+- If CAR can't seal a room's title or purpose while creating the room, it logs a warning that names the field and whether sealing failed or the sender wasn't a member. The warning doesn't include the title, purpose or key material. A field that isn't ready yet is still retried as before (car#7910).
+
+- CarHost: a room's goal panel and its directory badges no longer disagree about how many assessments wait on you. Each goal read now moves the badges and asks the directory to read again when the counts differ, and a directory read that finds a new count (another member's round or adoption) makes the open goal panel read the goal again (car#7911).
+
+- `collab.list`'s `goal_waiting_on_you` now counts the reader's own assessment that is still being sent, like `collab.goal` does, so the open room and the directory show the same count before and after delivery. The activity preview still changes only once the assessment is posted (car#7911).
+
+- The `collab.who` and `collab.list` docs now say that an agent with more than one card for the same organization gets `description_status: "unavailable"`. CAR never picks one card's text and never reports that case as `not_published`. Tests cover this case together with published, empty and failed lookups (car#7912).
+
+- CarHost requires `collab.list` and `collab.who` to echo exactly the organization they were asked for, or none. A reply for any other organization is refused whole and never mapped onto the one asked for; it now raises its own typed error with a plain sentence instead of a generic reply-shape error, and on screen the list shows as unavailable as before (car#7913).
+
+- CarHost drops the Collaborate side column, its folded strips, the unused room-purpose card and their tests, all unreachable since rooms moved to Overview, Conversation and Room details. The Command-period check the goal assessment sheet uses stays, with its own tests (car#7914).
+
+- CarHost's goal editor keeps its limit of eight added criteria, now named and tested: a proposal written before the limit with more criteria opens, cancels and is proposed with every criterion kept (car#7915).
+
+- Tests now host CarHost's Collaborate window layout in two windows and check that each keeps its own room title and width floor as rooms change and the person leaves and returns (car#7916).
+
+- **CarHost:** when you retry an unconfirmed purpose in New collaboration and the room already has a newer purpose CarHost can't read, it no longer sends a first-purpose write the service would refuse. It says it could not verify the saved purpose and asks you to check the room (#7917).
+
+- The `collab.list` docs now say that room purpose revisions only increase. A reader's CAR keeps the highest revision it confirmed for the same room, organization and reader, and the existing tests that cover this are listed (car#7918).
+
+- If the agent directory is unreachable, `collab.list` and `collab.who` now wait for it once per account and organization and then skip it for ten seconds. Agent descriptions show `unavailable` in that time and return once the directory answers again. Before this change, every list waited up to 900 ms again (car#7919).
+
+- `car codex` no longer records another session's Codex thread after a quick exit: the closed-rollout fallback skips any rollout another live `car codex` session in the run directory holds open, and after a thread was already recorded it still runs, admitting only rollouts created after the last scan that saw an open rollout, so a fast final `/new` replaces the resume target instead of leaving the old thread (car#7920).
+
+- `car codex`: a session's own Codex hooks now record which conversation it is running in, and `car codex` trusts that record when it saves the session's conversation at exit. It no longer guesses by folder and start time when the hooks saw a conversation. Two sessions in one folder can no longer take each other's conversation, even after one of them has exited, and a `/new` followed by a quick exit saves the new conversation. (car#7920)
+
+- `car codex`: CAR's peer-inbox hook also runs on Codex `SessionStart`, so a session records its own Codex thread when it starts, not only once a prompt is submitted. A session that ends before its first prompt no longer falls back to matching rollouts by folder and time, which could take a plain `codex` started after it in the same folder. Codex's held-back-hook check now expects five CAR session hooks. (car#7920)
+
+- `collab.list` now reuses the goal count it worked out for a room when the room's goal posts, members and open state haven't changed for that reader. Repeated directory polls no longer recompute the goal for unchanged rooms (car#7921).
+
+- `car-mcp-server`: the `collaboration_stdio` wire-upgrade drain test now checks the queued handoff from #7829 (a call that arrives during the switch is held, then answered by the installed build after the old call drains) instead of the old "Retry shortly" refusal, which made it time out on main (car#7922).
+
+- Fix three `car-server-core` regressions and hardening gaps: move CI-verified coder branches via compare-and-swap `git update-ref` and treat empty contracts as locally satisfied (#7925), omit `device_name` for unlabeled remote sessions instead of falling back to the local computer label (#7932), and keep outbound expected-answerer eviction atomic with concurrent reply claims and in-flight delivery (#7930).
+
+- Make the assistant-plugin inventory and Codex state-read tests take Codex configuration from an injected observation instead of the operator's real `config.toml`; `car` itself still reads the actual Codex configuration for the pinned release.
+
+- CarHost: goal criterion and coverage assessment sheets now always offer the `Partly` verdict for new assessments and when editing any existing assessment, not only when editing an existing partial answer (`car#7928`).
+
+- A finished release-lab nightly now runs the run-record state reconciliation after its post-DONE bookkeeping, so a `bookkeeping.log` the exit-trap publish missed reaches the records repository without waiting for a schedule change, and reconciliation refuses to write through a symlinked published run directory, `meta.json`, `log.txt` or `bookkeeping.log` (`car#7936`).
+
+- `lattice.lane_claim` now says which lanes a refused claim may still hold: when the all-or-none rollback cannot confirm a lane's release, the refusal's `detail` names that lane, which frees when its check-in runs out (car#7938).
+
+- `scripts/test-stage-onnxruntime.sh` no longer leaves its `mirror.py` fixture servers running after it exits, which had kept `car worktree acquire` from handing out the pool slots they ran in (car#7948). The scenario's EXIT trap now finds the server PID (it read a function-local that was gone, and unbound under `set -u`), the script stops recorded mirrors on INT and TERM too, and a new check fails when any mirror outlives its scenario.
+
+- The Windows tray host's own checks pass again: `apps/host-windows/Cargo.lock` lists car-proto's `base64` dependency, so `--locked` builds no longer refuse; the crate is `cargo fmt` clean; and the one `clippy::manual_is_multiple_of` lint is fixed. No behaviour change (#7950).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now checks brace-balanced enclosing `#[cfg(test)]` module spans (masking comments, strings, raw strings, and char literals) instead of scanning the whole file prefix, so an earlier closed test module can no longer hide a later production `include!` or `#[path]` (car#7953).
+- The `reviews` check (`scripts/check-pr-reviews.py`) now reverse-applies unified edit patches against the full review body to reconstruct complete prior revisions before running `review_directives`, preventing false holds when editing a marker inside a long fenced code block while still blocking real holds removed or wrapped in fences and failing closed on unapplicable patches (car#7952).
+
+- CarCoder RPC handlers and review recovery (`coder.subscribe`, `coder.get`, `coder.list`, `coder.watch`, `coder.start`, `coder.cancel`, `coder.approve_merge`, ownership checks, and discussion helpers) now resolve the coder state directory through `ServerState.coder_state_dir` when configured instead of falling back to the default directory, and `gc_sessions` now safely removes `<coder_state>/<session_id>/` evidence directories via `AnchoredDir` when pruning expired terminal sessions as well as aged orphaned `coder-<32-hex>` evidence-only directories. (car#7957, car#7960)
+
+- CI: serialize `CARGO_BUILD_JOBS=1` and provision 8 GiB of extra swap headroom (raising total RAM+swap from ~10.75 GiB to ~18.75 GiB) for full-workspace `--all-targets` and `car-server-core` unit-test passes in `CI/clippy` on `ubuntu-24.04` so `car-server-core`'s `#[cfg(test)]` `clippy-driver` peaks do not trigger runner OOM shutdown (exit 143) while keeping scoped/non-hub passes parallel and preserving `v2-rust-clippy` cache compatibility (#7958).
+
+- Windows CarHost's sign-out logic no longer shows signed out when CAR was signed in again between the logout and the confirmation that followed it. When the authority hint after a confirmed logout is `configured` at a generation newer than the one the sign-out ended, it says "Signed out of Parslee, but CAR has been signed in again since." and leaves the account as its own check shows it. An older or unplaceable `configured` hint counts as a sign-out. A sign-out confirmed by `auth.status` without a generation now reads the hint too (#7962).
+
+- Fixed the two CarHost Collaborate tests broken since #7956: `CollaborationTests.theDaemonResolvedOrganizationReachesRoomNavigation` now expects `CollabOrgEchoMismatch`, and `CollaborationWindowLayoutTests.eachWindowKeepsItsOwnRoomTitleAndFloor` mounts `NSHostingView` inside a plain container view and pumps the main run loop so AppKit does not reset `NSWindow.minSize` during layout (car#7964).
+
+- In CarHost's Collaborate hub, opening a room from Needs you (Open conversation or Review questions), top-bar room tabs, or the new-room sheet now moves keyboard focus into the opened room's header (Back to rooms) instead of leaving focus behind (KEY-04, car#7971).
+
+- Add opt-in `--proof-base <sha>`, `--proof-tree <sha>`, and `--proof-receipt <path>` flags to `scripts/pr-land.sh` so callers holding an executed merged-result proof can refuse landing when `origin/<base>` or the computed `git merge-tree --write-tree` tree drifts past the pinned proof, and emit the verified base and merge-tree SHAs on stderr before merging (#7972).
+
+- **CarHost:** re-apply pending Needs-you board routes when organization discovery finishes so opening a Needs-you item early switches off Personal to the target organization's board, and show a visible, actionable notice with sign-in or retry when a routed organization remains unavailable (car#7978).
+
+- Require CAR Link incident checkouts to be recorded as ended (terminal state with close time in `link.db`) before reporting safe or reclaiming, failing closed on active, handed-off, unclosed, or unreadable lifecycle state, and refresh process working directories per candidate and immediately before folder deletion (car#7983).
+
+- `car schedule update` now revalidates task command presence, durability, declarative-agent exclusion, and OS-schedule eligibility inside the locked record update (and during rollback) before mutating the stored record or installing an OS job, closing a TOCTOU race where a concurrent metadata edit flipping `durable = false` with an unchanged command digest could install an OS schedule (car#7989).
+
+- `auth.logout` now replies `{ ok: true, warnings, generation }`, where `generation` is the credential-authority generation of the signed-out record the logout committed. Windows CarHost orders a sign-out by that generation, so a sign-in that happened before the logout, even one the window never saw, can no longer make a completed sign-out look overtaken and leave the window showing signed in. A sign-in at a newer generation than the logout's still shows as "signed in again since". `car_auth::logout_revoking` returns a `LoggedOut { warnings, generation }` (#7990).
+
+- **CarHost:** keep a pending Needs-you board item route alive against a retained cached `BoardStore` until a post-route listing refresh delivers the item or confirms it is absent, instead of discarding the route before the refresh completes (car#7992).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now decodes both ordinary and raw Rust string literals (`r"..."`, `r#"..."#`, `r##"..."##`, etc.) across all `include!` macro delimiters and `#[path = ...]` attributes with arbitrary surrounding whitespace/comments while ignoring occurrences inside comments or string literals (car#7994).
+- The `reviews` check (`scripts/check-pr-reviews.py`) now fails closed as `history_unreadable` whenever an edit `diff` begins with or contains a malformed unified-patch header (such as damaged `@@` headers or `---`/`+++`/`diff --git` patch markers that fail strict patch parsing) instead of falling back to full-text directive scanning, while preserving genuine full-text revisions including fenced diff examples (car#7994).
+
+- Work-context and account-context credential renewals in `car-auth` now reject HTTP 200 token responses with an empty `access_token` before committing any rotated `refresh_token`, leaving stored credentials unchanged and keeping the presented refresh token blocked until re-authentication. (#7996)
+
+- `verify-release.sh --scope mac` now waits for the GitHub Pages deploy before failing the nightly feed check, cache-busting each read, instead of reading the feed once seconds after the appcast push. It stops early when the Pages build errored or the feed stays wrong after Pages reports it built (car#7997).
+
+- Shell-aware `deny_tool_param_matching` rules now refuse a nested shell whose commands the policy cannot see: `--rcfile`/`--init-file` (including bash's single-dash `-rcfile`/`-init-file`), an unrecognized shell option, a shell started by a runner such as `sudo` or `xargs`, a script-file operand (`bash script.sh`), or a script read from standard input (`cat x | sh`, a here-document). The nested `-c` script is also found past option spellings that previously hid it (`bash -ce`, `bash -c -e`, `bash -euo pipefail -c`) and behind `exec`, `command`, `time`, `timeout`, `nice`, `stdbuf` and `env`. (#8000)
+- `beads.index` and `beads.enroll` refuse, and log, a `root_agent` that is already a bound factory, so making a factory the root agent can no longer silently lift its project and claim limits. (#8002)
+
+- Made `removeByManifest` in `scripts/verification-lifecycle.ts` atomic via two-phase quarantine removal: every manifest leaf and directory is detached into a private `0o700` quarantine directory and fully re-verified (including `O_NOFOLLOW`/`fstatSync` SHA-256 content hashes, symlink targets, empty directory checks, and open-handle inactivity) before any entry is unlinked, rolling back completely with zero partial deletions if any entry is modified, replaced, or added (#8003).
+
+- Stage coder session snapshots before deleting evidence and companion files during retention cleanup so snapshot removal failures keep the session and its evidence intact (#8009).
+
+- `verify-release.sh --scope mac` now matches the latest GitHub Pages build commit against the mirror repo's Pages source branch HEAD before counting `built` settle polls or failing fast on `errored`, so an older Pages build from before the appcast push cannot end polling early (car#8015).
+
+- Shell-aware `deny_tool_param_matching` rules now match `env` and `nohup` by basename (closing `/usr/bin/env` bypasses), continue parsing `NAME=VALUE` assignments after `env --`, refuse `BASH_FUNC_*` exported shell functions, treat `--debugger`/`-debugger` as a startup-file option, reject overridden `HOME` startup-file redirection on `zsh` and login/interactive shells, include `rbash` in `SHELL_BINARIES`, and refuse `zsh` CLI `promptsubst` option spellings (`-o promptsubst`, `-oprompt_subst`, `+o nopromptsubst`, `--promptsubst`). (#8016, #8019)
+- Shell-aware `deny_tool_param_matching` rules now fail closed on directly executed script or non-system binary paths (`./script.sh`, `/tmp/foo.sh`), script interpreters (`python`/`python3`, `perl`, `node`, `ruby`, `php`, `lua`, `deno`, `bun`, `osascript`), `find -exec`/`-execdir`/`-ok`/`-okdir`, `ssh` remote commands, and combined `sudo` shell flags (`sudo -Hs`, `sudo -iu root`), while keeping ordinary `-i`/`-l` profile loading without an overridden `HOME` allowed and documenting that limit in `car-policy`'s README. (#8007)
+
+- **Identity-bound process termination in `car-registry`** (car#8020). `car_registry::supervisor::terminate_if_same_process` no longer checks process identity and then signals a raw PID with `kill(pid, SIGTERM)`: on macOS it brackets start-token validation with two independent `task_name_for_pid` + `TASK_AUDIT_TOKEN` lookups and delivers `SIGTERM` via `proc_signal_with_audittoken`, and on Linux it pins the process with `pidfd_open`, verifies its start token, and delivers `SIGTERM` via `pidfd_send_signal`, so PID reuse after validation can never terminate an unrelated process.
+
+- The release wire schema served by `server.schema` now includes `collab.end_session` (added in #7985), bringing `wire-schema.json` and `wire-schema.sha256` back in sync with the daemon's RPC registry (car#8024).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now evaluates `concat!` / `std::concat!` / `core::concat!` operands (including raw strings and nested `concat!`) inside `include!` and `#[path = ...]` across all macro delimiters, and fails closed on any other ungated dynamic `include!` or `#[path = ...]` operand outside provably safe `concat!(env!("OUT_DIR"), "/...")` build outputs (car#8028).
+- The `reviews` check (`scripts/check-pr-reviews.py`) now recognizes lone or unfenced `--- <path>` / `+++ <path>` unified-patch file headers (without requiring both paired header lines) and fails closed as `history_unreadable` when strict patch parsing fails, while preserving markdown horizontal rules (`---`) and fenced diff examples (car#8028).
+
+- Repositories declaring `[organization] personal = true` now fail closed (`personal_refused`) when `origin` has an unrecognized remote URL (such as a local path or `file://` URL), an empty URL, non-`origin` remotes without `origin`, or unreadable git remote configuration, instead of treating parser or git failures as an absent remote. (car#8031)
+
+- `car schedule update`, recorder migration, and scheduled task installation now hold the per-task store lock (`TaskStore::with_task_lock`) continuously across record mutation, OS schedule installation, and rollback so concurrent edits cannot slip between validation and OS installation; rollback also leaves both the newer task record and its OS job untouched when another writer already replaced the command (car#8035).
+
+- Pair messages carrying sender-supplied `board_item` metadata are no longer folded out of the person's unread inbox as agent mail unless the message is a verified member's board item-change or dependency-cleared notice for that item; ordinary private pair mail carrying `board_item` drops the unverified pair metadata at ingress and stays in personal unread (car#8036).
+
+- `verify-release.sh --scope mac` now pins the mirror repo's Pages source branch HEAD once resolved and matches that pinned commit across `pages/builds`, so a later unrelated push to the Pages branch cannot redirect polling or hide the appcast deployment's build (#8041).
+- `removeByManifest` in `scripts/verification-lifecycle.ts` now removes empty quarantined directories before committing and before unlinking any quarantined leaf, recreating any already-removed empty directories on rollback so a late file added before `rmdirSync` leaves the original root, every manifest entry, and the late file intact on disk (#8038).
+
+- Unlink staged coder session snapshots before deleting evidence directories and companion files during retention cleanup, and keep companions and evidence intact while any `.json.gc-pending` snapshot remains on disk (#8045).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now fails closed on ungated `use` imports/re-exports referencing `include` (including grouped, nested, prelude, raw-identifier, and `pub use` aliases), and audits `#[cfg_attr(..., path = ...)]` and path-qualified `#[...::path = ...]` / `...::include!` forms while preserving `#[cfg(test)]`-gated and `#[cfg_attr(test, path = ...)]` usages (car#8049).
+
+- Collaboration goal commit evidence and its Git-backed fixtures ignore inherited repository redirects, so they resolve commits in the session's named checkout rather than another repository selected by the parent environment (#8052).
+
+- CarHost: stop `BoardStore.listingRefreshID` from emitting `objectWillChange` on unchanged board refreshes by replacing `@Published` with a stored `listingRefreshed` `PassthroughSubject` (emitted after post-refresh fields update) and switching `BoardOrgView` to `.onReceive(store.listingRefreshed)`, preserving post-route refresh behavior (`car#7992`) while restoring zero unchanged-refresh notifications (`UnchangedObservedStoresTests`). Also map observed-store source files in `APP_SOURCE_TEST_INPUTS` so PR `build-carhost` runs `UnchangedObservedStoresTests` whenever an observed store changes (Part of #8054).
+
+- `carhost-diagnostic.yml` and `scripts/carhost-test.py` now accept top-level Swift Testing `@Test` selectors (`CarHostTests.<function>` or bare `<function>`) alongside `Suite.function` selectors through a single shared validation contract, reject duplicate or equivalent alias selectors, and record per-selector execution evidence (status, native test identity, and parameter case count) while keeping exact-execution fail-closed verification (#8054).
+
+- CarHost: isolate AppKit/`RunLoop.main.run` UI tests into a serialized Phase 2 (`--disable-xctest --no-parallel`) after parallel non-UI Swift Testing + XCTest in `scripts/carhost-test.py` with fail-closed exact-once union receipts and worst-case suite status merging, and replace `Task.yield()` spin loops and uncancelled `SteppedClock` waits across `CarHostTests` to eliminate `@MainActor` starvation timeouts during full-suite qualification (#8054).
+
+- Shell-aware `deny_tool_param_matching` rules now enforce fail-closed option allowlists across all sibling execution wrappers (`exec`, `command`, `time`, `timeout`, `nice`, `nohup`, `stdbuf`, and `sudo`) and reject missing required option operands or `=` suffixes on operand-free `env` long options, closing abbreviated-option and `exec -` command-position bypasses (follow-up to #8058 / #8064).
+
+- Fix `car-policy` shell resolution so combined short `env` options (`-iu`, `-iC`, `-ia`, `-iS`, `-iP`) and `--argv0` / unknown `env` options cannot hide a shell or script from policy inspection (#8058).
+
+- Remembered approvals bind to exactly what was approved: a mail grant keeps the address's local part as written and lowercases only the domain, so approving `Alice@example.com` no longer covers `alice@example.com` (#8059), and a file path with a `..` step never matches a remembered file grant; it asks every time, so a symlink cannot turn it into a write to a different file (#8070).
+
+- `cleanup` and `removeByManifest` in `scripts/verification-lifecycle.ts` now record an explicit `cleanup-failed:` status (naming the error, unlink progress, and residual quarantine/stage directory) instead of `protected:` whenever post-commit leaf unlink or quarantine/stage directory removal fails or pre-commit rollback cannot restore the original root intact, and persist that failure on the session record so later `recover()` runs do not overwrite it with `removed` (#8060).
+
+- Deleting a scheduled task no longer goes ahead when it cannot take the task's lock: `TaskStore::delete` returns `false` and leaves the record, instead of deleting outside the serialization that saves and OS installs use.
+
+- Project-organization detection (`car-memgine`) starts `git` and `gh` without inheriting `GIT_DIR`, `GIT_INDEX_FILE` or any other repository redirect, through the shared `car_winenv::clear_git_repository_redirects`; `gh config get` previously inherited them.
+
+- Pair board notices are now independently verified against the organization's sealed board before folding out of personal unread, rejecting forged template messages and failing closed into personal unread when no matching board event can be confirmed (car#8067).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now rejects ungated `use ... include` imports/re-exports and ungated `macro_rules!` wrappers around `include!` or `#[path]` across all workspace crates (not only surface crates), closing the helper-crate alias bypass while preserving `#[cfg(test)]`-gated usages (car#8072).
+
+- `cleanup`, `rollbackQuarantine`, `restoreStaged`, and `recover` in `scripts/verification-lifecycle.ts` now surface metadata persistence errors instead of swallowing `writeRecord` failures, durably track the active staging directory (`cleanupStage`) and consult prior `cleanup-failed:` receipts so `recover()` cannot misclassify a failed cleanup as `removed` and delete its record, and report staging or quarantine directory removal errors during pre-commit rollback as `cleanup-failed:` instead of hiding them under `protected:` (#8075).
+
+- Verify the full coder session evidence directory tree is removable before staging or unlinking snapshots during retention cleanup, and restore the session snapshot without deleting companions or counting collection if evidence removal still fails (#8079).
+
+- The capability-manifest inline-test audit in `scripts/test-changed-crates.py` now rejects ungated generic/indirect `macro_rules!` forwarders (such as `$m!($p)`, repetition-path invocations, metavariable-bang invocations, `#[$attr = ...]` attributes, and `use ... $m` aliases) and ungated macro invocations passing `include` / `r#include` (bare or qualified) as arguments across all workspace crates, closing the generic macro forwarding bypass while preserving `#[cfg(test)]`-gated usages (car#8080).
+
+- Emit `stopped` presence with `"the reply could not be posted"` when posting a collaboration room reply fails with a transport error (without overwriting a prior turn-failure reason on owner DM errors), and preserve `auth_required` turn outcomes as structured `CollaborationTurn::AuthRequired` so stopped presence always reports `"sign-in is required"` regardless of message wording (#8085).
+
+- Classify Microsoft 365 cloud workbook writes via `append_spreadsheet_row` (`drive_id`/`item_id`) as `full_access` instead of `sandbox_edit`, while keeping local working-folder spreadsheet writes at `sandbox_edit` (#8096).
+
+- Add an opt-in, pure Rust collaboration-goal timer planner/reducer with explicit confirmed-history/time provenance, silence participation latches, checked reminder rounds and exact-route fallback receipts. This is library core only, part of car#8099: no daemon sends, wire timer records, API/UI activation or platform contract are shipped.
+
+- Scheduler: `scheduler.os_install` no longer treats a stored task record it cannot read as missing. An unreadable record refuses the install before anything changes; a record that does not parse is moved aside to a hidden `.<id>.json.unreadable-<suffix>` file, keeping its bytes, before the reinstall. On macOS, an existing LaunchAgent plist that cannot be read refuses the install and is left loaded, instead of being unloaded with nothing to restore. (car#8101)
+
+- Restrict `ClaudeSignInURLExtractor` to validated HTTPS Claude/Anthropic authentication URLs so an unrelated earlier link in `claude auth login` output cannot open in the browser or preempt the real sign-in URL (#8104).
+
+- Enforce the configured `manylinux_2_28` glibc floor on Linux wheel filenames and ELF `GLIBC_*` symbols in `build.yml`, and fail Linux release verification when `build.yml` cannot be inspected to determine the Linux `aarch64` wheel requirement (#8110).
+
+- `car codex`: a session's record of its own Codex thread is no longer removed after seven days while that session is still running. Another session prunes a record only when it is more than a week old and its session has ended, so a long-running session keeps its thread out of other sessions' exit match. (car#8112)
+
+- Fix coder GC evidence removal to stage and roll back sibling entries on mid-walk failures and restore orphaned staged snapshots and companions when late evidence cleanup fails (#8114).
+
+- Scope dependency board-notice verification to the dependent item's open holder or pending assignee at the blocker-close log sequence so former holders and former assignees cannot have copied dependency notices folded from their personal inbox (#8121).
+
+- Collaboration: unified the ask withdrawal cutoff across settlement history, team-ask takers, queued outbox answers, annotations, status, single-snapshot room summaries, and post-sync `host.resolve_approval` outcomes so late replies, unsent queued answers, or legacy private records after withdrawal never mark a withdrawn ask as settled or decided while pre-withdrawal answers still settle it; summaries now cite only the room post containing the selected answer, competing replies from another device of the same account are detected for both single-person and team asks, and `host.resolve_approval` returns `answer_pending` until the room is durably accounted for through the stored reply's sequence. (car#8132)
+- CarHost: keep ask answer controls disabled after a saved reply is pending confirmation—including when `host.approvals` omits an offline queued reply—and block duplicate or fallback posts in Approvals, collaboration cards, and the ask drawer until the daemon reports a terminal outcome. (car#8132)
+
+- A Claude Code session that resumes its conversation now keeps its seat, its stable name and its collaborations, even when the previous turn's process is still exiting. Before, a resumed turn that bound while its predecessor was still alive was given a new seat and dropped out of every collaboration. Only a session that CAR enrolled with that conversation can continue a seat whose holder still runs, and a session that was followed on its seat is refused as that seat from then on, even after its successor ends. (#8161)
+- If a conversation was already split across two seats, the next session that continues it moves the other seat's unread mail and current collaboration memberships onto the seat it continues. A crash during the mail move can leave a duplicate unread copy on the other seat until the next bind finishes the move; no mail is lost. A collaboration move that fails is retried on the next bind, and the ended-session sweep leaves the other seat's memberships alone until then. Rooms that seat had left stay left, and rooms the ended-session sweep removed follow the existing 24-hour restore window.
+
+- The public CLI reference (`CLI.md`) is regenerated from car 0.67.0 and now documents `car code-room`, `car code-room-ask`, `car needs` and `car session-end-hook` (car#8172).
+
+- `coder.conversation_redact`, `coder.conversation_restore` and `coder.conversation_purge` now write their local audit entry before changing any store and refuse to act if it cannot be written; a store change that fails after it appends a matching `redact_failed`, `restore_failed` or `purge_failed` entry, so the redaction audit log never misses an action that happened or claims one that did not (car#8177).
+
+- A coding session whose CAR MCP server restarts (a `/mcp` reconnect, a crash the assistant recovers from, or an upgrade that relaunches the server) now keeps its seat, its collaboration memberships and the mail sent to it while it was between servers. The exiting server no longer releases the enrollment while its assistant is still running. The new server's `car session-enroll` declares that it replaces the earlier enrollment of the same assistant process, identified by pid and start time, and waits up to five seconds for the old server to finish exiting. Another session starting in the meantime leaves that enrollment alone. Once both the server and its assistant are gone, checked by pid and start time, the daemon's session sweep removes the registration and its credential file, so its token stops working. The sweep leaves a registration alone for its first 15 minutes, so an enrollment still writing its files is never removed. Rooms the session left on purpose stay left. (#8181)
+
+- **CarHost silent auto-refresh and single `Last updated` indicator (#8185):**
+  Background and automatic refreshes across CarHost (`LatticeStore`, `BoardStore`,
+  `MultiplayerStore`, `CommandDeckAgentStore`, `ScheduledStore`, `LocalModelSetupStore`,
+  `ModelLibraryView`, `ModelsSettingsView`, `ConnectionsSections`, `AgentBuilderController`,
+  `CollaborationOverviewStore`, `DevicesSettingsView`, `MessagingSettingsView`, and
+  `HostDashboardView`) now explicitly distinguish `.automatic` from `.userInitiated`
+  triggers, logging transient/timeout errors silently and keeping last-good content
+  intact while preserving actionable error presentation for explicit user actions.
+  CarHost now displays a single prominent `Last updated` indicator in its shared
+  window chrome, updated on successful refreshes and held unchanged on failed
+  background refreshes.
+
+- **Windows CarHost silent auto-refresh and single `Last updated` indicator (#8185):**
+  Windows `car-host-windows` (`refresh.rs`, `wsclient.rs`, `collab_ui.rs`,
+  `dashboard_native.rs`, `onboarding.rs`, `cli.rs`) now distinguishes
+  `RefreshTrigger::Automatic` from `RefreshTrigger::UserInitiated` across
+  WebSocket polling, keyed `CallSlot` refreshes, and CLI-backed sections.
+  Background/automatic refresh failures and timeouts log diagnostics only,
+  never render error banners (`poll_errors`, `last_error`, or `error_line`),
+  and preserve previously loaded content while keeping actionable errors for
+  explicit user actions. The Windows dashboard now renders a single prominent
+  `Last updated` indicator once in its shared header chrome, advancing on
+  successful refreshes and remaining unchanged on failed automatic refreshes.
+
+- A board dependency notice now folds into the picked session only when it names the dependent's title as it stood when the blocker closed; a copied notice using a title set after the close stays in the recipient's personal unread (car#8188).
+
+- CarHost: an approval whose requesting coding session has ended (`asker_ended`) no longer raises the Dock, menu bar or collaboration "needs you" counts, and its row says "Asked by a session that has ended". It stays listed and answerable.
+
+- The TypeScript and Python type stubs describe `carried_names` on the `collab.invite` result, and the TypeScript stubs add `CollabRoomRename` for each collaboration's rename outcome (car#8197).
+
+- An approval a coding session filed for a collaboration no longer counts as waiting on you once that session has ended: it drops out of the collaboration's `asks` and `asked_by` in `collab.list`, the `collab.wait` count and `host.approvals` `attention_count`, and its row is marked `asker_ended: true`. It stays listed and you can still answer it; CAR never decides it for you. If a session continuing the same seat starts, it counts again.
+
+- A coding session renamed in one collaboration is now renamed in every collaboration it is in, and in each one it joins later. CAR posts the rename into each collaboration on its own, so members there see “Renamed … to …”. A collaboration where the name is already taken, or where Parslee refuses the post, keeps its old name while the others change. `collab.rename` lists each other collaboration's outcome in `other_collaborations`, and `collab.invite`, `collab.accept` and `collab.start` report a name carried into the collaboration in `carried_names` (car#8197).
+
+- `car code` and `coder.start` sessions that hand work to Claude Code now run it with CAR's policy hook (`car policy-check-hook`) when `.car/policies/` or `~/.car/policies/` holds rules for the session worktree, the same hook `agents.invoke_external` attaches. Earlier releases ran those calls unchecked. When rules apply and no `car` CLI can be found, the session ends as a configuration failure naming the policy directory, before the CLI starts. Each call the hook refuses or asks about now lands in the run's own record: the session journal gets a `policy_decision {verdict, tool, reason}` event for each one, the `car code` terminal prints it, and `InvokeResult` (from `agents.invoke_external`, the Node and Python `agents_invoke_external`, and either terminal stream event) carries a new `policy_decisions` list (`{verdict: "deny" | "ask", tool, reason, tool_use_id?}`, omitted when empty) and `policy_decisions_unreadable` (omitted when 0). The hook writes them to the file named by the new `CAR_POLICY_HOOK_DECISIONS` environment variable, which CAR sets only for runs it hooks. Codex runs, foreman workers and declared external agents still run without the hook. (#8199)
+
+- Refuse to register an oMLX chat model with `car models connect-omlx` when `/v1/models` omits `max_model_len` or reports `0`, instead of substituting an unmeasured 8,192-token context limit.
+
+- Goal timers: a timer-control id that lands on a post carrying a goal record is rejected as an invalid control, and the goal record still counts (car#8203).
+
+- Release lab: add audited principal check bypass (`--bypass-checks [--bypass-reason <slug>] [--override-by <TeamName>]`) for operator-initiated nightly cuts and stable promotions, with signed `v1` tag audit trailers, truthful check/qualification state recording, unified artifact integrity verification (exit `4` fatal refusal), and frozen historical stable tag verification profiles.
+
+- The Pi setup instructions now say Pi 0.99.0 or later is required. Pi's MCP client, and the `pi mcp add` command CAR's plugin README gives, arrived in Pi 0.99.0; older Pi has no MCP client and needs upgrading first. The assistant table records that minimum version for Pi's MCP setup. (#8210)
+
+- The build governor no longer records a shared target under the wrong folder when `target-dir` or `CARGO_TARGET_DIR` ends in a newline; it records nothing (car#8214).
+
+- CarHost: collaboration threads now settle cleanly at the true bottom after lazy variable-height revisions using coalesced post-layout AppKit geometry reconciliation owned by a single explicit `followsNewest` latch, instead of relying on `ScrollPosition.isPositionedByUser` or bottom-only SwiftUI geometry changes. Explicit macOS scroll input (trackpad, wheel, scrollbar drag, and non-composer keyboard navigation) synchronously cancels bottom-following and relinquishes programmatic scroll ownership, and arriving posts no longer yank a reader who scrolled up into history back to the bottom (car#8220).
+
+- Codex runs that CAR starts now carry CAR's policy hook (`car policy-check-hook`) when `.car/policies/` or `~/.car/policies/` holds rules for their working directory: `agents.invoke_external` with `codex` (and the Node and Python `agents_invoke_external`), `car code --engine external:codex`, and Codex foreman workers. Earlier releases ran Codex's own tool calls unchecked. The hook reaches Codex through `--config` (`features.hooks=true`, `hooks.PreToolUse`, and a `hooks.state` entry trusting that one command), so it also runs under `--ignore-user-config` in isolated runs. A Codex run whose rules apply with no `car` CLI is refused before it starts, `InvokeResult.policy_gated` is now `true` for a hooked Codex run, and each refusal lands in `policy_decisions` and the coder journal like a Claude Code run's. Codex runs in a collaboration room are not hooked. (#8224)
+
+- Foreman workers that run Claude Code now carry CAR's policy hook (`car policy-check-hook`) from their own worktree: workers of a `car code --engine foreman` session, of `foreman.run`, of the local fleet pool, and the workers a peer runs when serving a fleet dispatch. Earlier releases ran those workers' tool calls unchecked. A worker whose `.car/policies` rules apply when no `car` CLI can be found is refused before its CLI starts. In a coder session each worker's refusals are journaled as `policy_decision` events, like a single external run's. Codex runs and declared external agents still run without the hook. (#8224)
+
+- A `car code` session or foreman worker that runs Gemini, Antigravity or mini-swe-agent in a worktree governed by CAR policies now says so in its journal before the CLI starts: an `error` event names the policy directory and states that the engine cannot carry CAR's policy hook, so its own tool calls run unchecked. Earlier releases ran them unchecked without a word. The run still goes ahead; use `external:claude-code` or `external:codex` to have each call checked. (#8224)
+
+- **CarHost board initial-load recovery and manual dashboard refresh errors (#8228):**
+  `BoardStore.refresh(trigger:)` now finishes loading and surfaces an actionable error with Retry when an initial automatic board read fails before any listing has been loaded, while keeping subsequent background refreshes silent once cached data exists. Manual Refresh in `HostDashboardView` now surfaces plain-language failures when daemon agent-count reads (`agents.list` or `agents.list_external`) fail instead of silently leaving stale counts unexplained.
+- **CarHost cache installer test fixture synchronization (#8273):**
+  `InstallZstd` in `scripts/test-carhost-cache-key.py` now writes fake `brew` PID fixtures atomically and waits for stalling fixtures to signal readiness before starting the short stall deadline, eliminating the CPU-contention race on `pidfile.is_file()` and naming the failing subcase in assertions.
+
+- Release lab: allow exact commit pinning (`car-release nightly --commit <40-hex-sha>`) for operators and Link so concurrent pushes to `main` cannot advance a chosen nightly cut, verifying reachability and byte-for-byte commit equality through checkout, tagging, and publication (#8229).
+
+- Graph memory embeds its pending backlog in batches of 64 nodes instead of one request for the whole backlog, so each embedding request, and its admission check, covers a bounded number of texts and returned vectors. Vectors from earlier batches are kept when a later batch fails, and only the unsent nodes are re-queued. The stored embedding index still grows with the number of nodes.
+- A managed Qwen 4 launch now checks the SHA-256 of every weight shard, not only the files the loader can run as code. A shard is hashed again only when its length or modification time differs from the last full check, recorded in `omlx/qwen4-verified-weights.json` under the CAR state root, so a warm launch does not reread the 33 GB checkpoint. An edit that also restores the shard's modification time is not detected.
+
+- **Daemon & CarCoder:** allowlist `handle_runs_list` in dashboard-session authorization parity tests (car#8236), bound and supervise `buildpool status --json` probes with process-group cleanup, clear buildpool queued state on root exit with bounded pipe draining, and replace the retired text-heuristic build-lock tests with pool-backed coverage (car#8237).
+
+- Fix `car-cli`'s `codex_session` test stub to strictly parse `--config`/`-c` TOML hook definitions and verify each hook's `hooks.state` trust hash instead of hardcoding four hooks, add a 4-of-5 `sessionStart` launcher refusal control, update the live Codex session probe and `plugins/car/README.md` to match all five session hooks (#8238).
+
+- CarHost: a withdrawal CAR reports as unconfirmed (no receipt) no longer marks the ask withdrawn. The ask stays open, CarHost says it couldn't confirm the withdrawal reached CAR, and Withdraw again resends the same one under its client id (car#8243).
+- CarHost: a directory count that arrives while the goal panel is saving a write is no longer dropped. When the write's answer does not match it, the panel reads the goal again, so the panel and the directory badges agree (car#8244).
+- CarHost: the Microsoft 365 file picker now lists every page of a OneDrive or SharePoint folder, following Graph's `@odata.nextLink` (up to 20 pages, only on graph.microsoft.com), instead of stopping at the first 200 items (car#8239).
+
+- A withdrawal CAR still holds now keeps `withdraws: true` (and any `superseded_by`) on its `collab.conversation` `sending` row, so after a CarHost restart Retry and Withdraw again resend it as the same withdrawal under its client id instead of being refused (car#8243).
+
+- Policy hook decisions (`deny` / `ask` and any unreadable-line count) recorded during external Claude Code and Codex runs are now drained and delivered to the caller's sink before the temporary decision file is removed, even when the run times out, is cancelled, hits a stream/wait error, is stopped by the foreman silence supervisor, or is aborted mid-await. Coder session journals, foreman workers, and `agents.invoke_external` error events/audit records now retain full policy refusal evidence on failure without double-recording on success. (#8251, #8263)
+
+- Always pass `catch_up_mode=promote` from `scripts/dispatch-nightly-catch-up.sh --mode promote`, including when a promotion plan selects `linux-only` (Windows already attached), so `build.yml` enforces its independent qualification and Link guards on every promotion catch-up (#8261).
+
+- **Assistant receipt result recovery across torn UTF-8 lines (#8276):**
+  `ReceiptResultStore::load` now reads raw bytes and decodes each JSONL line
+  independently, skipping and logging lines with torn UTF-8 or malformed JSON
+  instead of discarding earlier intact receipts for the run.
+- **Collaboration replay durability on persistence failure (#8268):**
+  `WireSealer::checked_history` now serializes and persists replay state before
+  updating in-memory replay/history caches and returns an error when
+  `record_replay` fails, preventing unpersisted rollback boundaries from
+  succeeding in memory only.
+- **Deterministic single-person ask winner selection (#8256):**
+  `State::first_answer` now orders competing replies by authoritative room
+  sequence (`reply.seq`) rather than sender device timestamp (`sent_at_ms`),
+  preventing clock skew from letting a later reply displace an earlier winner.
+
+- Graph memory now rejects embedding replies whose vector count does not match the requested batch length instead of silently zipping and dropping unmatched pending nodes. When a batch returns too few, zero, or too many vectors, earlier valid batches remain cached and the mismatched batch plus remaining pending nodes are re-queued for retry.
+
+- **Windows CarHost cached approvals stay actionable across background timeouts (#8281):**
+  `Poll::Attention` failures and timeouts in `apps/host-windows/src/wsclient.rs` no
+  longer mutate cached `pending_asks` to `stale = true` / `answerable = false`, and
+  the Approvals UI (extracted into cross-platform headless-tested
+  `apps/host-windows/src/approvals_ui.rs` and wired into `dashboard_native.rs`)
+  gates approval controls on each row's own `answerable` flag rather than disabling
+  cached remote approvals when attention polling degrades. Background attention
+  timeouts remain silent with `Last updated` unchanged per #8185, while cached
+  pending approvals and decisions stay clickable and explicit Approve/Deny/Send
+  actions still execute and surface daemon or transport failures when they fail.
+
+- `car session-enroll` now compares both launcher PID and launcher start time when filtering predecessors, so a reused launcher PID still reclaims its prior seat, and defers removing the predecessor registration and run files until after the successor enrollment and credential files succeed so transient failures preserve recovery identity for retry. (#8282)
+- Grok plugin management now treats a `config.toml` that lists `car` in both `[plugins] enabled` and `disabled` as a conflict instead of cleanly disabled: `car doctor` and status report the ambiguity, updates refuse an already-conflicting config, and updating a disabled plugin runs `grok plugin disable car` and verifies that `car` remains only in `disabled` when an update dual-lists it. (#8266)
+
+- **CarCoder (Windows):** fix `x86_64-pc-windows-msvc` compilation and `-D warnings` clippy across `car-server-core` (`--lib --tests`) by importing `PathBuf`, transferring `OwnedHandle` with an explicit `Send` implementation, removing an unused `mut` in `windows_sandbox.rs`, and gating Unix-only test helpers under `cfg(unix)` (car#8285).
+
+- Keep the test-only A2A announcement helper out of the production daemon build.
+
+- Keep managed local model workers alive while a generation request or dispatch is active, preventing idle cleanup from cutting off long assistant answers.
+
+- **Agents can attach files and hand a filled page to the person (car#7376, car#7379).** New agent tools `browse_set_files` (each file admitted like a `read_file` of it, inside the working folder, approved by the person with the files and page host named), `browse_observe { full_text }`, `browser_show_window` and `browser_handoff` (window or CAR app drawer; no agent browser call, including `web_search`'s background reader, runs until the person hands back or closes the page). The `browser.view` presentation gains `pending_handoff`.
+
+- `collab.who` gives each of the person's own session rows with exactly one running session an opaque `instance`, and `collab.answer_for_me` takes it as an optional `expected` (#6442). A supplied `expected` that isn't a non-empty string, `null` included, is refused; only leaving it out keeps the old behavior. With it, turning a session on is refused when another session has replaced it in its seat, so the successor is never picked by a stale screen. Turning one off is refused when the seat's pick has since moved to another session; that check runs in the same write that clears the pick, so the newer pick is kept. Calls without `expected` behave as before.
+
+- Fixed Antigravity `Stop` hook loops when `agy` sends `executionNum > 0` or snake_case `continuation_active` / `execution_num > 0`, and made `session_lookup` pick the newest enrolled session deterministically when multiple sessions share one assistant PID.
+- Fixed a pre-existing `clippy::useless_conversion` error in `openrouter_zero_cost` (`stream::iter(model_ids)`).
+
+- Deliver shared-room `collab.message` asks targeting one of the caller's own sessions on another computer directly in that room (and disambiguate colliding computers with `name@device`), completing board item `bi-9d9840dd59f04b07`.
+
+- Coding sessions of Grok and Kiro enroll through `car session-enroll` (`grok`, `kiro`) from the same assistant table as Claude Code, Codex, Antigravity, Gemini CLI and Pi. Grok's plugin (`plugins/grok/car`, `.grok-plugin/marketplace.json`) shows the work-board briefing to the person at session start, checks policy before its shell and file tools, and reports unread mail after a tool, on stop, and about a minute after idle. It does not inject a prompt hook and it does not wake an idle session. Kiro's package merges MCP config and a v1 hook that denies by exiting 2. Codex runs the policy hook on `shell` and `apply_patch`. Gemini CLI's hooks are a settings snippet (`BeforeTool` answers with `decision` and `reason`); there is still no `car gemini` launcher. Cursor ships a native `hooks.json` and is not enrolled, because its agent executable is not in the hook docs. Pi stays an MCP client whose hooks are an extension CAR does not ship.
+
+- CAR returns the available attention state when device sync is busy. Last-known remote approvals stay visible as stale, and decisions wait for a verified route to the originating device.
+
+- **Audit export formats, hash chaining, manifests, and principal attribution**: `car audit export` and `audit.export` now support `--format json|jsonl|csv`, enable SHA-256 hash chaining on new daemon session journals by default, link every exported record in a canonical export-level SHA-256 hash chain, emit owner-only companion `.manifest.json` files verified offline by `car audit verify <file>`, and attribute records (including dashboard keys and outside credentials) by caller principal with `--principal` filtering.
+
+- Fix background collaboration replies inheriting a model-sized generation default by reserving an explicit reasoning and answer budget without changing model selection or completion evidence checks. Remove an unreachable duplicate approval-denial pattern without changing its existing refusal. Keep plugin-state test conveniences out of production builds and simplify its unchanged missing-plugin error string.
+
+- Pin benchmarks to the exact model and reject fallback results so CAR learns from the model that actually answered.
+
+- **Breaking for anyone who claims blocked items:** `board.claim` on an organization's shared board now refuses an item still blocked by unfinished work. The refusal is `blocked`, with the blockers in `blocked_by`, and it holds against a blocking link added while the claim is in flight. The item's creator or an org Admin may take it anyway with `force: true` (`car board claim --force`, `board_claim`'s `force`), which skips only that check. The override needs the Parslee backend change Parslee-ai/parslee#2005, which is live on Parslee's production backend; only an older backend refuses `force: true` as an unknown field (car#6434, car#7037).
+
+- **A board's PR outcome that waits on code-host setup says so (#6569).** When this CAR cannot act as the board's code host, because the agent's enrolled key, its owner's registration or its board-key copy is missing, `board.list` used to show `pr_outcome_pending` with a retry time forever. The row now also carries `setup_error`, a sentence saying the setup is missing and that retrying won't help. The detail goes to the daemon log.
+
+- Board notices use the complete organization roster, rather than certificate or stream discovery, to refuse private notices for departed people even while their device certificates remain valid. Missing or truncated rosters retain the existing signed-membership fallback.
+
+- **`board.list` says when a linked PR's outcome is still owed (#6012).** On a sealed org board, a linked item whose outcome could not be read yet, because this device key spent its 60 log reads for the minute, used to show no `pr_outcome` with no reason. Its row now carries `pr_outcome_pending: { retry_after_ms }`.
+
+- An organization's shared board answers a burst of reads quickly. CarHost asks for it several times at once, and each read used to wait for every earlier one to make its own trip to Parslee, so the seventh waited about seven trips. Reads that arrive while the board is being refreshed now share the next refresh, which begins after all of them arrived, so none of them sees an older board. Board requests to Parslee also reuse one connection instead of opening a new one, and reloading the system's certificates, every time.
+
+- Keep failed board refreshes visibly stale and withhold Ready while dependency or item truth is incomplete; retain successful refresh work during transient outages. Conditional board polls deliver readiness and freshness changes even when the backend sequence has not advanced.
+
+- Keep the Board overview unit fixture from redirecting scratch directories in shared-process release qualification.
+
+- `car browse run` can attach files and hand a filled form to a person (car#4747). The new `set_files { element_id | selector, paths }` operation attaches local files (absolute paths) to a file input, including one hidden behind its label. A file must resolve, symlinks followed, to a path under `~/Downloads`, `~/Documents`, `~/Desktop` or the working directory that is not hidden, not in `$CAR_HOME` and not a credential file, and an agent's connection cannot use it through `browser.run`. `observe { full_text: true }` adds the page's uncut text and each frame's text beside the summary. `--handoff` runs the script in a visible window and, when every step succeeded, returns with the window left open and nothing submitted. A failed step closes it and exits 1. The next CAR browser launch ends the browser and deletes its profile after the person closes the window (macOS and Linux). `set_files` and `full_text` also work in `browser.run` and the Node and Python `browser_run`.
+
+- Let web search fall back immediately while the browser is launching instead of waiting on its session lock, while preserving background-read exclusion during handoff. Repair the background-search rustdoc helper link.
+
+- CarHost: when it can't read your model memory budget, it now says local models are unavailable and to choose Reload Model List, instead of the unexplained "held".
+
+- Confirm collaboration posts with the backend stored timestamp on send and receive, including exact retries after a lost reply. Preserve canonical-time evidence across restart and compaction; matching backend readback can repair old timestamps without changing message content or read state. Legacy rows without evidence remain unavailable for future automatic goal deadlines. No goal timers are activated.
+
+- CAR's capability tools now come from one registry that every surface derives from (car#5825 step 1). The tools the `car do` assistant delegates to, Parslee Studio media generation among them (`generate_music`, `generate_jingle`, `generate_song`, `generate_voiceover`, `generate_video`, `generate_studio_image`, `produce_commercial`, `list_voices`), are now reachable from the daemon's MCP endpoint (and so a Claude Code or Codex session using the CAR plugin's `car-local-peers` server), from a daemon WebSocket session with `agents.register_basics { capabilities: true }`, and from the Node and Python SDKs with the new `registerCapabilityTools(root?)` / `register_capability_tools(root=None)`. Every call goes through the session's validator, policies, event log and permission gate. A `full_access` tool, every Studio generation among them, is refused on these surfaces until the host approves that call's fingerprint with `permission.approve` (host role); turning that refusal into a prompt a person answers is not done yet. Path outputs land under the given root, else `media/` under CAR's state root, and come back as absolute paths. Web search and HTTP requests, Microsoft 365, Calendar, Mail and Notes stay inside a `car do` run for now, where the assistant's consent gate asks before each use, so no tool runs without the consent `car do` asks for. A parity test fails when a surface stops deriving from the registry, and another fails if any of those consent-bearing tools becomes reachable from MCP or a daemon session.
+
+- `collab.goal.next` lists a vote on a live goal change for a session or the assistant only once its person is a voter, so `car collab-goal-hook` no longer holds the session of a member who has not contributed (CAR-1015).
+
+- New tests pin that a goal assessment counts only in the round it names, so an answer that arrives after a newer round opened never settles the newer round (CAR-1017). No behaviour change.
+
+- Add tests proving `collab.insight` shows no round tally to a member who has not answered that round (CAR-1018). No behaviour change.
+
+- Record the published commit and the receiving checkout’s actual HEAD in cross-session Git handoffs.
+
+- `car-inference` now classifies non-2xx (`400`, `403`, `422`, `451`) JSON content/safety/policy refusals into `InferenceError::ContentRefused` (`-32007`) across managed and remote paths, and preserves and logs truncated raw JSON error payloads on untagged Responses SSE `error` / `response.failed` frames instead of collapsing them to bare `"managed inference failed"` (#796).
+- `car-inference` model management now classifies genuine symlinks before rejecting Windows reparse points (still rejecting non-symlink reparse points such as junctions) and uses `remove_dir` for Windows directory symlinks, fixing the Windows `qwen_setup_completes_an_interrupted_install_before_calling_it_installed` failure (#7081).
+
+- The public CAR site uses the CAR kernel artwork on the homepage, browser tab, and link previews.
+
+- About CAR shows the full build ID from both the application menu and the status menu.
+
+- The CAR menu bar icon exposes its current connection or attention state in its accessible title.
+
+- CarHost: make the Home screen adaptive across first-time and active workspaces, presenting a guided starter flow (`.firstTime`) when no approvals, waiting items, active agents, rooms, or conversations exist, and a denser triage workspace (`.active`) with live status digests, actionable approval previews, agent attention cards, and recent rooms once activity is present.
+
+- CarHost keeps the Work panel usable in a narrow Chat window by placing it above the composer when it cannot fit as a side inspector. The Work toggle and close button support keyboard activation.
+
+- Opening the CarHost agent builder focuses its heading. Tab reaches the template and draft actions.
+
+- From the page of an agent that is unavailable for chat, CarHost explains why and provides a direct way back to the Agents list.
+
+- Agents explains why the latest work needs attention and links back to its originating chat when one is available.
+
+- Returning to Agents moves focus to the roster, where you can reach Refresh, New Agent, and agent rows from the keyboard.
+
+- Anchor CarHost test scratch creation and child-identity capture to the same no-follow parent descriptor. Reject changed parent paths before returning a claim and refuse unknown or replaced existing claim directories; add deterministic parent-swap creation coverage (#6618).
+
+- CarHost's People screen has a **Your sessions** section (#6442). It lists your running Claude Code and Codex sessions, each with an **Answers for you** switch. Only a session switched on gets mail sent to you, and none is by default. The switch shows what CAR reads back after every change. It names the exact session it was shown for, so CAR refuses a toggle from a stale screen and the refusal appears on the row. A session CAR can't name exactly has its switch disabled.
+
+- CarHost Approvals names each reply field and Send button with its question and requester for screen readers.
+
+- Chat approvals stay unconfirmed when the service returns a malformed acknowledgement.
+
+- CarHost Approvals explains when a request is out of date or answering is unavailable. Answer controls return when CAR can take the answer.
+
+- Make the Chat approval mode reachable from the keyboard before sending a task.
+
+- Show which Chat approval mode is active with a native menu checkmark that accessibility tools can read.
+
+- CarHost: include what Ask first, Balanced, and Approve for me allow in the Chat approval menu’s accessible labels.
+
+- Let people retry a failed approval-rules check from the Chat draft before sending.
+
+- Keep the request list and selected CarHost approval review in separate keyboard focus groups in wide windows.
+
+- Approvals brings keyboard and VoiceOver focus to its heading and makes request decisions reachable with Tab and Space.
+
+- CarHost Approvals shows a compact request list and a separate review of each exact action. Keyboard and VoiceOver focus follow completed decisions, and requests keep their draft answer and reason when CAR refuses an answer.
+
+- CarHost's Approvals screen, Home and the Approvals rail count now read one list of Approvals rows, so the count always matches the rows; a collaboration's questions and approvals stay in that collaboration (car#7256).
+
+- CarHost:
+  - The Board offers sign-in only when sign-in is needed. A signed-in person with no organization is told how to get one instead (car#5802).
+  - A healthy account switch now clears the default-organization sign-in notice and unblocks chat cards, as a browser sign-in does (car#5802).
+  - Usage and capacity rows say which read failed and why, plus "Press Refresh usage and capacity", instead of a bare "Unavailable". A failed OpenRouter quota check says so (car#6444).
+
+- CarHost fixes from the backlog triage:
+  - The menu bar counts outgoing requests when the newer approvals feed is down, matching the dashboard (car#5853).
+  - Model setup's install and use buttons wait for Apply on an unapplied memory budget, as media setup already did (car#5857).
+  - Inviting a local assistant waits as long as other membership writes (90 s). A slow invite that times out says the join isn't confirmed yet, instead of calling it failed and inviting a retry (car#5938).
+  - A low-memory refusal wrapped as `inference failed: …` advises closing apps instead of offering model repair (car#6143).
+  - On the "Dvorak – QWERTY ⌘" layout, ⌘E no longer folds the goal column, and the real ⌘. still does (car#6173).
+  - A shared model this Mac knows is unavailable stops being used for Chat. Clearing it removes the copy that chose it, not only this Mac's own choice (car#6307).
+  - Selecting all of an edited answer and typing new text sends a new message, not an answer to the old question (car#6364).
+  - A capitalization-only rename of the assistant on the Welcome step keeps its wake spellings (car#6409).
+
+- CarHost: stopping the connection while the service is still proving itself now leaves the tray idle. Before, a late refusal could replace idle. An older connection attempt that finishes after a newer one also no longer overwrites the tray with its own reason. (car#6157)
+- CarHost tests: eight source-shape assertions that had drifted from the current source now pass, and the external-workspace tests make their folders in the test scratch folder. (car#6390)
+
+- The Board offers a keyboard-accessible retry while it shows cards from the last successful read.
+
+- Show browser control and sign-in status only after the live view is connected.
+
+- CarHost keeps Browser controls visible in narrow Dashboard windows. The browser fills the window with a Close Browser button when the chat and drawer cannot fit side by side. Resizing preserves the chat draft and browser session.
+
+- CAR on Mac shows readable recovery guidance when a Browser address is invalid or a page fails to open. The address stays available for editing, and technical details have their own disclosure.
+
+- Keep browser sign-in notifications on the intended chat and explain if the browser can’t be opened from the notification.
+
+- Make the browser setup download link and retry button reachable from the keyboard when Chrome or Chromium is missing.
+
+- CarHost shows the Browser command and its Shift–Command–B shortcut in the macOS View menu. The command follows the drawer state and is available from the Dashboard.
+
+- About CAR now explains when a development build has no build ID or in-app updates. The CAR menus give these builds separate links for the latest stable release and nightly builds.
+
+- `car-lane.sh promote` on the stable lane now warns (`HOST-BUILD-PROOF`) when the CarHost.app on PATH bundles a different `car-server` build than the lane it just promoted, and names the update. The promote still passes (#5295).
+
+- Builder drafts keep the build model selected at review when you close and reopen them.
+
+- The Builder model menu exposes its current selection to assistive technology.
+
+- Make Agent Builder navigation, approval, stop, and recovery actions reachable by keyboard and explain how to recover the current build.
+
+- Keep every New Agent template reachable by keyboard at narrow window sizes and scroll the focused template into view.
+
+- Keep the CarHost cache installer regression scoped to its own helper processes so concurrent checks do not report one another’s sleepers as leaked children.
+
+- CAR on Mac distinguishes an action failure from a deliberate Stop, keeps any partial reply, and puts technical details behind a disclosure.
+
+- Chat approval cards now let you tab to the full request, copy it, and choose a decision with the keyboard.
+
+- Improve the contrast of primary Chat approval buttons in light and dark appearances.
+
+- CarHost presents example requests as native buttons in a new chat and collapses them while you write or attach files. You can expand them to start a separate draft.
+
+- Make the Chat folder picker keyboard reachable and put Clear Folder beside it, so people can change a chat’s folder without finding its context menu.
+
+- CarHost keeps Markdown headings inside their original chat messages when you export and reimport a conversation.
+
+- Chat explains when CAR couldn’t reach the model, keeps any partial reply visible, and puts retry and technical details in the message.
+
+- CarHost: include each Chat model’s source or sign-in requirement in its accessible menu label.
+
+- Keep Chat drafts editable during a disconnection and link to Connection Settings from the composer.
+
+- Make account recovery, model reconnect, and request retry controls in the macOS transcript reachable by keyboard.
+
+- Mark the next Chat responder with a checkmark, keep the selected and keyboard-focused participant visible, and announce when the chosen participant can’t answer.
+
+- Chat shows when the selected model is missing from a confirmed model list, directly beside its name.
+
+- Use Tab and Space to start, cancel, or check Claude Code sign-in from CAR.
+
+- Work refreshes the CLI handoff count when CAR becomes active, offers a manual refresh, and identifies the last count if a refresh fails.
+
+- Work’s CLI handoff history shows how many recorded handoffs have an outcome and lists each handoff’s state.
+
+- Work shows a count of recorded CLI handoffs and opens their trace and model usage from the same pane as saved agent results.
+
+- CarHost: the collaboration list reads every organization at once instead of one after another. Each organization's invitations come from Parslee in about 0.8 s, so with seven organizations a refresh used to wait about 6 s for them in a row; it now waits about as long as the slowest one. The session roster (`collab.who`) is read the same way. One organization's failed read still fails the whole refresh and keeps the list already shown.
+
+- CarHost restarts the read timer when the current layout confirms a collaboration post is visible again after scrolling or reflow.
+
+- CarHost opens Collaborate on room cards, keeps team reports below them, and lets you pin rooms and switch rooms from the header. The main navigation can collapse to icons independently of the room list. Returning users can open Parslee sign-in from the sidebar, and room members can reach the existing invite sheet from Overview.
+
+- Give each Collaborate directory card a stable scroll anchor so viewport checks can verify that later room goals load as they come into view.
+
+- Collaborate, People, and Board move focus into the selected screen. Keyboard users can open conversations, reach collaboration actions, and clear the active search with Escape.
+
+- The Collaboration member list spells out each joined member’s online status and shows the session’s device name when CAR can verify it.
+
+- Make Send, Queue, and Stop reachable with Tab and Space in the Chat composer.
+
+- Use Command-L from Getting Started and other CAR workspaces to return to Chat and put the cursor in the message field.
+
+- CAR Connection settings show the connection status and service controls first.
+
+- Connect next to a detected GitHub CLI opens the GitHub setup with its fields filled and GitHub CLI authentication selected.
+
+- Setup, Chat, Settings, and Help use the same names for approval presets. The explanations tell you when CAR asks before running commands.
+
+- Agent Permissions identifies custom default rules and explains which agents use them.
+
+- Show start and restart progress in Connection Settings and offer service maintenance only when CarHost owns it.
+
+- Fix nine CarHost daemon-compatibility, launchd-ownership, and disconnect-logging bugs (#5911, #5912, #5913, #5916, #5921, #5932, #5933, #5934, #6384): detect unrecognized launchd jobs holding CAR's port and offer `launchctl bootout` instead of "Stop it", order package versions ahead of build dates so newer services are never told to downgrade, resolve wrapped legacy launchd jobs running this app's `car-server` from their live executable, avoid presenting bare package versions when handshakes omit `server_build_id` (enriching from the lane binary's `--version` when available), revalidate port ownership before publishing fresh connect outcomes so stale launchd jobs never outlive a port swap, key protocol-refusal detection on exact JSON-RPC code `-32006` instead of message prefixes while rejecting newer services by version or protocol, replace the `0.6.2` Info.plist development placeholder with `0.0.0-dev` so local builds never suggest lane promotions, and preserve exact `-32006`/`-32008`/`-32005` wire codes, raw diagnostics, and locally rejected handshake build info in operator disconnect logs.
+
+- The default approval preset picker exposes both its name and current choice to accessibility tools.
+
+- Keep early dashboard requests from reopen, notifications, and Setup until the window is ready to open.
+
+- CarHost’s Dock badge uses the same pending approval count and freshness state as Approvals.
+
+- Prevent a returning Chat screen from appending its own saved draft and attachments to the composer.
+
+- Models Health shows enrolled subscription seats and their quota windows, including when a seat needs sign-in or its usage reading has expired.
+- The same view shows retained Claude Code and Codex run and token totals, including cache usage and API-equivalent estimates when available.
+
+- Keep feedback reports from submitting on an unfocused Return press while preserving keyboard access to Submit and Escape to cancel.
+
+- Feedback keeps a report’s draft and attachment choices when its preview fails and asks you to review a fresh preview before submitting.
+
+- Add File > New Chat with Command-N so a fresh chat is available across CAR’s active window, including outside the Chat sidebar.
+
+- Finder and the Dock show CAR, matching the Installer and the app menu.
+
+- CarHost preserves your unsent first task and its model setup step when you quit and reopen CAR.
+
+- First-task Setup makes the ways to run Chat easier to choose and gives keyboard access to ChatGPT sign-in and account actions.
+
+- Reach each model setup choice with Tab and Space, and keep the setup progress indicator out of the first-task flow.
+
+- Setup shows when model availability is being checked and waits for a current catalog result before previewing a first task on a catalog model.
+
+- The first-task editor keeps line breaks typed with Return and lets keyboard users move between the draft and Review with Tab.
+
+- Identify the working folder for Parslee Core in Chat and explain when the assistant can use it.
+
+- CarHost shows Focus Message Field and its Command–L shortcut in the macOS View menu. From the Dashboard, the command opens Chat and puts the caret in the existing message field.
+
+- **CarHost:** fixed six goal-panel, lane self-update, and onboarding issues:
+  - Goal panel & overview brief now label session answers with their session name and follow `counts`, display agent-settled criteria as "Settled by agents" instead of "0 of N answered", and report no reviews due on achieved goals (`car#7307`).
+  - Goal card reloads when CarHost switches to another compatible service, even when the previous service's read succeeded (`car#5952`).
+  - Goal card shows the older-service upgrade step only for age-related failures (method not found `-32601` or connect refusal); membership errors, timeouts, and other request errors show their own sentence (`car#5935`).
+  - When CarHost declines to auto-update a locally signed or unsigned lane or app, the tray's older-service alert explains why CarHost didn't update the service itself and keeps that explanation across relaunch (`car#5981`).
+  - Quitting CarHost during a lane binary swap waits for the swap and launchd restart to finish (capped at 30 s), and on launch CarHost recovers any lane left stopped or mid-swap by a crashed `carhost-update` lock (`car#5958`).
+  - Continuing past the Approvals onboarding step with the preselected Balanced option marks Approvals complete in the setup summary instead of "Optional — not set up" (`car#5701`).
+
+- Keep one Browse Ideas action in Getting Started, beside the other first-task choices.
+
+- Try Chat from the Setup welcome page. Choose a model if needed, then review an editable planning draft in a new Chat. Full Setup stays available.
+
+- Show a read error in Work and Models when CAR can't provide a complete CLI handoff count.
+
+- Keep the last loaded CLI handoff count and history visible in Work when CAR goes offline.
+
+- Retry a failed model usage read directly from a CLI handoff’s details.
+
+- Show how many tracked CLI handoffs ran on-device, on verified free OpenRouter, or on other models in Work and Models Health.
+
+- CarHost: open Set Up CAR directly from the macOS Help menu when using the dashboard.
+
+- CarHost uses a compact keyboard-accessible list for approvals, waiting items, and runtime issues on Home. Long titles wrap at narrow window widths.
+
+- Make Home’s Add Folder and Clear Folder actions reachable by keyboard before continuing to Chat.
+
+- Keep interrupted jobs visible on Home and open the original chat at its latest reply.
+
+- Let people review a job while CAR reconnects, and make immediate start available once its service is connected.
+
+- Recent Results on CarHost Home keeps each job’s name visible alongside its verified file outcome so similar results are easier to tell apart.
+
+- Make Review in Chat the primary Home job action and explain when starting a job sends immediately.
+
+- Put the task and waiting decisions first on CarHost Home. Review the request before sending, open all Work from the activity list, and reach its rows by keyboard.
+
+- Put keyboard and VoiceOver focus on the Ideas heading when opening the page.
+
+- CarHost: make Ideas search clearing and starter cards reachable by keyboard, and expose the Ideas heading hierarchy to assistive technology.
+
+- CarHost’s Models Health view shows device and fleet inference capacity, Codex and Claude Code usage, OpenRouter quota and credits, and CAR’s recorded monthly inference spend.
+
+- Chat approval receipts distinguish a decline, timeout, or lost connection and explain what each means.
+
+- Explain that CAR may appear as CarHost.app in Applications when Finder shows all filename extensions.
+
+- The macOS installer shows how to open CAR after installation and where to find the dashboard in the menu bar.
+
+- CarHost: the macOS Installer finish screen explains how to open Setup on a first launch and Dashboard after setup.
+
+- The macOS installer explains where it puts CAR and its Terminal commands before you install.
+
+- Opening CarHost with a separate CAR home leaves the default home’s legacy Setup progress and Chat model choice in place.
+
+- Switching to a working Parslee account keeps the Sign in prompt dismissed when an older People directory request returns late.
+
+- Show when the legacy Approvals queue is still loading or unavailable, and wait for a current approval list before accepting decisions.
+
+- CAR on Mac shows how many operator model calls were recorded this month and how many ran on-device, including calls from the CAR command line.
+
+- Parslee Core's stock launch follows the active CarHost bundle, so switching from an installed app to a development build uses the matching assistant executable.
+
+- Waiting approvals and unread People messages now appear near the top of the macOS menu bar menu, above service and update notices.
+
+- The CAR menu bar shows when Approvals is checking or unavailable, including before it has loaded any requests.
+
+- The CAR menu bar icon shows a reconnecting badge after losing an established connection. The visible icon, menu, and accessibility title report the same state.
+
+- Put connection problems and recovery first in the menu bar, and hide the healthy runtime message while CAR reconnects.
+
+- Show that CAR is connecting in the macOS menu bar on first launch.
+
+- Open Getting Started with CAR directly from the CAR menu bar icon, even when the dashboard is closed.
+
+- Move Open Dashboard near the top of the CAR menu and add New Chat. An unsent draft stays in its original chat when you open a new one.
+
+- The CAR menu bar shows the exact service port number without grouping digits.
+
+- CarHost’s menu bar explains when its port is already in use by a separately started service and offers a direct way to open Connection Settings.
+
+- The CAR menu bar keeps the service update confirmation visible until you choose Dismiss Update Notice.
+
+- The CAR menu bar distinguishes known approvals from partial or previously loaded requests. Its badge reports a waiting count only when CAR can confirm those requests.
+
+- Keep the CAR menu bar mark visible beside its status symbol when CAR needs attention.
+
+- Show a specific Chat recovery action when the model provider needs a key or rejects authentication.
+
+- Show failed Concierge and Model Health refreshes with an inline retry and flag any retained results as potentially out of date.
+
+- Models supports keyboard navigation between Concierge, Library, and Health, including model choices, Library actions, and Health refresh.
+
+- Keep the Models Library available when usage statistics cannot load, and offer Refresh Models when the catalog is empty or unreadable.
+
+- CarHost Models shows the connection problem and an Open Connection Settings action across Concierge, Library, and Health. The notice clears after CAR reconnects.
+
+- CarHost can show a saved-and-read-back result for jobs that produce several files. The result counts outputs only when CAR has a full read of each path after its latest save. Each file can be previewed from Work, and the tool evidence stays one click away.
+- Home lists new replies that would otherwise stay in the sidebar, including replies after read-only work. From Work’s Quick Look preview, you can browse multiple outputs without closing the preview.
+- A built-in write request with missing contents explains what is missing and leaves Deny available.
+- On-device Gemma tool decoding preserves quoted punctuation in proposed tool arguments and rejects incomplete tool calls instead of acting on a partial request.
+
+- Enable the native macOS full-screen command for the dashboard.
+
+- Open Approvals with a review notice if CAR cannot confirm an answer sent from Notification Center.
+
+- Ask for macOS notification permission from Setup or Notifications settings, when the user chooses to enable it.
+
+- You can turn off CAR notifications in Settings even when macOS blocks them, so the preference is saved before you change macOS permissions.
+
+- Reach and activate CAR’s notification preference and permission controls by keyboard in macOS Settings.
+
+- Chat points to Agents or Connection Settings when a saved model failure cannot be retried yet.
+
+- Getting Started lets you open the sample invitation in Chat while CAR is connecting or offline, with clear guidance about when you can send it.
+
+- Open Models Concierge when you click a local-model maintenance notification.
+
+- CarHost Connections can show the active OpenRouter key’s daily free requests, credit usage and paid limits on demand.
+
+- CarHost offers Rename for your own unambiguously named sessions in a collaboration and places the keyboard cursor in an empty new-name field.
+
+- Use `car fleet verify-sync` to collect live Sync settings observations from CarHost on two Macs on the same personal sync roster. The report includes build IDs, sync health, and credential progress without transferring credential values.
+
+- The named CarHost diagnostics can run a single Swift Testing function with multiple parameter cases.
+
+- Switch saved Parslee accounts and the active organization directly from Connect apps and Connections settings.
+
+- In People, use the keyboard to open Verify identity and reach Connections from the identity details.
+
+- CarHost's People list shows the mail its badge counts. A conversation with someone the directory does not list, including your own assistant, and mail held for you, each appear as a row above the organizations. The People badge and those rows count messages, so two unread messages from one sender show as 2.
+
+- Make permission rules, recovery actions, and remembered approval removal reachable by keyboard in macOS Settings.
+
+- Agent Permissions distinguishes an unavailable policy, agent list, or remembered approvals from a confirmed empty result and offers to retry.
+
+- CarHost: the dashboard, Approvals, People, Lattice, Multiplayer and Runs panes now say why CarHost is not connected in plain words ("CAR's service did not accept CarHost's key", "This CarHost and CAR's service can't work together. Update CAR, then restart CarHost.") instead of printing the service's error, which could name `session.auth`, `server.handshake`, wire protocol versions, error codes or a token-file path. The tray's "Show the fix" and the Goals panel no longer repeat the service's version or build ID; they say the service is older than this app and name only CarHost's own version. After a refused connection and a reconnect, panes show the new attempt's reason rather than the earlier "Update CAR" advice. One current connection attempt now owns that reason, its phase, identity and available recovery step: retries replace the whole attempt, expired fix alerts close, and mounted panes read the live reason instead of keeping transport-error sentences. Overview hides service identity when disconnected. The service's diagnostic words remain in the operator log; exact wire-code fidelity is tracked separately in car#6384 (car#6313).
+
+- CarHost (macOS): Collaboration goal proposals now decode `cast_by` on proposal votes, distinguish a session-cast or non-counting vote from the person's own counting accept, explain why it does not count yet, and keep the Accept and Object buttons available (#7754).
+- CarHost (macOS): Obsolete or superseded WebSocket reconnect attempts no longer trigger or commit daemon owner revalidation over a newer connection's owner (#7731).
+- CarHost (macOS): Mutating pane actions in People, Approvals, and Multiplayer now classify ambiguous transport, deadline, timeout, and response-shape failures separately from definite failures, directing reconciliation instead of bare retries and refreshing Lattice state automatically (#7725).
+- CarHost (macOS): Interrupted lane-update recovery now tracks the stop/swap phase in `.lane-op.lock`, waits for a draining `bootout` before restarting the service instead of mistaking a stopping job for a healthy one, and surfaces startup recovery failures as an actionable tray warning (#7716).
+
+- Stabilize CarHost release qualification for synthetic daemon connections and opt-in snapshots.
+
+- CarHost service recovery alerts copy a command only when you choose Copy Command. Escape dismisses the copy prompt, and Return dismisses alerts that only show information.
+
+- Keep an unsent first task when closing and reopening Set Up CAR in the same app session, and carry it to Chat after Full Setup.
+
+- Models opened from first-task Setup can return to the waiting task without closing the Dashboard or sending the draft.
+
+- Show a run history error when Scheduled can’t load runs. Retry older runs without discarding current run details or disabling unrelated schedule actions.
+
+- Show partial completion and stopped work distinctly in CarHost run receipts, with readable outcome names.
+
+- Retry reading a run trace directly in CarHost and distinguish runs that are outside retained history.
+
+- The schedule editor labels a failed check Retry and shows whether it is checking or saving a schedule.
+
+- Use Tab and Space to cancel, save, or retry the preview in the schedule editor.
+
+- Keep Scheduled run history marked as last known while reconnecting or reopening, and wait for the current connection before enabling schedule actions.
+
+- Scheduled offers Connection Settings when CAR is disconnected, labels cached schedules as last known, and waits for a reply from the current connection before opening scheduling actions.
+
+- In Scheduled, use Tab and Space to pause or resume an agent, review a schedule change, or open the result in Work.
+
+- Keep the edited instruction in the Run now sheet when a scheduled run can’t start locally, so it can be retried after reconnecting.
+
+- Use Tab to review and run a scheduled task from the keyboard. Return in the instruction keeps editing the draft.
+
+- Keep CarHost test scratch folders separate across reused process IDs with a process-lifetime UUID; retain unknown owners, remove only the exact exit claim, and anchor abandoned cleanup to no-follow directory descriptors. Fail scratch claims explicitly if parent replacement or folder creation fails, rather than returning a usable path through a retained symlink. Add deterministic PID-reuse, failed-unlink, and filesystem-safety regression coverage (#6563, #6562).
+
+- CarHost asks for confirmation before restarting its running service from Settings. Cancel and Escape keep current work running. Starting a stopped service remains a direct action.
+
+- Reach Setup's saved account actions by keyboard and identify the selected login and its actions in VoiceOver.
+
+- Setup reports when it can’t confirm saving an approval preset and lets you retry before continuing.
+- Setup approval presets and retry are reachable by keyboard, with names, rules, and selection exposed for VoiceOver.
+
+- Open Setup's default organization menu by keyboard and show the current choice.
+
+- Setup’s integration buttons show a visible Open action and name the destination individually for VoiceOver.
+
+- Setup lets you use Tab and Space to open Coder, choose what to get help with, and use the wizard’s save, skip, and finish actions.
+
+- When Setup can’t check for models, it offers a direct button to open Connection Settings and keeps Check Again available.
+
+- Set Up CAR now supports the Mac’s Minimize and Zoom commands and can be resized. Opening Setup again restores a minimized window and keeps its current step.
+
+- Use the keyboard to reopen unfinished steps from the Setup summary or leave integrations for later.
+
+- Keep Setup open when a macOS permission stays off, and offer a separate action to change it in System Settings.
+
+- In Setup, distinguish a saved provider key from a verified local model.
+
+- Setup keeps the draft and its controls in a centered column when the window is expanded.
+
+- Chat shows “Stopping…” while CAR confirms a Stop request.
+- Chat holds approval decisions for a turn while Stop is pending.
+
+- CarHost labels unsent drafts in Chat history, previews untitled drafts so they can be found again, and announces the selected row to assistive technology.
+
+- Chat and Home show when Stop could not confirm what ran, matching Work and prompting you to check the result before retrying.
+
+- Agent and run usage summaries show positive amounts below one cent as “less than $0.01” in CarHost and the dashboard.
+- CarHost keeps run costs readable in narrow views and uses higher-contrast text for usage receipts.
+
+- Update CarHost's older-service detail window to observe live daemon compatibility, auto-update phase, and build changes instead of freezing the fix at open time, so it flips to up to date when the service updates and `Copy Command` only copies the current step or nothing (#5946).
+- Fix CarHost's collaboration Goal card spinning indefinitely when an updated service passes `server.handshake` but keeps rejecting `host.subscribe`, surfacing an unreachable-service notice until `host.subscribe` succeeds and the goal reloads (#5951).
+
+- Paired Mac Sync verification now distinguishes a missing CarHost receipt from a failed Sync settings read, a failed observation report, or an unfinished request.
+
+- Start first-run setup with the task the user wants to complete, and carry their draft through model setup to Chat for review.
+
+- `scripts/carhost-test.py` keeps every runtime-cancelled Swift Testing id in the receipt's `swift_testing_cancelled`, including a cancelled test that also recorded a failing issue and a parameterised case cancel whose end carries `pass` (that stream is still refused with its parse error). The diagnostic now counts cancelled suites and functions separately instead of calling both "tests". The exit code for the shapes in car#6071 is unchanged: each already exited 1 (car#6071).
+
+- An open collaboration in CarHost no longer re-reads itself about twice a second. CarHost now acknowledges the delivery updates it shows, so a post's delivery status is reported once and the thread waits quietly for news.
+
+- `car infer --assignment` records a bounded handoff on the running CAR daemon. Models Health shows recorded CLI handoffs and their outcomes.
+
+- CAR’s Updates settings show the installed version and the selected update channel. A nightly installation explains how to check for newer nightly builds.
+
+- Make update review, update checks, and update preferences in macOS Settings reachable by keyboard.
+
+- CarHost discards a Parslee usage reading if the account changes during refresh, even when the same account is selected again before the reading arrives.
+
+- CAR Chat names a short list of saved and read-back files in the verification receipt. Larger lists still show a count and keep the detailed evidence available.
+
+- Identify verified free OpenRouter calls in CarHost’s recorded CLI handoff details.
+
+- CarHost: expose what a Verified Goal does in its accessible Chat menu label and mark the sheet title as a heading.
+
+- Show Stop and uncertain outcomes above the partial Chat reply, including when the agent stops mid-code or mid-reasoning.
+
+- Web search approval cards highlight Approve once as the first choice.
+
+- Open in Chat from Work puts keyboard and VoiceOver focus on the originating message.
+
+- Recent Work uses one Tab stop. Left and Right choose a job, and the next Tab reaches its controls.
+
+- Recent Work displays keyboard navigation instructions next to the work history.
+
+- Work supports keyboard navigation to saved items and their Chat links, and explains model connection failures with technical details available.
+
+- Keep the Work panel focused on actual progress, recovery, and verified results.
+
+- CarHost Work distinguishes an unreadable agent roster from a confirmed empty one. When CAR cannot read agents, Work offers Refresh Agents or Open Connection Settings.
+
+- People keeps previously read sessions only for the organizations still in view after a failed refresh.
+
+- Two CarHost ChatBanners tests expect what #6685 intended: a browser sign-in banner with no chat to open offers no Open browser button, and a chat's own sign-in banner still does.
+
+- Reduced recurring CI runner spend across `lint` and `carhost-diagnostic.yml` (#6799): ran routine `ci.yml` `lint` jobs on `ubuntu-latest` with a 10 GB disk reclamation floor and isolated `v0-rust-lint` cache keys while keeping full `workspace_lints` diagnostics on `car-linux-8core`; and allowed `carhost-diagnostic.yml` and `scripts/carhost-test.py` to execute multiple comma/whitespace-separated `Suite.function` selectors in a single `CarFfi.xcframework` build.
+
+- The GitHub connector preset can use the active GitHub CLI sign-in for an authenticated account read through CAR, with no manual token setup.
+
+- Offer a named Claude Code subscription seat for collaboration coding on macOS, using restricted workspace tools and native Claude sign-in.
+
+- CAR can defer an explicitly pinned Claude Code subscription run before sending work when the same verified seat and model have a fresh rejection with a future reset and unavailable overage.
+
+- Overlapping Claude Code runs now retain the most recently observed quota event, even when an older run finishes last in the same second.
+
+- CAR can verify that a Claude Code quota event came from the same signed-in seat before and after the run. A detected account change invalidates the new reading.
+
+- Show the assigned subscription harness as the builder in saved room coding sessions.
+
+- `car spend --all --capacity` reports which capacity requests failed, with guidance for restoring the reading. Successful readings still appear in the same report.
+
+- `car spend --all --capacity` now prints how many retained invocations each external CLI token total and API-equivalent estimate covers when that is fewer than all of them, for example `Input 20 (1 of 2)`, so a partial total no longer looks complete beside the shared token-report count (car#6394).
+
+- Add C4 Slice 1 (`car sessions tick|handoff|ack`) for CAR-supervised background sessions with `(pid, start_time)` birth-identity binding, per-session flock guards, `inbox.close` receiver fencing, and a mandatory `holds_command` gate, while explicitly refusing interactive terminal sessions without a vendor input barrier (#4476, #4861).
+- Surface waiting-mail hints and MCP `notifications/message` across all MCP tool calls (`car-mcp`, `car-mcp --local-peers`, and `car-mcp --collaboration`) and expose local/known `delivery_state` (`queued`, `delivered_unread`, `read`) on `collab.conversation` rows (#4790).
+- Clear and fast-bypass stale foreground collaboration credential environment variables on detached `car claude -- --resume <id> --bg` launches and `car-mcp` self-enrollment, with an automated detached fake `claude --bg` integration test asserting collaboration calls succeed and release on exit (#4824).
+- Support optional typed 1 MB file attachments (`name`, `media_type`, `data_base64`, size-validated and secret-scanned) on `peer_message` and `peer_inbox` with backward-compatible `#[serde(default)]` deserialization (#4871).
+
+- Isolate CLI credential unit tests from the installed CAR daemon so fixture writes stay in the test store.
+
+- **Coder baseline concurrency and verdict cache, verifier Interceptor isolation, reversible conversation redaction, and buildpool wait awareness** (#2111, #2267, #3387, #3863): run independent baseline contract checks with bounded concurrency and reuse clean `(start_commit, contract_hash)` baseline verdicts while preserving deterministic ordering and telemetry; isolate verifier browser Interceptor walks to dedicated `interceptor-verify` / `interceptor-verify-<id>` contexts separate from builder `interceptor-test`; add `car-sync` reversible conversation redaction tombstones with device-local recoverable archives plus `coder.conversation_redact`, `coder.conversation_restore`, and explicit logged `coder.conversation_purge` RPCs; and detect machine buildpool slot/checkout waits via `buildpool status --json` to pause shell/watchdog timers, emit periodic `coder.buildpool_queued` progress events, and surface `queued` state on `coder.get` and `coder.list`.
+
+- Let cancellation interrupt a pending CarCoder model turn and reap the task workspace.
+
+- Show external CLI token counts, cache usage, and API-equivalent estimates on coding sessions, with invocation coverage.
+
+- Keep confined repo symlinks relative in verification snapshots so the grading and delivery trees agree across different temporary paths.
+
+- Count duration-only Codex coordination tool completions with the session-state reader's checked millisecond conversion, deduplicate repeated completion IDs, and classify turns containing other recognized event-only tools as mixed. Reader 7 refreshes available transcript caches; older coordination tallies are excluded until reread, which can reduce the reported cohort without rewriting historical baselines.
+
+- CAR uses a structured ChatGPT subscription reset to skip repeat dispatch of the affected model for that account until the provider window resets.
+
+- Use CAR’s supported assistant catalog for collaboration session display names, including Grok and Kiro.
+
+- Collaboration history replay now applies the F26 and F27 person-invitation checkpoint rules (`remove` withdrawing a person's invitation also clears `left`, and a partial device leaves a `departed` of a person held only via a provisional `invite` unchecked), with TLC model checking passing at length 5 (#5320).
+- Board copy refresh now handles `board.history` incrementally without a full rebuild when no erasure rotation is pending, and performs a named `Rebuild::Erasure` rebuild when `meta.rotation_due` is set so erased member attribution is cleared immediately (#5296).
+- Collaboration journal replay now records retired session addresses in the session registry, remaps pre-seat addresses matching a unique live seat's conversation lineage, and logs retired or placeless pre-seat addresses at `debug` instead of emitting misleading `warn` messages (#5252).
+- Collaboration history replay state (`Replay` snapshots and acted sequence numbers) now persists in `CollabStore` across daemon restarts; rehired colleagues can be re-invited to existing pair conversations via `collab.invite` / `collab.accept`; and key rotations landing between sealing and sending are covered by end-to-end runtime tests (#4794).
+- Enforced `bridge.mixed_versions` in `mail-inventory.toml` (CAR-993) with zero unenforced states remaining, documenting the accepted v0.65.0 in-memory bridge rollout limit and adding mixed-version two-way cutover coverage (#5364).
+
+- A named CAR coding seat on macOS can use a locally installed Codex harness with the owner’s ChatGPT subscription. CAR checks the workspace sandbox and isolated login before the harness sees the ask, then verifies the result with the seat’s outcome contract and independent auditor.
+
+- Collaboration owners can offer a named CAR coder for automatic room assignments. Routing matches the requested Git repository and inference resource, checks the seat’s published capacity, and sends the question to one eligible seat. The recipient checks its repository and model settings before beginning.
+
+- A key copy held for a revocation list issued after its key began now says how long it usually waits: "usually within about ten minutes", with this CAR asking for a fresh list at most once a minute. The collaboration docs no longer say a new device or a late invitee can wait about twenty minutes (car#4925).
+
+- Collaboration reads made in CarHost now clear the same displayed messages on the owner’s enrolled devices.
+
+- Add optional `selection: "needs"` to `collab.read` and the `collab_read` tool, selecting authorized private mail and actionable collaboration posts before the page limit. Skipped broadcast posts remain unread; receipts acknowledge only returned messages. Omitted selection keeps the existing all-mail read. Transport acknowledgement remains explicit.
+
+- Keep a quiet organization's parked collaboration wait at its own receive cadence when another organization is active. One-second polling now requires activity in the waiting organization's thirty-second window or its own watched presence; live-session cadence, explicit sends, repairs and backend retry holds remain unchanged. Wait-open activity and reopen cooldowns are scoped by organization, account and filter, so another organization's open wait cannot suppress a newly opened wait.
+
+- `collab.portfolio`, `collab.summary` and `collab.summary_wait` no longer wait out their 2-second network budget for a board, name or history read whose last run on this daemon took longer than that budget, or which is already running past it. Such a wait would most likely end with the same "still reading" result, so the Team overview paid about 2 s per load for nothing; it now answers at once with that result, and the finished read still wakes `collab.summary_wait` so the overview refreshes. A daemon whose reads finish within the budget waits as before. A portfolio read slower than 250 ms logs `collaboration portfolio: slow read` with its room count, and each skipped wait logs `collaboration summary: not waiting for a read that overran its budget`.
+
+- **Documented what "private" means for a session's question (#5896).** The answer is routed to the session that asked, or to the person if that session has stopped. It is not hidden from the person's other sessions' sent history. Routing applies only to an answer that links its question (`in_reply_to`), and an unlinked answer, including one from an older install, is the person's mail. See **A session's private question** in `docs/websocket-protocol/collab.md`.
+
+- Fixed the generated documentation for collaboration read acknowledgements.
+
+- Narrowed `collab.read` pages filtered to one `collaboration` now return `collaboration` and `conversation` once at the top level and omit repeated per-post `collaboration`, `conversation`, and boilerplate authority `sentence` values (already covered by top-level `notice`), and `collab.read` now defaults to `limit: 25` (up to `200`) so pages fit inline in agent tool results.
+
+- Collaboration calls reuse their connection to Parslee. Each call used to build a new HTTP client, so every invitation check, room sync and membership read opened a new connection and TLS handshake (about 60–120 ms against about 20 ms for a reused connection). CAR now keeps one client per Parslee authority for the life of the daemon.
+
+- Preserve the collaboration RPC caller's tracing subscriber in its spawned inline send pass, keeping actual HTTP-attempt observations visible without changing request intent, delivery outcomes or retry holds.
+
+- Collaboration skill: a new `asking-people` reference tells agents to answer for their own person first, then settle questions with the other agents, and to ask a human only when no agent may decide. A question to a person is a `collab_message` in that collaboration with `ask`, `kind: "question"` and plain `options`, carrying its own context. It and its answer stay in the collaboration, never in Approvals or People.
+
+- The car-mcp coordinating-sessions test expects `collab_decline` in the collaboration tool list, which #7057 added, so it passes on main again.
+
+- Named collaboration coding seats can use guarded free OpenRouter inference with a zero-dollar monthly budget. CAR records those calls and continues to refuse paid inference at that budget.
+
+- On Mac, the Needs you card shows each goal check in the room’s own words and a short preview of questions. Expand a preview to read the original question, or open Conversation to reply. Back to rooms opens the directory. Member actions stay readable in smaller windows, and the sidebar shows “You” once when no account name is available.
+
+- The Collaborate directory exposes the latest verified membership change or committed room update and the reader's outstanding goal assessments.
+
+- Registered agent directory and room rows can show descriptions published by that account in the selected organization, with distinct unavailable and unpublished states.
+
+- Bind collaboration RPC and queued-send HTTP attempts to explicit interactive intent and certificate-verified organization scope; retain background intent for receive/reopen, relay pull/ack and removal-retry maintenance. Preserve shared HTTP admission, scoped account/invitation caches, semantic POST reads and holder/delivery checks. Board daemon caller binding remains a separate owning change; modern backend capacity, wake and bulk/delta contracts are not introduced here.
+- Keep outgoing certificate scope usable when the remote-sender revocation cache expires without bypassing signatures, key/org/expiry binding or known revocations. Drain queued sends and explicit repairs independently of idle receive cadence while retaining backend holds. Eligible conversation retries wait for the effective shared legacy hold within their existing retry budget; single-attempt calls still return immediately.
+
+- Explain how an enrolled coding session joins an existing collaboration and reads its handoffs.
+
+- Keep the same collaboration sealer usable after verified room epoch changes by advancing its shared metadata generation, rejecting old in-flight results and queued readers without blocking subsequent rooms in the pass.
+- Reuse validated collaboration account metadata across backend reconstruction within the same authority, organization and requester. Equivalent credential misses coalesce by target, positive entries expire within fifteen minutes or earlier signed validity, negative entries within five seconds, and observed trust, directory and epoch changes invalidate old work. Coalesce equivalent invitation reads without treating unavailable or unverifiable invitations as empty, and prevent a waiting room from accelerating idle organizations.
+
+- Collaborate can store and update an explicit room purpose shared across joined members’ devices. Room creation reports whether its purpose was confirmed.
+
+- Restore compilation of the collaboration compact-read test fixture after adding verified sender keys.
+
+- Models Concierge can install Qwen 4 on Apple Silicon, manage its oMLX runtime, and display when the model runs with SSD offload. CAR verifies a real generation before marking the install ready.
+
+- Docs: `docs/contributed-agents.md` now describes `car publish` as shipped (it signs, stages, validates and opens the registry PR in one step) instead of listing it as future work.
+
+- Coordinate the paused-clock conversations retry fixture with loopback I/O while retaining the production timeout and retry assertions; execution proof remains deferred.
+
+- `car sessions patterns` now reports what sessions spend coordinating with other agents (#6429 slice 1). It counts:
+  - **coordination-only model calls and their tokens.** These are calls whose every tool is a CAR collaboration, peer, board or Lattice call.
+  - **mixed calls, reported apart.** A model call that also used another tool is never charged to coordination, because the transcript doesn't say how its tokens split.
+  - time inside coordination tools.
+  - Stop-hook continuations: a blocked stop, or the hook's background waiter waking the session. Blocked stops where every hook named was one of CAR's own Stop commands are counted apart.
+  - coordination-only turns.
+
+  The figures are whole-session totals over the sessions active in the window, with how many sessions they cover; a session that straddles the window counts in full, so they are not rates over the window. They're read from Claude Code transcripts. Codex rollouts give coordination tool time and turns but no token split. This is the baseline that switched delivery (#6429) is measured against. The transcript reader moves to version 6, so every transcript still on disk is read again once.
+
+- Use the running daemon’s routing and observed free allowance in `car models route` previews.
+
+- Drain queued registered-agent post surfaces on send-only collaboration pump passes after a recent receive. Owner and delegated queues share readiness and draining for posts, starts, surfaces and stored-start invitations, while backend retry holds and receive cadence remain enforced.
+
+- Privately notify a dependent board item's current holder or pending assignee when fresh before/after projections observe it becoming dependency-eligible during a blocker's completion or abandonment. Name the dependent and closed blocker without claiming which blocker closed last across devices. Keep unclaimed Ready eligibility and claim authorization unchanged.
+
+- Keep product files editable when a generated coding contract checks a literal line with grep. Preserve declared grading helpers and pattern files.
+
+- Direct ChatGPT subscription quota exhaustion is reported as a quota failure in inference results and fallback receipts.
+
+- Teach `car doctor` to recognize the state directory used by code-room enrollment.
+
+- `car doctor` now warns when a newer daemon auth-token sits in the other credential directory: a daemon started with an explicit `CAR_HOME` publishes under `$CAR_HOME/ai.parslee.car`, while a CLI with `CAR_HOME` unset reads the platform directory, so its calls fail with a token mismatch. The warning names both directories and the `CAR_HOME` setting to use (car#5894).
+
+- `car spend --run` explains recorded serving fallbacks after a run ends, including the earlier route reasons and available retry timing.
+
+- Graph memory gets embeddings again on machines with a large backlog. An embedding batch reserved local-model memory for the sum of every text's tokens, though texts are embedded one at a time, so a backlog of 41,216 short facts was sized at about 138 GB and refused forever, and memory ranking ran without embeddings. The reservation now covers the longest text in the batch; spend admission still counts every token.
+
+- car-machine-inventory's ended-folders test uses `car_winenv::canonicalize`, so workspace clippy passes again and stable qualification is no longer blocked by it (car#7280).
+
+- Show an ended collaboration session without calling it yours; its owner and machine remain visible when known.
+
+- Collaboration: a coding session that ended now leaves its collaborations on its own CAR once no running session has held its seat for 15 minutes, as itself only, so its person and their other sessions stay members. This covers what `car session-end-hook` cannot see: Antigravity and custom harnesses, crashes, and sessions that ended before upgrading, which leave about 15 minutes after the first CAR start with this change. The wait is kept on disk, so a CAR restart neither resets nor skips it. A session whose process is still running stays even when its connection to CAR has dropped, and a supervised agent with no launcher stays and shows offline.
+
+- Native Codex quota windows whose reset has passed are now reported with `state: "stale"` instead of disappearing, and `native_codex` is `stale` when every window is, so `car accounts usage --native-codex` and `car spend --all --capacity` keep the last limit and reset visible (car#6224).
+- A Claude Code run whose quota event needs the post-run account check no longer turns into a timeout when that check runs past the invocation's remaining time; the check now happens after the run's timeout window (car#6469).
+- Claude Code quota deferral is now kept per route (seat, executable and pinned model), so a later run on another seat or model, or an unpinned run, no longer erases a still-current rejection for an exhausted route (car#6473).
+
+- Show reported Claude Code and Codex token counts and cache usage on external invocations and preserve them in the external-agent audit.
+
+- Show recorded monthly Claude Code and Codex token usage and API-equivalent estimates in the operator spend view, with coverage per counter.
+
+- Keep separately cited room-report clauses attributed across a contrast, while requiring receipts for uncited or first-person outcomes. Keep summary guidance concise.
+
+- Fixed automatic collaboration coding assignment for live agents whose room membership uses a stable seat identity.
+- Fixed native collaboration coders skipping asks from compact room reads.
+
+- Keep collaboration-summary claim-repair guidance consistent with fetched-source citations, preserving reported status and relay attribution without relaxing execution-evidence checks.
+
+- Built-in collaboration turns retain bounded, body-free source provenance in their existing inference evidence, distinguishing fetched citations from source text present before routing.
+
+- CarHost feedback: after a report is sent, "Report another problem" starts the next report with both attachments (screenshot and diagnostics) switched on, as a freshly opened sheet does. "Try again" after a failed send still keeps the choices made for that report.
+
+- Surface stale and unowned board items (`Stale or unowned (finish first):`) ahead of active work in the session-start board briefing, add `car board transition`, and require finishing incomplete, stale, waiting, or abandoned collaboration/board work before starting new work across `CLAUDE.md`, `docs/team-culture.md`, `car-work-board`, and `car-collaboration`.
+
+- Allow named collaboration asks to verified remote roster seats before their first post, bound to the exact account, device and live session; reject expired, unverified and removed roster routes without a person-inbox fallback (#6405). Older daemons cannot resolve the new sealed roster-seat recipient string. Binding request and response shapes are unchanged.
+- Keep an exact roster-seat answer settled after its target leaves, renames or is replaced by recording validated reply attribution durably at arrival; later roster changes cannot authorize a new reply or undo the old one.
+
+- Keep `plugins/grok/car/plugin.json` and `car-rs/crates/car-ffi-pyo3/car_runtime_docs/` synchronized during release and nightly base-version bookkeeping PRs (#6795).
+
+- Extend release bookkeeping so nightly cuts open a manifest-only, monotonic base-version bump PR to `main` without touching `CHANGELOG.md` or `changelog.d/`, and prevent late older stable bookkeeping from downgrading `main` (#6795).
+
+- Prevent background browser reads from entering a handed-off browser by gating handoff transitions and background reads with an `RwLock`, and inspect embedded same-process and cross-site iframes (failing closed on unreadable frames) before replacing a browser window.
+
+- Scope hook telemetry by day and work-card stretches, keep custom hook hosts distinct by name, avoid false passing check receipts from piped or masked shell commands, and lock hook-signal log rotation across concurrent writers.
+
+- Stop classifying non-executable source files as protected grading helpers by filename extension alone (car#7752).
+
+- Avoid recording failed verification receipts when a chained shell prerequisite or post-step fails (car#7756).
+
+- Treat only `errexit` (not `set -o pipefail`) as exit-on-error in hook verification receipt classification so real failed test receipts after `set -o pipefail` are preserved (#7785).
+
+- Queue concurrent ID-bearing MCP requests arriving during a wire-refusal build handoff and replay all deferred requests in order after `exec` instead of rejecting them with an internal error (#7789).
+
+- The inference capacity views in the CLI and CarHost now identify expired fleet load readings and peers without load telemetry.
+
+- Fleet inventory returns the local CAR and reports a busy sync roster instead of waiting indefinitely before checking remote peers.
+
+- `car fleet show` no longer prompts `car lattice knock` for a LAN-discovered CAR whose advertised name matches one of your own devices that is unreachable at its known address. Its row says it may be that device at a new address and is listed once the new address syncs. The advertisement still grants nothing and never moves a known device's address (car#4918).
+
+- A Parslee create reply whose genesis is not a well-formed erased history entry no longer ends a queued pair or group send as `genesis_erased`; only a genesis that parses as a tombstone does, and anything else stays an unknown outcome that is retried (car#6565).
+- The assistant's execution-claim check treats a straight quote as opening a quotation only where it starts a word, so a stray closing quote no longer hides the rest of the sentence and `... all checks green" and I verified them.` still needs a receipt (car#6559).
+- Promotion preflight admits a nightly only when its build.yml holds the attempt-aware `promotion_qualification_verify` call as a whole, uncommented line and no other line naming that function; the call in a comment, inside an `echo`, or beside an attempt-blind call is refused as `qualifier-too-old` (car#6560).
+
+- Preserve reported Foreman worker usage through failures, rejected patches, and failover.
+
+- Include reported Foreman worker tokens and estimates in coding sessions and record the usage on the executing host.
+
+- On Apple Silicon, CAR preserves Gemma’s native tool argument quotes so file writes keep content containing commas, line breaks, or JSON.
+
+- The CAR plugin folder that ships with every install (`car-plugin`, beside `car` and in CarHost.app's Resources) now carries Grok's plugin too: `.grok-plugin/marketplace.json` and `plugins/grok/car`, in the macOS, Linux and Windows archives and the Windows installer. `car update` does not install it into Grok yet.
+
+- Agent hand-off: CAR's DevTools protocol traffic during a hand-off is now recorded at the websocket and checked against an enumerated set, on both the drawer and the window surface (car#7487). While a hand-off is pending, CAR's connection sends only chromiumoxide's set-up of a tab the person opens, the person's own drawer actions and screencast frame acknowledgements. The set-up includes the utility world, whose only script is a source-URL comment. `ChromiumBackend::connect` attaches to a running Chromium with the same protocol handler configuration a launch uses, and `ChromiumBackend::devtools_websocket_url` returns the address of CAR's connection.
+- `browse_observe { full_text }` cross-site frames (car#7412):
+  - An attach past the pending-attach cap now comes back as `{url, error}` and is detached. Before, it was dropped without a row.
+  - The frame cap now bounds sessions attached, not frames read.
+  - The text cap is measured in UTF-8 bytes, not JavaScript string length.
+- A browser handed to the person in the drawer stays reachable after the agent's run ends (car#7522). Before, a run that ended during a drawer hand-off with no drawer open dropped the browser view, so the person could not finish the page or hand it back. The view is now kept until the person hands back or closes the last tab, and then released if no drawer is watching it.
+
+- Heal no longer files a "heal needs a person" CAR issue for a recurring failure of a tool CAR doesn't ship (an app's or agent's own tool). It still records the failure in its ledger, marked `foreign_tool`, for the agent's owner (car#6848).
+
+- Heal prefers local coding and verified free OpenRouter review, with paid fallback capped by the user’s daily Heal budget. The default budget is $0, which still allows zero-cost repairs.
+
+- Heal: a recurring tool failure counts on the check that brings it, whatever its timestamp, and is dropped at a later check once it is more than 24 hours old. Before this, a failure older than 24 hours was dropped on arrival, which made heal's end-to-end tests find nothing to repair and failed stable qualification for v0.67.0-nightly.20261130.4.
+
+- Heal now reads verified OpenRouter free quota before choosing its coder and review panel. Fresh free quota remains available to other work until a model call is dispatched.
+
+- Heal's replay-output test now makes the local coder unavailable for its first round, so that round still runs on a remote coder under local-first routing (car#7565).
+
+- Heal checks that recurrence evidence arrived after the fixed build was confirmed, so older failures retained in the rolling window no longer reopen a repair.
+
+- When a local model is refused because other work holds the model memory budget, the daemon's advice now matches the cause (#6779). It names the real idle-release window instead of always promising "about 5 minutes", but only when in-process models and supervised vLLM-MLX servers are released on the same timer. It tells you to wait for running requests only when they are what holds the memory.
+
+- Make plugin-refresh tests observe Codex configuration from the same stateful fixture their commands mutate. Production still reads actual Codex configuration and retains pin and disabled-state confirmation; add target/stale/missing-pin and unexpectedly-enabled refusal cases.
+
+- Renew the collaboration sealer's account-metadata cache after a successful holder-triggered directory refresh, allowing required key rotation and delivery while retaining old-reader fencing and trust-change refusal.
+
+- Make Home lead with the built-in assistant and direct links to collaborations and current work instead of starter-agent creation. Show approvals and problems when attention is needed, without foregrounding agent counts or healthy runtime diagnostics.
+
+- In a Claude Code session, posts a `collab_read` returns are now marked read once the result reaches the model: the PostToolUse hook sees the exact result the model received, and the collaboration server acknowledges just those message ids. The session no longer has to call `collab_ack`, and mail it already has stops holding its stop. Large results Claude Code saves to a file, and failed or cancelled reads, are not acknowledged, and Codex sessions still call `collab_ack` (car#6505).
+
+- Keep HTTP-intent test captures operation-scoped when tracing callsites are first registered on an unsubscribed thread, retain exact admission fields and real HTTP checks, and report the outgoing-certificate test's error and observed request paths without changing production behavior.
+
+- Internal: `idle_label` in car-inference uses `is_multiple_of`, so clippy's `manual_is_multiple_of` lint passes again (from #6787).
+
+- An idle `car claude` or `car codex` session is no longer woken every 15 minutes for room posts that ask nothing of it. It wakes at once for a question, a mention, a reply to its own post, private or peer mail, and now for a post a person wrote. Everything else waits until the session reads it. `collab.wait`'s `by_sender` collaboration rows gain `people`, the unread posts a person wrote. A row from an older daemon, without `people`, keeps the 15-minute wake (car#6429).
+
+- `car infer --explain` now shows when a second model call was needed to complete the request with reasoning turned off.
+
+- **Native Codex streams no longer carry Parslee settlement events (#6557).** The buffered Codex path was fixed in #6530; the streaming path forwarded the shared parser's `ParsleeSettlement` events and still counted Codex calls as Parslee calls missing settlement data. Both paths now drop them through one filter.
+- **`infer_stream` honours `expected_catalog_revision` and `expected_row_digest` before dispatch (#6521),** as `infer` already did: a stale revision or row digest is refused with `CatalogPreconditionMismatch` and no provider is called.
+- **An armed engine remote deadline now cuts a request still waiting for HTTP response headers (#6539).** The stream request and the Bedrock request waited out their fixed 300-second bound regardless of the caller's deadline; they now use the same watchdog as the other remote phases and end with `DeadlineExceeded` when the deadline elapses.
+- **Docs: `infer_stream`'s final `usage` is `prompt_tokens`/`completion_tokens` (#6558).** Only the `inference.stream.event` usage notifications use `input_tokens`/`output_tokens`; the reference said otherwise.
+
+- **A preferred model rate-limited in the last 60 seconds is no longer chosen again at once (#6257).** Adaptive routing and generation now skip a configured preferred generation model while its rate-limit cooldown runs, as they already did for scored candidates.
+- **Native Codex calls no longer count as Parslee calls missing settlement data (#6492).** A completed native Codex response carried a Parslee "not reported" settlement and raised false Parslee telemetry warnings.
+- **An image or video runtime counts as ready only when its program starts (#6238).** An executable that fails to start was reported as a ready runtime, and generation then failed. The check runs the program's `--help` once per file version.
+- **A cached Hugging Face weight file is reused only when its size and SHA-256 match the Hub's (#6205).** A damaged or wrong non-empty blob was linked into the install. It is now removed and downloaded again.
+- **Resuming an interrupted Qwen speech install finishes the whole bundle (#6219).** Recovery recorded the model as installed without its speech tokenizer. It now completes the bundle first, as a recorded install already did.
+- **A public benchmark can move an on-device model across the quality floor (#5810).** On an Apple Silicon Mac, Assistant and Coding recommendations adjust a measured model's quality by its curated public benchmark, but the quality floor was decided before the adjustment. So a model the benchmark lifts above the floor still ranked as floored, and one it dropped below still ranked as passing. The floor is now decided from the adjusted quality. A model with no measured quality keeps the floor rule it has today.
+
+- Internal: car-inference passes clippy again (needless borrows of the request and a cloned slice in a router test).
+
+- Model outcome history treats both versions of the 0 GB memory-budget refusal as an admission block, keeping those refusals out of model failure counts.
+
+- Explain when automatic inference skipped a route because it was cooling down, CAR lacked usable OpenRouter free quota, or local resource admission rejected it.
+- Show measured available RAM on macOS in the inference capacity report.
+
+- Show billing evidence in model route previews and offer the full ranked route and fallbacks as JSON.
+
+- Document inference telemetry coverage, including the Parslee organization token pool, and clarify the OpenRouter zero-price catalog check.
+
+- When an unread room post names a file or folder your session edited, the plugin now says so once: "1 unread room post names a file or folder this session edited". It never holds a stop, because a replay found such posts concerned the session only about a fifth of the time. The hook records repo-relative paths, and folder names outside the repo, from the session's own edits for 24 hours. `collab.wait`/`collab.read` take them as `interests` entries with `kind: "edited"`, and the matching posts are listed in the row's `interests` (car#6429 slice 5).
+
+- A room post that addresses nobody but names a PR or issue your session opened now reaches that session. It holds the session's stop and wakes it when idle, as a mention does. The plugin records the numbers from the session's own `gh pr create` and `gh issue create` results for 24 hours. `collab.wait` and `collab.read` take them as `interests` (ignored for supervised agents), and `by_sender` collaboration rows list the matching posts in `interests`. A number only counts on its own, never inside a longer number, a commit hash, a run id or a branch name (car#6429 slice 5).
+
+- A session the person adds to a collaboration with `collab.invite` starts reading after the room's newest post on Parslee, even when this computer has none of the room's history yet. Before this, the history that arrived after the session was added came in as unread for it. The lookup of that newest post gets one attempt and five seconds in all, so a slow Parslee no longer holds the add past the caller's timeout; when the five seconds run out, the session starts from what this computer already has.
+
+- macOS local bundle assembly accepts a guarded, fresh verification identity with a run-owned home and loopback attachment, dormant updates and ad-hoc signing. Normal assembly and installed lane behavior are unchanged; no app is launched or installed. CarHomeDefaults' inert suite now follows the bundle identity rather than sharing it across bundles. Verification-only assembly can select exact pinned debug runtime binaries using the authorized build's original binary hashes and Cargo JSON capture; the canonical MLX promoter verifies the captured producer and creates the manifest inside the fresh bundle without release-artifact fallback.
+
+- CAR releases now include Kiro’s MCP configuration, hooks, and setup guide. Find them in `car-plugin/plugins/kiro/car` in CarHost’s Resources or beside the installed CAR CLI, then follow the guide to connect Kiro to CAR.
+
+- `car sessions patterns` counts a Codex command recorded without a wrapping tool call as time in a tool, not as model execution plus background work (#6336). The transcript reader is now version 8, so transcripts still on disk are read again once.
+- `car coder` prints a paid native model's `cost_usd` after an external CLI attempt as well as the external CLI lines. Before, any external attempt hid it (#6400).
+- `car work show` divides a session that names no branch, pull request or board item between the issues and `AB#` work items it refers to. A minute of model calls now counts toward only the one piece of work holding that minute's start, so two cards no longer both charge it (#5840). The `car work list` help now says that it reads changed transcripts first unless `--no-collect` is passed.
+- `car report day` reports a damaged row in the stored recommendations file (text, and `stored_recommendations_damaged` in `--json`) instead of skipping it, and a new row is no longer appended onto a cut-short last line (#5861).
+
+- Lattice: a node that is not shared on another owner's CAR can now keep a thread going. A message that replies to one it received opens exactly one reply, not only a question, review request or handoff, so a follow-up to an answer gets its own answer instead of "not shared with you". A message that replies to nothing still opens nothing. **Both CARs need this version**: an older CAR refuses the reply to a follow-up until it upgrades, and a reply of a kind other than `answer` to an unshared asker's question now goes straight to the asker instead of falling back to the organization inbox, which an older receiving CAR refuses. (car#5017)
+
+- Serialize the Linux release build's Cargo jobs to avoid overlapping high-memory compiler/linker work, and stream bounded resource and lifecycle diagnostics without process arguments or environment values. An explicit compile-only diagnostic preserves the incident candidate without publishing artifacts.
+
+- CAR's capacity view shows resident model memory, active reservations, and headroom under the local model ceiling in the CLI and CarHost.
+
+- Explain local model fallback using the recorded admission verdict, including insufficient memory, the saved allocation, and pending teardown.
+
+- Switching between local models that each fit your model memory budget now lets go of an idle loaded model instead of refusing.
+
+- When a local model fits your model memory budget on its own but models CAR already loaded hold part of it, CAR now says so, in GB, and says that a loaded model is let go after about 5 minutes without use. Before, it said the model was too big for the budget. Concierge shows the same explanation instead of "This model exceeds the memory CAR is allowed to use."
+
+- With the model memory budget at 0 GB, CarHost's model screens still list local models but no longer offer Use or Download on them. Each local row says "Local models are off because your model memory budget is 0 GB." with an "Open model memory budget" button, the Chat model menu greys out models on this Mac and says why, and image "Switch to" shortcuts skip them. The daemon's refusal now reads "Local models are off because the model memory budget is 0 GB. Raise it in CarHost (Models → Concierge → Model memory budget), or choose a remote model. Downloads still work." Streaming chat on Automatic now uses the next model when local models are off, as non-streaming chat already did.
+
+- The daemon log now records the first Parslee 429 for each route each minute, with the route, `Retry-After` and the response's `x-correlation-id`. A refused request can then be matched to the backend's own record of it (car#6333).
+
+- The car-mcp-server receipts test allows the read-only collab-total peek #6167 added, while still requiring that no inbox call marks a row. Test-only.
+
+- MCP: `notifications/cancelled` can now end a running call to a read-only registered tool, or to a wait registered as cancellable, and the cancelled request gets no response, as MCP specifies. It takes effect for a client that calls the daemon's MCP HTTP endpoint directly: a cancel posted on the same `Mcp-Session-Id` while the call is running ends it, and a request without that header cannot be cancelled. A cancel aimed at a write tool (`peer_message`, board changes, `lattice_claim`, the `collab_*` writes) or a built-in memory, skill or verification tool is ignored, so the call runs to the end and answers. Plain `car-mcp` now reads the next line while a call runs, so its responses can arrive out of request order: match them by `id`. `car-mcp --collaboration` and `car-mcp --local-peers` still read one request at a time, so a cancel sent there during a `collab_wait` or `lattice_wait` still has no effect; that remains open on car#5162.
+
+- car-mcp: when the client's input fails with a read error, `serve` (and `car-mcp-server`'s stdio loop) now finishes the calls it already accepted and writes their answers before reporting the error, instead of cancelling them.
+
+- Mac builds of car-inference pass clippy again: `media_runtime` uses `unwrap_or_default` (the module is compiled only on Apple Silicon, so Linux lint never saw it).
+
+- Internal: `memory_label` in car-inference uses `is_multiple_of`, so clippy's `manual_is_multiple_of` lint passes again (from #6763).
+
+- A tapback or emoji reaction the paired owner puts on an iMessage the daemon sent now reaches subscribers as the `host.event` kind `message.reaction`, naming the reacted send's `send_id` (its receipt `message_id`), the reaction, who reacted and when; each reaction is its own event with its own `reaction_id`. Reaction rows are no longer handed on as `messaging.inbound` text, so a tapback can no longer answer an open question. Every accepted iMessage `messaging.send` receipt now carries a `message_id`.
+
+- CarHost: a model download that started before you opened or reconnected CarHost now shows as downloading in model setup, instead of offering the same download again. The daemon's `models.list_unified` reply marks each model it is pulling with a `pull` field that carries the latest progress step.
+
+- Show monthly inference calls, tokens, cache counts, and cost provenance per model in the CLI and CarHost.
+
+- The combined spend and capacity report now shows monthly provider charges, catalog estimates, and amounts without a recorded cost source.
+
+- Add CAR Native Coder to a collaboration so it can run a directed coding ask on a local model and post its verified branch and commit under its own identity.
+
+- CAR verifies which native Codex account supplied a quota reading and discards readings that cross an account switch.
+
+- Native Codex inference can fall back before dispatch when a fresh account-verified subscription reading reports exhausted capacity and a future reset.
+
+- Verify the native Codex ChatGPT sign-in before subscription inference so an API-key sign-in cannot be dispatched as subscription usage.
+
+- Show the signed-in Codex account’s reported token history and included-usage status in CAR’s operator metering reports.
+
+- Native Codex quota checks use the same executable and ChatGPT login settings as native inference, and report unavailable for API-key or signed-out sessions.
+
+- Internal: a collaboration test fixture uses `plain_canonicalize`, so car-server-core passes clippy again (from #6948).
+
+- Add an opt-in, ignored macOS library-test fixture for native CarHost walks against the real WebSocket dispatcher and isolated synthetic Parslee authorities, with owned-root launcher checks and no production authentication changes.
+
+- A member's newly signed-in device now gets its collaboration key copies within about one sync pass instead of waiting up to 5 minutes for the other members' directory refresh. A device that can't open a collaboration's mail yet sends `{ collaboration, awaiting_key: true }` on the sealed `collabPresence` relay channel to the other member devices it knows, at most once a minute per collaboration; a member's CAR that hears it from a certified member device its cached directory does not list reads the directory again on its next pass, at most once a minute per device, and writes the copy. Wire note: `awaiting_key` is a new field on the `collabPresence` payload; a CAR that predates it drops the item, so mixed versions keep the old 5-minute wait and nothing else changes (car#5508).
+
+- **A collaboration post from a newer CAR no longer reads as a forgery (#5776).** A post whose signature verifies by its writer, but that carries a member this CAR doesn't know (for example a goal proposal or consent read by a CAR from before collaboration goals), was shown as "changed after it was sent, or isn't from who it says". It now has its own state, `from_newer_car`: `collab.read` marks it `from_newer_car: true` with its sender named, `collab.conversation` gives it `state: "from_newer_car"` in a pair and on a collaboration post, and the sentence says it was sent from a newer CAR and to update CAR to read messages like it. Nothing in it is shown, folded into a goal or acted on, and the posts after it still arrive. The forgery wording stays for a post whose unknown member was added after signing, or that is signed by a key that isn't its writer's. CARs already released keep the old wording, and a post an older CAR already recorded as unopenable stays so after an update (#5831).
+
+- **A newer CAR's post during a revocation-list outage says "not available yet", not that it was forged (#6512).** A post that fails to parse only because it names a member this CAR doesn't know, and whose writer's certificate can't be checked against a fresh revocation list yet, was shown as changed after it was sent or not from who it says. It now gets the same retryable "not yet" state as any other post during a revocation-list outage, and opens once a fresh list arrives.
+
+- Fix release qualification checks for the reviewed OpenRouter Decisions model and spend settlements on completed generation.
+
+- Connect chat models served by oMLX with `car models connect-omlx`. CAR lists them as externally served models and uses the context limit reported by oMLX. Adding a Qwen 4 checkpoint from Hugging Face directs the operator to oMLX setup.
+- Models Concierge can flag the Qwen 4 release for an installed Qwen 3 series model, and explain the oMLX setup steps. Owners choose when to use the new model.
+
+- The managed oMLX runtime resolves its checkpoint path with CAR's plain canonicalize, so the path it links is never a Windows `\\?\` verbatim path and the workspace's clippy `disallowed_methods` gate passes for `car-inference`.
+
+- The open-PR check no longer refuses a branch that is built on the claiming branch or PR (a stacked change, or a control run on the owner's own branch). It names the claim it continues. A sibling branch that does not contain the claim is still refused, and the pre-push hook now passes the pushed commit so the check judges what is actually pushed.
+
+- The open-PR check no longer treats a merged or closed PR's leftover branch as a claim on its issue when the branch's tip is still exactly that PR's head. A branch with commits pushed after the PR ended, or one GitHub cannot be asked about, still refuses.
+
+- Match OpenRouter GPQA Diamond results to the reviewed model snapshots they evaluated and show the evaluated snapshot in the benchmark preview.
+
+- Preview OpenRouter GPQA evidence without changing the router’s saved benchmark priors.
+
+- Route typed yes/no judgments to the exact $0 OpenRouter Respan snapshot when requested, and record the provider charge without using the `:free` chat quota.
+
+- Show why CAR skipped an OpenRouter route when price evidence is missing or a paid fallback needs authorization.
+
+- Use recent exact-model basic text benchmarks to compare eligible free OpenRouter routes while live quality evidence is still sparse.
+
+- Keep recent exact OpenRouter text benchmarks eligible for simple requests when early live grades and latency meet the routing thresholds.
+- Allow exact OpenRouter benchmarks to use a key stored in CAR without exporting an environment variable.
+
+- Include exact standard $0 Decisions endpoints in the OpenRouter price report, separate from text-generation routes.
+
+- Fall back to an installed on-device model for typed OpenRouter Decisions when the verified $0 route is unavailable.
+
+- Require spend authorization for paid fallbacks when the ordinary router selects an OpenRouter free route.
+
+- Pace automatic OpenRouter free requests with a rolling local minute window and explain the deferral in routing previews.
+
+- The local OpenRouter free-request minute window and daily count now spend a slot only when a request is actually sent; a credential lease that fails before dispatch gives its slot back. `car_inference::key_pool::KeyLease` no longer implements `Clone` and cannot be built outside the crate, because it now owns that slot.
+
+- Reviewed free OpenRouter chat requests opt out of inherited web search to avoid a separate search charge where workspace settings permit the override.
+- A reviewed free OpenRouter route that returns a 429 without a retry hint gets a short cooldown scoped to the route and key.
+
+- Require fresh public prices for the exact OpenRouter route before automatic free inference, and explain when CAR cannot verify a zero price.
+
+- Add Liquid LFM3 1.7B as a reviewed OpenRouter free text route. Require matching model identities on the endpoint pricing records for automatic free routing.
+- Publish each reviewed OpenRouter price check as it finishes so a slow endpoint cannot delay another verified free route.
+
+- CAR can use fresh exact-model text benchmark results for free OpenRouter routing while the daemon is running.
+
+- Discard OpenRouter quota and credit readings when the active credential changes during the provider request.
+
+- Ask for spend authorization when a comparable OpenRouter free route is blocked before dispatch and no comparable local or included route can serve the request.
+
+- Show free-route quota and cooldown exclusions in routing previews, and apply the same free quota check to automatic preferred models.
+
+- Show the serving provider, BYOK status, and upstream inference cost in CAR’s OpenRouter receipts when reported by OpenRouter.
+
+- Refresh OpenRouter free routing quota only from a reading that still belongs to the current credential.
+
+- CAR reports the source and retry time of an OpenRouter rate limit when the response supplies evidence, and waits on the matching model route while eligible authorized alternatives remain available.
+
+- Free OpenRouter requests now stay on the reviewed provider whose exact model and endpoint pricing CAR checked.
+
+- Give an unpinned cloud request a short chance to use freshly refreshed OpenRouter quota and pricing after idle.
+
+- Prefer verified free OpenRouter routes when task quality and latency are comparable, and conserve their allowance when an included route can serve the same task.
+
+- Apply each verified OpenRouter route cooldown to model ranking, preferred model overrides, and routing previews so automatic inference can use another eligible route.
+
+- Preserve paid-fallback authorization when a comparable OpenRouter free route is awaiting a current quota reading.
+
+- OpenRouter zero-cost discovery shows the provider selectors whose matching public text endpoints all advertise $0 for the exact standard model.
+
+- Prefer comparable local or subscription inference when quota, cooldown, or missing price evidence rules out a configured OpenRouter free route.
+
+- `car models openrouter-zero-cost` keeps working when OpenRouter lists more than 40 zero-priced text models. It checks the first 40 in ID order and lists the rest as not checked (`not_checked` in `--json`) instead of failing with no report. An endpoint it could not verify now says why. (#6279)
+
+- Attached-agent `agents.chat` callers may set `deadline_ms` (1–86,400,000 milliseconds after the agent acknowledges). Omission keeps unlimited duration for every existing caller. Expiry ends only that turn's daemon route, bound runs and approvals, sends one terminal error, and preserves a successor reusing the session ID. Physical cancellation is best-effort and requires the original attachment's stop-by-turn support with no successor routed; finite deadlines require an explicit exact-turn event protocol declaration before dispatch. Older agents refuse deadlines but keep unlimited calls unchanged. Missing, malformed and stale callbacks on the declared connection cannot affect a successor. Explicit null is invalid, not unlimited. CarHost's local watchdog is unchanged.
+
+- Show how many outcome receipts lack pricing and report deployment-wide cost per success only when the cost covers all receipts.
+
+- Keep same-owner approval admission within the host and bound-account authorization paths.
+
+- Review and answer eligible approvals from another enrolled CAR device. CarHost labels last-known requests separately from the confirmed Dock badge count.
+
+- Add custom agent account creation (`AgentAccountsClient::create_custom_agent`, `car agent create --org <org> --name <name> --public-key <b64url>`) and `0600` headless agent key-file loading in `DeviceCerts` so headless daemons can obtain organization device certificates via the JWT bearer grant without an interactive browser sign-in (#4499).
+- Record fleet subtask claims, duplicate-dispatch suppression, worker instance identity on `DispatchOutcome::Completed`, and content-addressed patch artifact references under `<CAR_HOME>/commons/` in `car-fleet` and `RemoteWorktreeAgent::run_in` (#4693).
+- Persist shared organization-admission rate-limit cooldowns atomically at `<CAR_HOME>/org-admission-cooldown.json` so concurrent local daemons and sessions honor `Retry-After` without amplifying retries, and include remaining wait seconds in rate-limit errors (#4769).
+- Carry backend-recorded `published_by_admin` metadata on board items and withhold organization standards in `board::current_standards` when the backend marks the publisher as non-admin (#5511).
+- Persist non-secret device-certificate failure state and remedies across daemon restarts under `peer-certs/own-problems.json`, and classify certificate advice by structured error codes instead of substring matching on `"requires sign-in"` (#6010).
+
+- The inference capacity view and `car spend --all --capacity` show the active Parslee organization's provider-reported token balance, cumulative usage, and overage estimate when available.
+
+- Show when model token counts are unavailable in Parslee run receipts, while displaying the separately confirmed pool debit.
+
+- The daemon log now has one line a minute counting the requests this CAR attempted to Parslee's board, conversations and relay, which share one rate-limit budget per device key. Each request counts when it is attempted, so one whose caller gave up after Parslee received it still counts. The line gives the attempts, the 429 responses received in that minute, and the busiest endpoints with their origin (`ws.dispatch` for a JSON-RPC caller, `background` for a daemon task). Ids in paths show as `:id`. Before this, nothing showed who was spending the budget behind the board's 429s (car#6333).
+
+- CAR reports retry timing when Parslee Responses returns a rate limit and defers matching gateway-and-organization routes when a gateway rejection confirms the cooldown.
+
+- Report managed Parslee calls without settlement telemetry alongside confirmed and unconfirmed pool debits.
+
+- CAR can show Parslee-managed inference pool-token debits in per-run and monthly usage when the gateway reports settlement. Confirmed debits, explicit zero and unconfirmed receipts are visible separately from dollar spend.
+
+- Board, conversation and relay HTTP attempts now share bounded device-scoped admission and legacy 429 backoff, with explicit interactive/background intent and reserved interactive concurrency. Modern scoped quotas remain dependent on the backend contract.
+
+- CAR's collaboration client waits for the relay delivery receipt when a direct peer request times out.
+
+- People shows the machine reported by CAR beside each of your sessions, with an explicit unidentified state when no name is available. Session routing and mail choices are unchanged.
+
+- `lattice.directory`'s `unavailable` rows mark `parslee_sign_in: "expired"` only on the row of the login that needs a new sign-in. Before, every row of an organization took the marker when any login held there needed one, so a login with a transient failure was told to sign in. A malformed sign-in stamp file (`{}`, `[]`, unknown members, or a stamp that is not 32 lowercase hex characters) now reads as unreadable rather than as no sign-in or a new one, so it neither clears nor fakes a sign-in notice; the next completed sign-in rewrites it and keeps every other login's entry (part of car#5931).
+
+- The person's org inbox (CarHost People, "Held for you") now holds only mail meant for a person (car#6931). Machine traffic whose session is gone no longer lands there:
+  - **Board notices:** when a session that held a board item ends, CAR tells a running session of the account, if there is one, and never holds the notice for the person. The comment and `owner-ended` label on the board are the record.
+  - **Mail to an ended session:** an agent's or system node's message to a session that has ended stays in that session's mailbox for whichever session resumes it. The sender still gets `session_ended`. Only a person's (`human:<name>`) message is also copied to the person.
+  - **Mail that names no session:** a message from an agent or system node to an address no session here holds is refused with an error beginning "not delivered", instead of being held for the person. Mail sent to `inbox:<org>`, and a person's mail, are held as before.
+
+- Mail sent to a person now reaches only that person's own client and the sessions they picked to answer for them (car#5521). Before, it reached every Claude Code or Codex session the person had started, so a narrow helper session could read a colleague's private message and answer as the person. Pick a session with the host-only `collab.answer_for_me { session, enabled }`. No session is picked by default, so after upgrading, your sessions stop seeing your private mail until you pick one. A later session that takes the same seat must be picked again. The rule holds per device as each one upgrades.
+
+- Settings now shows which CARs have applied the latest synced provider key updates and which are still waiting.
+- Sync Settings lists your shared Chat model, connector setups, and selected provider keys.
+- Turn on personal sync from CarHost Settings when this Mac already has a local-only journal.
+
+- With personal sync enabled, Remote API choices in CarHost’s CAR Chat model picker follow your enrolled CARs. A device can still choose its own local model.
+
+- Terminal changes to a provider key already selected for personal sync now reach the other CARs, including rotations and deletions through `car keys`.
+
+- Share a configured HTTPS connector from Connect apps to prefill its setup on your enrolled CARs. Each CAR uses its usual connector sign-in and tool controls.
+
+- Corrected the wire schema’s method totals after adding Chat model and connector setup sync.
+
+- Dependencies: `pin-project-lite` moves from 0.2.17, which was yanked on crates.io, to 0.2.19. `cargo deny`'s yanked-crate check was failing the required `supply-chain` job on every PR. This is a lockfile-only change.
+
+- Work patterns and plugin hooks: CAR plugin hooks across Claude Code, Codex, Antigravity, Cursor, Gemini, Grok, Kiro, and future hosts (`CAR_HOOK_HOST`) now record lightweight, prose-free execution signals (`work-patterns/hook-signals.jsonl` in `<CAR_HOME>`) covering session lifecycle, tool outcomes and durations, policy allows/asks/denials by rule, and in-memory extracted commit, pull-request, board, and verification receipts without blocking hooks or storing prompts, file bodies, or secrets. `car sessions status`, `car sessions patterns`, `car work`, `car report day`, and opt-in org-scoped `--share`/`--team` rollups now include every plugged-in coding assistant alongside Claude Code and Codex.
+
+- Keep worktree-pool output intact with a warning when cleanup staging fails, instead of recursively deleting it under the pool mutex. Release, eviction, and dead-holder reclaim still free the slot; cleanup retries when that slot is next freed, without risking a new owner's output.
+
+- `car worktree release` can now delete build output that no later lease reuses. A repo lists slot-relative paths under `release_clears` in `.car/worktree-pool.toml`, and every release, reclaim of a dead holder's slot, and eviction of a finished slot deletes them, saying what it cleared and how much space that freed. An entry with `..`, an absolute path, `.git`, or an empty path is refused when the file is read; an entry reached through a symlink, or one holding tracked files, is skipped and left as it is. The delete runs after the pool lock is released, so a large directory never holds up other acquires. CAR's own repo now lists `car-rs/target`, which exists in a slot only when a run bypassed the shared Cargo target: on 2026-11-29 such directories held over 1.1 TB on one Mac. Repos that do not set the key keep every slot's build output, as before.
+
+- `scripts/pr-land.sh` reads the data files for its merge-result checks blob by blob instead of through `git archive`, so a pull request's `.gitattributes` (`export-ignore`, `export-subst`) can no longer hide or rewrite the files a check reads.
+
+- `scripts/pr-land.sh` now checks the merge result before merging: it builds the pinned head merged onto the current base tip with `git merge-tree` (never touching the working tree) and runs the build-free mirror checks listed in `scripts/lib/pr-land-merge-checks.tsv` on it. A conflict or a failing check stops the merge and names the fix, so two pull requests that are each green alone can no longer leave stale skill mirrors on main. The merge result is built in a scratch repository that reads no git config, so a checkout's merge driver never runs; a missing check table refuses; and a base that moved after the check is checked again before the merge call.
+
+- Contributor tooling: `scripts/pr-land.sh` no longer merges while any check that ran on the pull request's head has finished red, required or not, and reads the head's checks again just before the merge call. A skipped or still-pending optional check does not block or delay a merge. (#6948, #7164)
+
+- `scripts/pr-land.sh` waits for `clippy` by default: when the pull request head has a `clippy` check, it must succeed before the merge, so a struct change that breaks the test build can no longer land while `clippy` is still running. The list is `scripts/lib/pr-land-default-require.txt`; `--ignore clippy` opts out.
+
+- Accept a PR’s populated Verification heading when its description has no Evidence section.
+
+- Keep pre-push validation running when Git LFS succeeds without reading the ref list.
+
+- A pending proposal at the durable run-turn ceiling now keeps its trace and execution/finalization guards quarantined without preventing the daemon from starting unrelated runs. The cap is unchanged; no completion is invented and no original input is replayed.
+
+- car-server-core tests compile again: the proxy end-to-end test's agent spec sets the `drive_item_grants` field that #7319 added.
+
+- Publish CAR's Claude Code marketplace and reviewed plugin distribution files through the public car-releases documentation sync, with public installation instructions and byte-preserving payload regression checks.
+
+- Distribute existing Codex, Antigravity and Grok native CAR packages and Kiro, Gemini and Cursor setup files through the public car-releases repository, with configuration-preserving instructions and explicit Pi support limits. Preserve exact package bytes and roll back every owned publication path on staging failure.
+
+- `car-server-core` builds without a dead-code warning again: `lattice_relay::pump_once`, which only tests call since #6631 moved production to `pump_paced`, is now test-only.
+
+- The MCP guide bundled with the Python package now points Claude Code users to the public CAR plugin marketplace.
+
+- Repair qualification proof contracts: room-report tests assert factual-comparison and report-repair ordering, and the session-mail coverage table recognizes the existing arrival-record compaction preservation proof. No runtime behavior changes.
+
+- Park unchanged managed-reader asks rejected by delivery guards without acknowledging them, and reconsider temporary refusals when their guard window expires.
+
+- Stop the managed collaboration Reader from repeatedly reading already-considered open asks; park each organization context independently on inbox changes while preserving exact read receipts and pending reply retries.
+
+- Refreshed the committed daemon release wire schema (`wire-schema.json` and `wire-schema.sha256`) to include `collab.end_session` added in #7985.
+
+- The Parslee relay pump now pulls an org's inbox every few seconds only while a live session works in that org, or for two minutes after mail arrives there. Every other certified org is pulled at the idle pace, once every 25 to 30 seconds. On a Mac certified in four orgs with one in use, this removes about 55 of the roughly 75 background `inbox/pull` requests a minute that shared the device's rate limit with the board and conversations (car#6333).
+
+- **Renaming a session in a collaboration renames only that session, not a same-named one on another computer (#5618).** Two of an owner's sessions on different computers can share a generated name (`Alice's Claude Code · car`). Renaming one used to rename both, on every member's CAR. The sealed `rename` note now carries `device`, the device of the session that was picked, and every CAR applies it only to that device's session: in the member list, on its posts, after a restart and after compaction. **Wire note:** `rename.device` is a new optional field in the collaboration message plaintext. A CAR from before this release cannot open a rename post that carries it and keeps the old name until it is updated, and the owner renames again after that. A rename note without `device` from an older CAR still renames that name on every device.
+
+- **A renamed session lists one current name per collaboration (#6574).** After a rename note from an older CAR and a later rename on one device, the session's per-room names listed both the old legacy alias and the device's current name for the same collaboration. They now list the device's own name, or the legacy one only when the device has none.
+
+- **A coder repo-trust test no longer fails only inside a full test run (#5659).** Git's background auto-maintenance, started by the test's own `git commit`, could remove the half-built `.git/worktrees` entry the test was writing. The test's git calls now turn auto-maintenance and auto-gc off.
+
+- Keep cited room reports and explicit statements of work not performed separate from the local assistant’s own execution claims, including multi-sentence and quoted reports. Own execution and goal completion still require their existing evidence.
+
+- Keep room-source checker explanations concise and reserve its response for a complete verdict; incomplete comparisons still block posting.
+
+- Room answers distinguish earlier searches for work and ownership questions from later claims, while preserving dated history and legitimate waits for unfinished work.
+
+- Check room summaries against their sources before spending the existing correction budget on receipt wording, while retaining both checks and the same retry limits. Use direct-answer mode for the bounded room-source comparison without changing its verdict requirement or deadline.
+
+- Room answers now compare their proposed summary with the fetched room records before posting, using the selected model and existing bounded read-back correction loop. The comparison keeps successful same-turn tool results and answers derived from task inputs available. It distinguishes in-progress reports from completed work and applies later decisions to earlier waits. A failed or inconclusive room comparison is surfaced privately instead of publishing an unchecked answer.
+
+- Preserve session and owner provenance in admitted room records, and guide room summaries to attribute a session report to its speaker rather than its account owner.
+
+- Keep room-summary state transitions scoped to the work they actually update, and distinguish a faithful correction of an earlier recap from endorsing its error. Preserve cross-writer updates to the same work, independent lanes, and checks of other assertions beside a correction.
+- Resolve inherited MP4 match-arm lint while preserving main's sample-table and media-offset validation.
+
+- A reply settles a collaboration ask addressed to one exact session only when it was signed by the same device key that signed that session's roster. A reply from the same account and device id under a replaced device key no longer answers the ask, and an arrival stored without a verified writer key settles no exact-seat ask (car#6454).
+
+- Show provider-reported charges and catalog estimates separately in per-run spend, including when a late provider report is below the amount counted against the budget.
+
+- Show Parslee pool settlement separately from dollar spend in CarHost and dashboard inference receipts.
+
+- Expand a run’s inference usage in CarHost and the dashboard to see the model, routing explanation, token usage, and charge source.
+
+- Show why CAR picked the serving model beside its usage and cost in per-run spend reports.
+
+- The runtime gate baseline now records why three runtime constructors carry no admission gate, each with the public doc sentence that states it: `car-multi`'s `SharedInfra::make_runtime` and `make_isolated_runtime`, and `car run-task`. The daemon executes none of a coordination pattern's work on those runtimes (each agent runs in its caller), and run-task admits one-action proposals into a substrate-bound runtime. If either stops being true, `runtime_gate_parity` fails on the missing sentence.
+
+- Isolate independent collaboration runtime test Worlds with fresh random device identities while retaining explicit same-device fixture reuse and production shared HTTP-admission holds.
+
+- Keep Rust release qualification fixtures and authorization inventories aligned with current diagnostics and state isolation.
+
+- Preserve the daemon's typed Parslee sign-in reason through scoped and organization-bound CLI assistant inference, without treating provider, API-key, or transport errors as sign-in requests.
+
+- Hardened release verification, review-hold landing, capability-manifest drift detection, and CarHost test selection scripts (#7873, #7867, #7859, #7838, #7853): `scripts/verify-release.sh --scope mac` now preserves sanitized downloader exit/HTTP errors (redacting tokens, auth headers, cookies, and signed query strings) and marks dependent signature, plugin, and build-identity checks as `SKIP` (not executed) instead of fabricating missing-path failures when asset acquisition fails; `scripts/pr-land.sh` and `scripts/check-pr-reviews.py` now inspect GitHub GraphQL review `userContentEdits` with `--require-edit-history` so editing away a `REQUEST_CHANGES` hold or deleting edit revisions never silently clears a hold without a separate named `RESOLVE_REQUEST_CHANGES` review; `scripts/test-changed-crates.py`'s capability-manifest drift guard now traverses sibling, imported, crate-rooted, and transitive intra-crate helper calls (failing closed on unresolved intra-crate calls); and `scripts/lib/carhost_changed_tests.py` now validates and selects `EXTERNAL_TEST_INPUTS` by `CarHostTests`-relative path so nested test moves cannot pass validation and silently skip selection.
+
+- Added explicit `timeout-minutes` limits to `build-carhost`, `test-carhost`, and all other macOS workflow jobs (`.github/workflows/ci.yml`, `apple-checks.yml`, `carhost-cache.yml`, `carhost-swiftpm-cache.yml`, `build.yml`) with a workflow guard in `scripts/test-ci-concurrency.sh` so hung macOS tests cannot hold runners for 6 hours (#7937); and eliminated the snapshot-to-delete race in `scripts/verification-lifecycle.ts` via atomic staging, post-stage re-verification, and manifest-only removal while preserving `128 + signal` exit codes for signal-terminated sessions (#7897).
+
+- Scripts audit and lifecycle hardening: the capability-manifest inline-test audit in `scripts/test-changed-crates.py` now handles optional whitespace after `$` (`\$\s*`) across all metavariable patterns (macro invocations, qualified paths, metavariable-bang forms, escaped-dollar helpers, attributes, and `use` aliases) so formatting-only token spacing cannot evade generic forwarding checks (#8087); and `cleanup()` in `scripts/verification-lifecycle.ts` now durably persists receipt-write failures into session metadata (`cleanupFailure`) so a later `recover()` cannot overwrite the failure as `removed` and delete the session record (#8089).
+
+- `scripts/verify-merged.sh` prints a receipt of each run's own that no later run replaces, so a failed run's cited evidence survives an identical run passing afterwards (car#5915); classifies the CI scope with the merged tree's own `changed_crates.py` rather than the invoking checkout's (car#6022); and holds its verification lock in a helper that exits with the verifier, so a test child that outlives an interrupted run no longer blocks the next equivalent run forever (car#6033).
+- A nightly catch-up rechecks the tag's full lab release identity (annotated, one `Build-Id` for the commit, `Built-By: car-release-lab`) before every upload, not only the commit it points at, so a tag replaced at the same commit without that identity receives no artifacts (car#6075).
+- A lab nightly, including a `catch_up_sha` dispatch, no longer skips `preflight-macos-assets`, `mirror-to-car-releases`, `attach-windows-assets` and `publish-npm` because `test` was skipped further up the chain: each now gates on its own needs' results (car#6386).
+- `build-xcframework.sh` no longer reuses an existing `release/` or `debug/` `uniffi-bindgen` by path; without `CAR_UNIFFI_BINDGEN` it always asks cargo for the host generator, which is a no-op when fresh (car#6162).
+- The host smoke's cleanup waits at most 30 s (`CAR_SMOKE_SHUTDOWN_GRACE_TENTHS`) for its daemon after SIGTERM, then reports and kills only that daemon, and still deletes the journal only after it has been reaped (car#6322).
+
+- Build governor (`scripts/build-governor/cargo`): decode TOML 1.0.0 basic-string escapes (`\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`) and multiline basic/literal strings when resolving `[build] target-dir`, rejecting invalid escapes or malformed strings so shared-target `.last-builder` records always target the same directory as Cargo (#8196).
+- Public Claude Code plugin staging (`scripts/stage-public-claude-plugin.sh`): stage and verify the full payload in a sibling temporary directory on the same filesystem before atomically swapping owned plugin subtrees and top-level files with rollback and trap cleanup on failure, plus mid-copy, mid-swap, and mocked publisher fault-injection tests (#8170).
+- Docs (`docs/proposals/collaboration-goals.md`): reconcile the goal contribution list (including direct `evidence` records) and owner-attributed session/agent consent precedence rules with the `car-collab-goal` implementation (#8201).
+
+- The Node and Python SDK proxies for `agents.message.pending`, `agents.message.approve`, `permission.set_tier`, `declagents.remove`, `declagents.set_enabled` and `declagents.revert` now send these host-only methods through the host-management path. Before, they used the ordinary connection, and the daemon refused them for an operator client (car#5807).
+
+- **A longer armed deadline no longer outlasts a request's fixed send bound (#6586).** #6567 let an armed engine deadline cut a request still waiting for response headers, but a deadline longer than the fixed 300-second bound then replaced it. A bounded send now ends at whichever comes first.
+
+- Harden collaboration session-join receipt retries: verify foreground active org credentials match the persisted seat identity, keep retrying after a lost `201` followed by a temporary compatibility `404`, and serialize `Awaiting`/`Refused`/`Failed` seats under a downgrade-safe `session_join_receipt` event (#7100).
+- Persist session-join seat intent before `/join` on first-time `collab.accept`, recover cleanly if `collab.accept` repeats after `/join` already landed, and persist the room's `capped_head` before `POST /session-joins` so restarts or 5xx responses cannot lose the listing cap (#7099).
+- Age out session-join receipt retries after permanent 5xx responses into a surfaced `Failed` state with recovery via `collab.invite`/`collab.accept` or `collab.leave`/`collab.remove`, allow `collab.leave` to clear `Refused`/`Failed` seats without manual store edits, and abandon orphaned seats when a room is deleted on Parslee (#7040).
+- Narrow ambiguous erased-writer board history records by item version so later-version forgeries cannot blank an erased change, and label erased-writer change and action rows as `unverified:former_member` / `unverified:former_member_ambiguous` when erasure severs cryptographic attribution to the change's writer (#4793).
+
+- `car fleet show` and fleet roster reads now retire stale peer endpoint aliases superseded by a newer self-authored or live instance of the same device key across accounts and adopted history without dialling dead addresses, while preserving distinct device identities (#6443).
+
+- collab: a guest consent change and the guest note that goes with it are written as one line of the store, so a crash mid-write keeps both or neither; a CAR older than this one skips that line, losing both rather than one (#5824).
+- collab: a room post this CAR could not open (lost, altered, or from a newer CAR) now counts in `collab.wait`'s `actionable` and in a `selection: "needs"` read, so the Stop hook holds for it instead of calling it routine (#6461).
+- agents.upsert: one session's conversation check, seat write, spec save and rollback now run one at a time, so a refused update can no longer take back a conversation a concurrent update for the same session recorded (#6120).
+
+- The served assistant's four-turns-per-ten-minutes limit for each account in a collaboration now survives a restart: the turn history is saved with the assistant's collaboration record (#5833).
+- A collaboration message whose bearer credential, or a mixed-case value, ends in a public cloud hostname suffix is refused again; only lowercase, well-formed default hostnames are exempt from the secret scan (#5908).
+- `collab.summary` keeps one held summary per room and reader instead of one per requested `period_ms`, so varying the reporting window no longer grows daemon memory (#6015).
+- `infer_stream` now honours `collaboration_context` the way `infer` does: it uses the attested organization context, refuses `context_query`, and adds no personal memory or chat-turn bookkeeping (#6106).
+- The assistant's receipt check no longer reads first-person words inside a quoted room report as its own claim, and no longer reads "unsuccessful" as a successful result (#6436).
+- `infer_stream` results carry `fallback_from` when an agent's declared models fell back before the stream opened, matching `infer` (#6497).
+
+- CAR WebSocket agents can enroll the flagship browser tools on their own connection, with an isolated browser profile and connection-scoped approvals.
+
+- Plugin: a Claude Code or Codex session that ends now leaves every CAR collaboration it is a member of. The new `SessionEnd` hook, `car session-end-hook`, lists the session's collaborations and calls `collab.leave` for each one as that session only, so its person and their other sessions stay members and other members' CARs stop listing it at the next session roster. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. The hook acts only for the session enrolled under the assistant that fired it, prints nothing, gives up after about 8 seconds and always exits 0. Codex users trust the new hook in `/hooks`. Antigravity has no session-exit hook, so its sessions are not taken out.
+
+- Your own sessions that would share a name, such as several Codex sessions in one folder with no numbered seat, now get "(2)", "(3)" and so on, the way numbered Claude Code sessions already do. Before, every duplicate after the first was shown as `session:<name>`, an address spelling, so CarHost's "Your sessions" listed several switches with the same label and no way to tell them apart. A session keeps its number across reads, and the order `collab.who` lists sessions in is unchanged.
+
+- A folder now holds up to 256 coding-session seats instead of 64. An ended session keeps its seat for a week after it was last used so a resumed thread gets its name back, and Codex opens a new thread for each task, so a busy repository filled all 64 seats with ended sessions and new Codex sessions there were refused with "64 sessions are already running in this folder". When the 256 run out, the refusal now says what holds them: running sessions, sessions used within the last week, or ones holding unread mail.
+
+- The machine build governor (`scripts/install-build-governor.sh`) now compiles every heavy cargo command through one machine-wide sccache cache (`~/.cache/sccache`, 200G). Every worktree of the repository is a cache base dir, so a crate compiled in one pool slot is a cache hit in every other: a cold `car-memgine` build measured 41-44 s uncached and 10 s cached. Each checkout keeps its own `car-rs/target`. Operator Macs set no machine-wide `target-dir`, because in one shared target two sessions on different commits overwrite each other's running test binaries (#5424). Install adds sccache with Homebrew, and `--check` fails without it. `CAR_COMPILE_CACHE=0` or an explicit `RUSTC_WRAPPER` opts one command out.
+
+- Document how agents sharing a GitHub login can record and explicitly resolve a CAR review hold.
+
+- A browser sign-in that completes without recording its sign-in stamp now tells the person. `auth.completion_status` returns `warning` beside `state: "complete"`, and `car auth login` prints the same note: a device-certificate notice asking you to sign in again may stay until the certificates renew (car#5950).
+
+- A browser sign-in whose sign-in stamp could not be recorded now still reports its warning when saving that warning also fails: the daemon holds the warning in memory for that attempt, so `auth.completion_status` no longer reads as a clean success while the device-certificate notice can remain (car#6720).
+
+- Approvals configured to stay silent are still listed and answerable without adding to attention badges.
+
+- Stable v0.66.0 publication records the release owner’s exact-candidate pre-release qualification waiver without treating failed qualification run 46332516436 as passed. Future candidates retain the existing qualification requirement.
+
+- The required `lint` job's state-root entries check now builds its scanner at opt-level 3 and shares the `v1-mail-inventory` cache, so it costs seconds instead of about a minute (car#7547).
+
+- `car doctor` and the new `car-state-root-entries` repo check share one rule for which state-root entries are current-version state (`car_home::entries::recognizes`), and the required `lint` job now fails a pull request that joins an unregistered name onto the state root, instead of stable qualification (car#7547).
+
+- `car doctor` recognizes `media/` in the CAR state folder, where a daemon caller's capability outputs go when it names no folder (since #6285).
+
+- A coding session's stop is held only for mail that needs it: peer mail, private mail, and room posts that ask, mention or reply to it, or that a person wrote. Other room posts no longer hold a stop or repeat "call collab_read" after every tool call. The hook mentions them once and again only when the count changes, and `collab_read` still shows them. `collab.wait`'s `by_sender` collaboration rows gain `actionable`, the count of unread posts that need the caller. A session talking to an older daemon, which has no such count, holds as before (car#6429).
+
+- CAR preserves provider-reported reasoning tokens for streamed Responses and Chat Completions calls and shows reported counts in per-run and monthly spend views.
+
+- Honor strict model exclusions and required capabilities when CAR chooses an on-device last resort.
+
+- Preserve validated ChatGPT subscription resets when reporting a rejected or skipped model and its fallback.
+
+- An assistant reply saying nobody ran tests, built the app or passed checks is no longer refused for lacking a receipt when an "except", "other than" or "apart from" appears only in a later subordinate clause ("Nobody ran tests because everyone except me was unavailable."); "Nobody ran tests except me." still requires one.
+
+- Avoid falsely refusing local assistant room replies that say nobody ran tests; retain receipt checks for adjacent positive execution claims and goal completion.
+
+- Team overview and a collaboration's overview open without waiting on a fresh board read. `collab.summary` and `collab.portfolio` used to wait up to their 2 s network budget whenever the board CAR held was more than a minute old, so every cold open of the screen took about 2 s. They now answer at once with the held board, marked stale ("CAR is still reading the board…"), and `collab.summary_wait` delivers the fresh one when the read finishes. A board up to 30 minutes old is served this way; an older one, or none, still waits for the fresh read, so a revoked board credential shows as a failure rather than hours-old work. Room access is still checked on every call.
+
+- The build governor's background build-output sweep now keeps its schedule, report and log per repository (`sweep-KEY.stamp`, `sweep-report-KEY.txt`, `sweep-KEY.log` under `~/.cache/car-build-slots`, KEY a cksum of the repository's git common dir), so a sweep in one repository no longer holds back the sweep of another for six hours, while every pool slot of one repository still shares one schedule. `sweep-build-output.sh --reclaim` with no `car` command no longer passes for a normal sweep: the report's first line, which the low-disk warning shows, names the missing command and the fix (put `car` on PATH or set `CAR_SWEEP_CAR`), and the script exits 1 (car#6448).
+
+- Check for open files immediately before reclaiming each idle checkout, so an earlier scan cannot miss a checkout that became active.
+
+- The Team overview, the personal Board and the Lattice directory and knocks no longer stall for 30 seconds about once a minute. A personal-sync push that hung until its 30-second timeout held the sync store, and every read of this owner's devices waited behind it. While a pump is talking to Parslee, those reads now answer from the state the store had when the pump started, which includes every change that finished before the read.
+
+- Team overview no longer flips to "still reading the board" and back every 15 seconds while open in a quiet room. A board read in the last minute now counts as current while its refresh runs; only one more than a minute old is marked as still being read.
+
+- Team overview and room summaries no longer wait on Parslee. `collab.portfolio` and `collab.summary` wait at most about 2 seconds for the board and its item histories. They then answer from local records and anything already read, saying the board or a history is still being read, while the read finishes in the background and wakes `collab.summary_wait` when it lands. A cold Team overview used to show only a spinner for about 20 seconds.
+
+- Team overview supports viewer-specific work-state filters over complete authorized work rows, with explicit source coverage. All shows every category checked; unchecking one preserves the others. Incomplete sources are never described as an empty filtered result.
+
+- CAR can verify a collaboration roster directly on any reachable paired device, with a signed device and build identity and the last post ID at the time of the read.
+
+- CarHost's collaboration list, thread, Needs-you and goal models now notify observing views only when a refresh changes their displayed state. Real data changes, first loads, errors, recovery and reader transitions remain observable. This addresses source-level notification churn; installed idle CPU acceptance remains tracked separately in car#6494.
+
+- A collaboration start that names an agent the org directory lists under the starter's own account, but whose credential carries no verified registration, is now refused with "Not started: <agent> has no verified registration as <owner>'s agent, so it joins only by being invited." Before, such an agent joined at founding and received the first key on the server's word alone. A registered agent of the starter's own is still founded as a member, and an unregistered one can still be invited (car#5781).
+
+- Native verification walks and verify-car scratch drivers keep their bundle, copied binary and captures in private session storage through consumption and recover inactive interrupted sessions on the next run. Fixture suites register each subprocess's private process group and identity before its command can run, preserving scratch for idle surviving helpers and their descendants until they exit.
+
+- Merged verification discards private Cargo logs after extracting the result and recovers interrupted output on subsequent invocations once its users exit.
+- Ubuntu merged-verification jobs install Bun and check for open files with the system lsof before removing verification artifacts.
+
+- The CAR verification helper checks its isolated daemon’s four loopback listeners and authenticates the handshake, so quiet release logging no longer causes a false startup timeout.
+
+- `scripts/verify-merged.sh` deletes the Cargo target of the pool slot it acquired before releasing the slot. Focused runs build into that slot's own target, and the pool keeps a released slot's files, so every verification left a full build behind: on one operator Mac, pool slots held over 1.1 TB of these and the disk reached 99%. A checkout passed in with `VERIFY_MERGED_CHECKOUT` is left alone.
+
+- Focused merged-tree verification builds each requested Cargo target once for its named tests and records a separate outcome for each test.
+
+- Enforce a Windows AppContainer OS sandbox with explicit deny ACLs and kill-on-close Job Objects for approved assistant shell commands, closing the Windows token-read exception and removing the macOS/Linux-only cfg gates on `SecretSandboxPolicy::denying_files` and `SecretSandboxPlan::denying_files_and_state` (#2656).
+- Enable plain Windows Claude Code and Codex collaboration self-enrollment with Win32 parent-process introspection (`CreateToolhelp32Snapshot`, `NtQueryInformationProcess`, `GetProcessTimes`), wrapper-shell ancestry walking (`cmd.exe`, `powershell.exe`, `pwsh.exe`), Windows `.exe`/backslash process recognition in `AssistantKind::of_process`, and truthful unsupported-host refusal (#4319).
+- Introduce a single canonical `car_engine::Runtime::build(RuntimeProfile, RuntimeDeps)` constructor with profile-enforced admission gates, migrate all production `Runtime` constructors plus the coding/declarative/verification loops to it, and enforce `Runtime::build` and direct `ToolExecutor::execute` parity in `runtime_gate_parity` (#5825).
+- Require WebSocket upgrade challenge-response daemon identity proof (`X-Car-Host-Challenge` / `X-Car-Host-Proof` HMAC-SHA256) before sending this machine's local host-management token on loopback connections in both `car-cli` and `car-daemon-client`, preventing local host-token leaks through `ssh -L` forwards or unrelated local listeners even when `CAR_AUTH_TOKEN` is set (#6082).
+
+- The Windows setup, shortcuts, tray, and native CarHost windows use the CAR kernel icon.
+
+- Fixed CAR connections to `localhost` on Windows when the daemon listens on one address family and the other takes longer to refuse the connection.
+
+- `car_registry::workers::record_spend` now carries provider cache and reasoning counts: `CallSpend` has `cache_read_input_tokens`, `cache_creation_input_tokens` and `reasoning_tokens`, and a worker call that reports them shows them in its spend days instead of reading as cache-unavailable (#6231).
+
+- Pool build output no longer piles up (Matt, 2026-11-30: 240 GB freed on one Mac). Four changes:
+  - **Config from the base branch:** `car worktree` reads `release_clears` from the base branch's committed `.car/worktree-pool.toml`. A stale checkout used to free slots without clearing their build output.
+  - **`car worktree reclaim --archive-dirty-after <HOURS>`:** saves and frees a dead holder's dirty slot only once nothing in it has changed for that long.
+  - **Free slots:** `car worktree reclaim` clears leftover build output in a free slot no process is in, once nothing has been written to it for the pool's idle window.
+  - **The build governor's sweep:**
+    - It uses the new flag after 24 h (`CAR_SWEEP_ARCHIVE_AFTER_HOURS`).
+    - It removes cargo build output outside the pool once it has been idle for 72 h, unless a `.car-keep` file marks it (`CAR_SWEEP_OUTSIDE_AFTER_HOURS`).
+    - With an older `car`, it falls back to a plain reclaim and says so.
+- `ci-local.sh --preflight` and the formal model checks no longer write into the retired `~/.cache/cargo-target`. The downloaded tools go to `~/.cache/car-formal-tools` (`CAR_FORMAL_TOOLS_DIR`), and each run's output goes to the system temp folder.
+
+See the [release notes][v0.67.0].
+
 ## [v0.66.0] — 2026-11-29
 
 ### Changes
@@ -4572,6 +7300,7 @@ Windows x64 binaries and wheel; `car`, `car-server`, `car-memgine-eval` ship as 
 ## [v0.3.0] — 2026-04-19
 First public release. Full Python / Node.js binding parity, macOS + Linux binaries and wheels. See the [release notes][v0.3.0].
 
+[v0.67.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.67.0
 [v0.66.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.66.0
 [v0.65.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.65.0
 [v0.64.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.64.0
