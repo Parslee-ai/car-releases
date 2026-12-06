@@ -3,6 +3,178 @@
 All notable changes are documented in the [GitHub Releases](https://github.com/Parslee-ai/car-releases/releases) for this repo.
 This file is a chronological index linking to each release's full notes.
 
+## [v0.68.0] — 2026-12-06
+
+### Changes
+
+- Fix remaining collaboration session-join generation, UUID normalization, and pending-wording edge cases (#7101): guard stale `apply_join_outcome` and unclaimed `finish_session_join` replies against remove-and-readd generation changes, normalize withdrawal and restore UUIDs to bare hyphenated GUIDs before sending to Parslee, phrase pending invite and accept responses without claiming `"Added"` or `"Joined"`, and clear CarHost's pending confirmation notice once reload shows the seat settled or absent.
+
+- Channels & intake: enforce the canonical Slack item identity (`<conversation>:<ts>`) and `ts`-derived creation timestamp contract (`car_channels::slack`) and enable bounded receipt retention for conforming Slack items while keeping missing, unparseable, synthetic/mismatched, unscoped, far-future Slack items and all other external channel kinds (`teams`, `bee`, `granola`, `wiki`) on the conservative retention path; the daemon intake gate also rejects excluded, wrong-conversation, or bare `<ts>` Slack items and checks syntactic Slack `ts` across scope changes so returning, edited, or timestamp-less replays of old Slack messages are never disposed twice (#7811).
+- Channels & intake: Slack items currently arrive only from external callers via `channels.event` (no in-tree Slack reader yet); Slack IDs are stored canonically as `<conversation>:<ts>` (canonicalized once at arrival and never rewritten), and a bare `<ts>` is accepted only on arrival for a source scoped to one conversation (#7811).
+
+- `collab.goal.next` now orders `hard` criteria ahead of non-hard criteria across all action kinds (`answer`, `advance`, and `sharpen`) within each label tier (`W`/`H` before `Hd`), so routine answers or advances no longer outrank hard criteria (#8129).
+
+- A coding session's `car-mcp` bridge now picks up a new build installed somewhere other than the file it started from. When the assistant launched it by name (`car-mcp`, as the CAR plugins do), each check looks the name up on the session's `PATH` again, the way a fresh launch would. A build installed in an earlier `PATH` directory, or in another one after the original file was removed, is switched to in place: while the bridge is idle, or when the daemon refuses the old build's wire protocol. A bridge started from an explicit path still watches only that path. The lookup never follows an empty or relative `PATH` entry, and it skips files this account cannot execute, as the shell does. After a switch the bridge keeps the bare name, so a later update to another `PATH` directory is still picked up. The settle wait and the record of a build that failed to start still apply. Windows is not covered yet. (#8181)
+
+- Collaboration / peer-inbox Stop hook: when a coding session has unread posts in collaborations another organization owns (guest rooms), a look at its own rooms that sees no change no longer leaves the actionable count unknown until the next 20-second inbox poll. While the count was unknown, the hook held the stop on every unread background post. `collab.wait` counts only the session's own rooms, while the published total includes guest rooms, and the bridge recounted all rooms with `lattice.inbox` only when its own rooms' count changed. While guest posts are counted, `car-mcp-server` now recounts all rooms after every look, within that look's own time limit. Between the look and the recount the count is still briefly unknown, and it stays unknown if the recount does not finish within the look's time limit or cannot classify the posts. In both cases every unread post holds the stop, as before (part of #8197).
+
+- Re-read live session idleness, descendant child processes, queued mail, and named work inside `car sessions` retirement before evaluating the end guard, unify `<CAR_HOME>/run/<id>.inbox-closed` fencing between `car-cli` and `car-mcp-server`, bind `car sessions ack` to the live successor session PID (`--pid` or enclosing session), surface `car sessions tick` refusals with non-zero exit status, and fail closed on unwritable `sessions/actions.jsonl` audit logs (#8208).
+
+- `coder.conversation_purge` now says exactly what it removes. It deletes the device-local recovery copy, so the conversation can no longer be restored. Purge does not erase the original synced turns from any device. They stay hidden in car-sync's append-only oplog until car-sync's conversation retention drops them. The completed purge audit entry now records this as `retained_hidden: ["sync_oplog_visible_turns"]`; the `purge_started` and `purge_failed` entries do not, since nothing is hidden yet at that point. The protocol docs, the redaction design note and the bindings guide say the same. Redact and restore entries are unchanged. (#8270)
+
+- `coder.conversation_redact`, `coder.conversation_restore` and `coder.conversation_purge` now use a crash-safe two-phase local audit trail: each durably appends `redact_started`, `restore_started` or `purge_started` before mutating any store (refusing all mutations if that write fails) and appends the completed `redact`, `restore` or `purge` entry only after store changes finish (or `*_failed` on error), so a process crash between the pre-mutation write and mutation never records a completed action that did not happen (car#8275).
+
+- Coder (Windows): spawn the main shell command with `CREATE_SUSPENDED`, assign its `JobObject` (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) before resuming via `NtResumeProcess`, and fail closed by terminating and reaping the suspended child if JobObject creation, assignment, or resume fails (#8280).
+
+- The personal-sync client now sets explicit timeouts: 10 s to connect and 30 s per request. A failed push now names its route, op count and byte size. A failing background personal-sync pump is now logged at warn, at most once every 10 minutes (car#8287).
+- A sync pump now pushes a device's unpushed ops in chunks of at most 256 ops and 256 KiB. Each chunk that lands is kept, so a backlog too large for one request shrinks on every cycle instead of being re-sent whole (car#8287).
+
+- `host.approvals {pending:true}` no longer waits seconds on another of your devices that just failed to answer a direct dial. For the next 60 s, reads answer from that device's cached or relayed approvals. After that, one background dial checks whether the device answers directly again (car#8290).
+
+- Release lab: preserve trailing and embedded newlines in the forced-command printable-ASCII guard (`scripts/lab/car-release-server.sh`) so multiline `SSH_ORIGINAL_COMMAND` payloads cannot slip past command substitution and reach token parsing or read-only handlers (`#8291`).
+
+- A `lattice.inbox` call that takes over a second now logs `slow lattice.inbox stages` with the time spent in each stage (caller lookup, remote review pull, `attached_agents` wait, inbox file-lock wait, parse, collaboration mail), tagged host or agent, so the 2-10 s calls in #8303 can be attributed.
+
+- **Byte-level JSONL recovery and safe compaction in `CollabStore` (#8305):**
+  `CollabStore` now decodes `events.jsonl` line by line over raw bytes through
+  one shared iterator in both full and incremental replay, ignoring
+  unterminated trailing segments and skipping/logging damaged lines without
+  dropping intact records. Added fallible `try_state` and `try_snapshot`
+  reads so I/O errors neither poison the replay cache nor trigger compaction
+  from an empty state.
+- **Explicit error propagation for cross-room session renames and carried names (#8248):**
+  `collab.rename` and name carry on room joins now build one fallible
+  `RenameContext` from a single store snapshot, one directory lookup, and
+  fallible session-registry reads (`try_seat`). Store, directory, registry, and
+  caller failures now surface explicitly via `other_collaborations_error` or
+  refused `other_collaborations` / `carried_names` rows with actionable
+  sentences instead of silently skipping rooms or dropping carried names.
+
+- **Separate appended assistant receipts from unterminated torn tails (#8307):**
+  `ReceiptResultStore::append` now inspects the trailing byte of non-empty
+  receipt files and prepends a newline separator in the same write when the
+  previous tail is not newline-terminated, preventing the first receipt saved
+  after a crash from merging into damaged bytes and disappearing on reload.
+
+- **Isolate torn tails in `car-sync` redaction audit logs (#8315):**
+  `LocalRedactionArchive::append_audit` now inspects the trailing byte of
+  non-empty `redaction-audit.jsonl` files (opening with owner-only `0600`
+  permissions on Unix) and prepends a newline separator in the same write
+  buffer when the tail is unterminated, and `read_audit` /
+  `read_audit_with_report` decode byte-delimited lines independently so torn
+  ASCII or multibyte UTF-8 crash debris is isolated without hiding intact
+  audit entries before or after it.
+
+- Antigravity runs that CAR starts (`agents.invoke_external` with `antigravity`, coder sessions that do not isolate the CLI's configuration, Antigravity foreman workers; `car code` still refuses Antigravity because it isolates configuration) are now checked against CAR policy when CAR's Antigravity plugin is installed and enabled, as `car update` leaves it. CAR confirms through `agy plugin list --json` that the plugin's `hooks.json` runs `car policy-check-hook` before tool use. The run then reports `policy_gated: true`, and each refused call lands in `policy_decisions` and the coder journal, as for Claude Code and Codex. Without the plugin, the run still goes ahead unchecked, and a coder session's warning now names the plugin as the fix. The warning is now journaled after the run, from its real `policy_gated`, instead of before it. (#8321)
+
+- mini-swe-agent runs that CAR starts are now checked against CAR policy. When policies govern the run and a `car` CLI is found, CAR writes a mini-swe-agent environment class into the run's temporary directory and selects it with `-c environment.environment_class=…`. Each shell command goes to `car policy-check-hook` before it runs. A refused command does not run, and the model sees CAR's reason. The run reports `policy_gated: true`, and its refusals land in `policy_decisions` and the coder journal. A hook that cannot run lets the command through, as Claude Code does. (#8321)
+
+- **Preserve durable `CollabStore::write` results across post-append maintenance failures (#8322):**
+  `CollabStore::write` now treats post-append replay refresh and log compaction
+  as best-effort maintenance after `append` has synced to disk. When a
+  post-append replay or compaction fails, the store logs a warning, clears any
+  stale replay cache entry, skips compaction on failed replay, and returns the
+  durable write's `Ok` result so callers such as `collab.rename` do not treat a
+  saved write as failed and retry duplicate work.
+- **Recover canonical message time for session-routed legacy replies (#8301):**
+  `State::canonical_time_event` now recognizes stored `To::Session(key)` rows
+  whose wire duplicate carries `To::Person { account }` matching
+  `State::replied_session` (including seat-spelled legacy session keys),
+  allowing duplicate backend fetches to establish canonical time both while the
+  routed session is still live and after it has exited while preserving
+  `held.to`, read state, and strict rejection of mismatched recipients or
+  content.
+
+- **Serialize `car-sync` redaction audit appends across threads and processes (#8324):**
+  `LocalRedactionArchive::append_audit` now holds a per-canonical-path mutex
+  and an exclusive OS lock on a private sibling `redaction-audit.jsonl.lock`
+  file across file open, trailing-byte inspection, write, and `sync_all`,
+  preventing check-to-write races from fusing valid audit entries onto a
+  concurrently torn tail without blocking concurrent `read_audit` /
+  `read_audit_with_report` readers on Windows or Unix.
+
+- The daemon answers new connections, and memory reads and writes keep working, while a dream pass embeds memory. Before, the pass held the shared memory graph's lock for the whole embedding run (the entire graph after a daemon restart), so every new connection timed out at `session.auth` until it finished. The pass now embeds each batch with the lock released. It keeps a vector only while its node still holds the text that was embedded, so a node removed or rewritten at a reused index is embedded again. Concurrent embedders no longer send the same nodes twice. `memory.query` and the MCP `memory_query` tool embed at most one pending batch before ranking, and leave a large backlog to the dream pass. The `memory.consolidate` method and tool, and the memory evolution arm, also embed outside the lock now. A new session no longer waits on a busy graph to mirror the identity profile; when the graph is busy, the newest saved profile is mirrored once the graph is free.
+- A daemon restart no longer re-embeds its whole memory graph. The dream pass saves each graph's embeddings beside its snapshot (`<snapshot>.embeddings`), keyed by the embedded text and tagged with the embedding model's registry entry. It saves again every 100 batches during a long pass, and after any pass that changed a vector. When a graph loads, the daemon reattaches the vectors for every node whose text is unchanged; a cache from another embedding model is ignored. Ranking also ignores a vector left behind at a reused index.
+
+- Fix `scripts/test-verify-merged.sh` focused-overlap and race-overlap controls timing out under heavy load (exit 97 before Cargo stub execution): replace the fixed 30 s (`tries=600`) runner hold and 15 s (`300 × 0.05 s`) poll loops with generous wall-clock bounds (`WAIT_TIMEOUT=180`, `HOLD_TIMEOUT=300`), driver-liveness exits, signal-safe process-group-supervised cancellation for independent selections (handling collision, timeout, and `SIGTERM`/`SIGHUP`/`SIGINT` to the supervisor with `SIGTERM`-to-`SIGKILL` escalation and reaping), and unconditional background-process reaping (#8330).
+
+- Promotion catch-up (`scripts/dispatch-nightly-catch-up.sh --mode promote` and `build.yml` `catch_up_mode=promote`) is no longer blocked when `Qualify stable` has failed, is pending or has not run for the nightly. It builds the Linux and Windows assets and prints a warning naming the qualification state it saw, so an audited `--bypass-checks` promotion can always get the assets it requires. Promotion still requires a passing `Qualify stable` or an audited bypass, and invalid tags or commits are still refused (car#8333).
+
+- Batch MLX embeddings in `car-inference` via a new `car_mlxlm_embed_batch` C ABI entrypoint with length-bucketed micro-batching and explicit attention-masked pooling, downgrade `UnifiedRegistry::try_reuse_local`'s on-disk reuse log from `info` to `debug`, and log actual backend loads and evictions in `BackendCache` at `info` (#8335).
+
+- `CarPolicyEnvironment` for `mini-swe-agent` now invokes `car policy-check-hook` in strict mode (`CAR_POLICY_HOOK_STRICT=1`) and fails closed on invalid/non-string command actions, missing or non-executable CAR binaries, timeouts, non-zero exits without a parsed refusal, exit-0 stderr diagnostics without a verdict, unexpected `hookEventName`, or malformed/unrecognized JSON output: the shell command does not execute, the failure reason is returned to the model, and a clean newline-separated refusal entry is recorded in `CAR_POLICY_HOOK_DECISIONS`. (#8337)
+
+- Clarified promotion catch-up admission in `docs/releasing.md` to distinguish qualification refusal (only an invalid tag or SHA) from other catch-up admission gates (Link in promote mode, Windows without `catch_up_mode=promote`, non-lab-nightly tags, and missing completed Mac uploads), and noted that nightlies cut before car#8336 merged display the qualification warning only in the GitHub job summary rather than the step log (car#8338).
+
+- A slow or stalled personal-sync or org-sync push no longer makes local sync writes wait for it: the pump now holds the sync lock only for its local steps and releases it during each relay request, and a caller that stops waiting (the background keeper's 45 s timeout) stops the pump before its next request instead of leaving it running (#8351).
+
+- Key external-dependency feature-safety checks in `scripts/ci-clippy-scope.py` by exact resolved package identity (from `Cargo.lock` / Cargo `resolve`, or unmerged source+requirement fallback) instead of coarse semver major buckets, so distinct dependency versions or sources cannot mask feature loss (#8352).
+
+- Build governor (`scripts/install-build-governor.sh`): fixed `check_peer_cache_collision` so explicit custom `SCCACHE_SERVER_PORT` values still probe the default `sccache` peer port (`4226`) when `CAR_SCCACHE_DEFAULT_PORT` is unset, updated stale-server reconciliation to fail instead of reporting stopped when the port stays listening after `--stop-server`, and included `env -u SCCACHE_SERVER_UDS` in the `--check` manual stop hint (#8355).
+
+- Sync push chunking now includes the JSON array brackets and comma separators in each chunk's byte budget, keeping multi-op push requests within the 256 KiB wire limit (car#8356).
+
+- Collaboration / peer-inbox Stop hook: prevent a delayed `lattice.inbox` snapshot that started before a newer home-room look, read, or recount request completed from lowering the waiting count or publishing a stale zero actionable count and releasing Stop while an ask is waiting. `car-mcp-server` now tracks home observation completion stamps and actionable count provenance so stale inbox snapshots keep Stop held until a recount started after the observation completes (closes #8362).
+
+- Build governor (`scripts/install-build-governor.sh`): fixed `check_peer_cache_collision` so non-`sccache` TCP services listening on the default peer port (`4226`) are ignored instead of hanging or being falsely reported as shared-cache collisions (#8365).
+
+- Channels & intake: bind Slack scope-refusal drop receipts (`WrongConversation`, `ExcludedConversation`, `MissingConversation`) to the channel generation that refused them so retargeting or updating exclusions on a Slack source allows a previously scope-refused message to be re-evaluated and disposed under the new generation, while keeping same-generation scope-refusal replays, `Disposed` receipts, and non-scope drops permanently suppressed (#8366).
+
+- `CarPolicyEnvironment` for `mini-swe-agent` now surfaces policy-decision log write failures instead of silently swallowing `OSError`: when `CAR_POLICY_HOOK_DECISIONS` cannot be written during a refusal, the command still stays blocked and a warning noting the incomplete policy-decision record is appended to the refusal output and emitted on stderr. (#8367)
+
+- MCP server pending-file publish errors now consistently report `"cannot write the pending-message file"` across barrier-lock, fence-inspection, and file-write failures, and the failed-write unit test uses an unwritable path fixture that fails deterministically across platforms (car#8370).
+
+- CarHost: text typed in the browser's address bar that is not a web address now goes to CAR's agent as a request, exactly as if it were typed in the chat box, and Chat comes forward. It goes to the chat the browser belongs to, or to a new chat when none is bound or that chat's message box holds your own unsent text. Addresses still open directly, now including `localhost`, `localhost:3000`, `host:port`, IPv6 literals and `about:`/`file:` addresses. The placeholder reads "Address, or ask CAR". There is no web search (car#8371).
+
+- `car code` now prepares checks in repositories that track files with Git LFS. The verified checkout used for checks shallow-fetches the commit into a repository with no remote, so the git-lfs smudge filter had nowhere to download from and the run failed with "trusted Git worktree checkout failed hash verification … Error downloading object". That checkout now keeps LFS files as pointer files, as CAR's CI checkouts do. (#8372)
+
+- The browser no longer fails every action with "send failed because receiver is gone" after its window or tab is closed outside CAR. A tab whose page is gone is forgotten, and the next navigation, including the one `browser_await_signin` starts with, opens a new tab. A click, key press or other page action meant for a closed active tab is refused with "the active tab was closed; pick or open a tab" rather than sent to another open tab. A CDP message that chromiumoxide cannot parse (Chrome 158 sends `Network.requestWillBeSentExtraInfo` without `privateNetworkRequestPolicy`) is still skipped, but is now logged once per method, with the method's name, instead of once per message.
+
+- A turn whose failed web lookup was routed around now ends done: a failed `web_search` or `http_request` GET/HEAD is settled by any later web lookup that succeeded, so a correct answer built from another source is no longer reported as "Action failed". A failed write or other action, and every refusal, still ends the turn not done. The failed call stays in the turn's receipts (#8381).
+- The built-in assistant's not-done `error` frame now also carries `answer` and `not_done_line` when the turn wrote an answer (additive; `error` is unchanged), and CarHost shows that answer as the reply with the not-done line as a quiet note under it, instead of hiding it in "Technical details" or a red error label (#8381).
+
+- `car code`: a defect report typed into a coding conversation is now treated as a request to fix it, so the coder prepares the task for review without waiting for a further "fix it". Questions, explanation, diagnosis or plan-only requests, and explicit instructions not to prepare a task are still answered without one (car#8383).
+
+- Channels & intake: supersede a prior scope-refusal `Dropped` ledger entry when a retargeted Slack item is re-evaluated under a newer channel generation, preserving the one-ledger-entry-per-item contract while keeping `ledger_seq` strictly monotonic for incremental `intake.status` pollers (#8385).
+
+- `CarPolicyEnvironment` for `mini-swe-agent` now handles closed or non-encodable `sys.stderr` streams (catching `ValueError` in addition to `OSError` and guarding missing `write`/`flush` attributes) when emitting policy-decision log write warnings, so blocked commands still return their structured refusal and incomplete-record disclosure instead of crashing. (#8387)
+
+- Sync: recheck pump cancellation after acquiring the relay, turn, and subsystem locks in `pump_released`, so a pump whose caller stopped waiting while queued for a lock never sends its queued relay request or starts abandoned work (#8390).
+
+- CarHost: detect rollbacks at launch by tracking the highest previously launched bundle version, automatically skip reinstalling the rolled-back release (and older builds) through Sparkle while still installing strictly newer releases, and surface `"Update to <version> skipped after a rollback"` with an **Install Anyway** button in Settings → Updates (#8394).
+
+- Bench: make `bench/car-code-replay/tools/judge.sh` enforce fail-at-base / pass-at-merge polarity (rejecting passing bases, failing merges, timeouts, and git checkout errors), validate arguments and `JUDGE_TIMEOUT`, restore the base checkout on exit, and fall back to `gtimeout` or `python3` when `timeout` is unavailable (#8400).
+
+- CarHost tests: capture `stderr` alongside `OSLogStore` in `LayoutCycleTests` via an immediately-unlinked temporary `O_APPEND` file (reading with `pread` and teeing captured bytes back to the original `stderr`) and re-enable the focused-disable positive control on macOS 26 so `AttributeGraph` cycle diagnostics logged only to `stderr` on hosted macOS CI runners are reliably detected (#8403).
+
+- A Chrome-family browser that opens no startup tab (a policy, a Chromium build, or a launch flag that suppresses the startup window) launches again. CAR adopts Chrome's startup tab when one appears within 5 seconds, and otherwise opens its own `about:blank` tab as it did before.
+
+- A browser CAR launches no longer shows an extra blank tab that CAR does not track. CAR now takes the tab Chrome opens at startup as its first tab instead of opening a second one, headless, headed and with a persistent profile, so the page targets after launch are exactly CAR's tabs. Attaching to a Chrome that is already running still opens CAR's own tab and leaves the person's tabs alone.
+
+- `scripts/pr-land.sh` no longer merges while `build-carhost` is still running on the pull request head (car#8412). Checks listed in `scripts/lib/pr-land-wait-for.txt` must finish when they run: pending holds the merge, red stops it, and a skip is fine unless `changed_paths` is still pending. `--ignore <check>` opts out; a missing or unreadable list refuses.
+
+- Fix `scripts/test-lab-promote-token.sh` to check every `_promote_step` and `lab_step` invocation (including indented `if`/`else` branches like `verify` and `qualify`) for `_promote_scrubbed _promote_fresh` instead of failing on indented lines (#8421).
+
+- Bench: unify `bench/car-code-replay/tools/judge.sh` timeout execution onto a single `python3` process-group runner that escalates `SIGTERM` to `SIGKILL` across the full process group after `JUDGE_KILL_AFTER` (default 5s), retries transient `os.killpg` errors, always exits `124` on timeout, and rejects externally `SIGKILL`ed (`137`) base runs (#8422).
+
+- A stable promotion no longer stops before PyPI, npm and the install smoke tests when the car-releases docs sync refuses or fails (car#8425). The docs stay unpublished, and the run shows a warning annotation and a step-summary line saying so. The publication credential scan also no longer flags unmistakable documentation placeholders: a shell variable reference, an angle-bracketed name, or a short token prefix cut off by an ellipsis. Real-looking values, including long ones cut short by an ellipsis, are still refused.
+
+- `scripts/pr-land.sh` now re-reads head check runs and commit statuses a final time after `merge_result_checks` and the GraphQL review check, right before `merge_base_unmoved` and `gh pr merge` (car#8433). A wait-for build (such as `build-carhost`), default-require check (such as `clippy`), or failing check that registers while local checks or the review read run now holds or stops the merge instead of landing on stale status data, while `merge_base_unmoved` stays the final base-ref guard before merging.
+
+- Fix CarHost macOS layout overlap where the top `HostFreshnessChromeBar` (`Last updated ...`) covered the left navigation sidebar header, top nav row, main content heading, and top-right `BrowserDrawerToggleButton` by placing the chrome bar as a disjoint `VStack` sibling above the workspace container instead of a `.safeAreaInset(edge: .top)` overlay.
+
+- Fix CarHost hanging at 100% CPU when the dashboard window was resized while an AppKit control (the workspace navigation button, a room tab, a room sheet button, a sort or response menu, or a segmented picker) held keyboard focus and the browser drawer or the navigation drawer was about to cover it. SwiftUI disabled the focused control in the middle of a layout pass, AppKit looked for the next key view by reading the same view graph, and AttributeGraph cycled (car#8380). CarHost's AppKit controls now give up focus before they are disabled, the two drawers release a focused control before disabling what they cover, and a CarHost test fails when AttributeGraph reports a cycle.
+
+- The daemon now bounds MLX's GPU buffer cache the way the inference worker does. Embedding the memory graph inside the daemon had let freed buffers pile up to 102 GB of GPU memory on a 128 GB Mac, which pushed the machine into heavy swap and made CAR refuse to load its own embedding model.
+
+- Isolated `/car-relay/directory` 429 responses from the shared device-wide HTTP admission hold so directory rate limits do not block board, conversation, or other relay requests, and gave board org and relay error-table tests fresh device identities per fixture.
+
+- Build governor (`scripts/build-governor/cargo`, `scripts/install-build-governor.sh`, `scripts/clean-build-artifacts.sh`): lowered default `SCCACHE_CACHE_SIZE` from `200G` to `30G` (preserving explicit `SCCACHE_CACHE_SIZE` overrides), moved default `SCCACHE_DIR` to the governor-owned `~/.cache/car-sccache` to prevent a plain `sccache` server on port `4226` from sharing and evicting the same cache directory, and updated `install-build-governor.sh` to reconcile a stale idle server on port `4227` during install/update and detect peer directory collisions during `--check` (#8339).
+
+- Pin all transitive Python dependencies of CAR's managed oMLX runtime on Apple Silicon with a SHA-256 hash-verified lockfile (`--require-hashes --no-deps --only-binary :all:`), install the commit-pinned MLX git packages and verified oMLX wheel with `--no-deps --no-build-isolation --no-index`, and include the lockfile digest in `.car-omlx-ready` so pre-existing unpinned environments are automatically repaired.
+
+See the [release notes][v0.68.0].
+
 ## [v0.67.0] — 2026-12-05
 
 ### Changes
@@ -7300,6 +7472,7 @@ Windows x64 binaries and wheel; `car`, `car-server`, `car-memgine-eval` ship as 
 ## [v0.3.0] — 2026-04-19
 First public release. Full Python / Node.js binding parity, macOS + Linux binaries and wheels. See the [release notes][v0.3.0].
 
+[v0.68.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.68.0
 [v0.67.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.67.0
 [v0.66.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.66.0
 [v0.65.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.65.0
