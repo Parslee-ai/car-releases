@@ -36,22 +36,44 @@ entry, however many paths delivered it.
 ledger is kept in full and still grows (#7758 tracks a cursor that would let
 old entries go). The window gate drops an item older than the channel's window
 and an item dated more than the longest channel window (an hour) ahead, and
-records each drop in the ledger. A receipt is dropped only while its channel's
-kind stamps each item with the source's own time (today `messages`), and only
-if its item was read or recorded under that same naming of the channel. Any
-change to a channel's kind starts a new naming, so a receipt from before the
-change is kept whichever way it is renamed afterwards. When a pass closes, such receipts are dropped once
-both the item's time and the time it was settled are more than twice the
-longest window of any channel kind (two hours) in the past, so renaming a
-source to another kind cannot readmit an item whose receipt is gone. For
-those kinds, an item read again after its receipt is dropped is older than any
-channel's window, so the gate drops it and records that drop; it is not
-disposed a second time, provided whoever delivers it passes its original time.
-An item sent with `channels.event` and no `at_ms` gets the current time, so a
-caller that replays an item must pass its original `at_ms`. Every other kind
-keeps its receipts in full: `mail` can stamp a dateless message with the
-sweep's time (#7802) and `calendar` stamps a changed event with it (#7803), so
-the gate cannot tell a repeat from a new item there. A receipt stays while a
+records each drop in the ledger; for `slack` items, the gate drops any
+syntactically valid Slack id naming an excluded or wrong conversation or any
+bare `<ts>` without `<channel_id>:` that reaches the gate, and checks both
+`at_ms` and the creation time syntactically encoded in `ts` (even after a scope
+change) so an edited or timestamp-less replay of an old message cannot pass the
+window. Slack items currently arrive only from external callers via
+`channels.event` (no in-tree Slack reader yet); Slack IDs are canonicalized once
+at arrival and stored as `<conversation>:<ts>` (never rewritten after storage),
+and a bare `<ts>` is accepted only on arrival for a source scoped to one
+conversation. A Slack scope refusal (`WrongConversation`,
+`ExcludedConversation`, or `MissingConversation`) binds its drop receipt to the
+channel generation that refused it, so same-generation replays stay suppressed
+while retargeting or un-excluding that source allows the item to be
+re-evaluated under the new generation. When a reopened scope refusal settles
+under a later generation, its new outcome supersedes the prior `Dropped` ledger
+entry with a strictly advancing `seq` (computed before replacing the prior
+entry), so the ledger still holds one entry per item and `intake.status`
+`after_seq` pollers observe the replacement outcome; `Disposed` receipts and
+non-scope drops remain permanently final across generations. A receipt
+is dropped only while its channel's kind stamps each item with the source's own
+time (today `messages`, and `slack` when an item carries a canonical Slack
+identity whose explicit `at_ms` matches the `ts` creation time), and only if
+its item was read or recorded under that same naming of the channel. Any change
+to a channel's target or kind starts a new naming, so a receipt from before the
+change is kept whichever way it is renamed afterwards. When a pass closes, such
+receipts are dropped once both the item's time and the time it was settled are
+more than twice the longest window of any channel kind (two hours) in the past,
+so renaming a source to another kind cannot readmit an item whose receipt is
+gone. For those kinds, an item read again after its receipt is dropped is older
+than any channel's window, so the gate drops it and records that drop; it is
+not disposed a second time, provided whoever delivers it passes its original
+time (and for canonical Slack items, even an edited or timestamp-less replay is
+gated by `ts`). An item sent with `channels.event` and no `at_ms` gets the
+current time and keeps its receipt on the conservative path. Slack items with
+missing, unparseable, synthetic/mismatched, unscoped, or excluded-conversation
+identities keep their receipts in full, as does every other external kind
+(`teams`, `bee`, `granola`, `wiki`), plus `mail` (#7802) and `calendar` (#7803)
+where the gate cannot tell a repeat from a new item. A receipt stays while a
 pass still holds it. A channel that is no longer named keeps its receipts.
 Each time a pass closes or stalls, audits and stalls are kept for the newest
 200 passes of its channel; `mismatches` still counts every mismatch ever

@@ -1,4 +1,3 @@
-{% raw %}
 # What CAR provides — the no-overlap contract
 
 The whole point of building on the Common Agent Runtime is that the **agent only
@@ -48,5 +47,3 @@ domain, or about running an agent in general?"* If it's about running an agent i
 general (memory, inference, validation, retries, supervision, UI), it already exists in
 CAR — wire to it. Keep the agent file small; a good CAR agent is mostly tool bodies and
 a system prompt.
-
-{% endraw %}

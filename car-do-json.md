@@ -191,7 +191,10 @@ not finish. A refused action is cleared only by a later successful call of the
 same tool **with the same arguments**: approving a fetch of one URL does not
 fetch the URL that was declined. A failed action is cleared by any later
 successful call of the same tool, since that is how a model corrects arguments
-it got wrong. A command that ran and exited non-zero (a `grep` that found
+it got wrong. A failed web lookup (`web_search`, or an `http_request` GET or
+HEAD) is also cleared by any later web lookup that succeeded: a run that routes
+around a failed search with another source still answered. No other success
+clears a failure, so a failed `http_request` POST stays not done. A command that ran and exited non-zero (a `grep` that found
 nothing) is a result the model reads, not a failed action.
 
 **Exit codes for a batch run** follow whether the turn finished: `0` when it

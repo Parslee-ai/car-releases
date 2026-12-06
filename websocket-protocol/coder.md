@@ -1893,32 +1893,50 @@ main-based delivery behavior.
   device-local private storage (never sent to the relay), replaces checkpoint
   messages and pending task content with `[REDACTED]` placeholders while keeping
   conversation metadata intact, writes a deterministic `car-sync` redaction
-  tombstone op so synced replicas also project `[REDACTED]` turns. It appends
-  a local `redact` audit entry before it changes any store, and fails without
-  changing anything if that entry cannot be written; if a store change then
-  fails, it appends a `redact_failed` entry and returns the error. Refuses
-  conversations that were already permanently purged. Relay ciphertext and
-  supervised-action audit records are untouched. Restore and purge follow the
-  same order with `restore` / `restore_failed` and `purge` / `purge_failed`.
+  tombstone op so synced replicas also project `[REDACTED]` turns. It records a
+  two-phase local audit trail: before changing any store, it durably appends a
+  `redact_started` entry and fails without changing anything if that write
+  fails; once the store changes finish, it durably appends the completed
+  `redact` entry (or returns an error if that completion write fails); if a
+  store change fails, it appends `redact_failed` and returns the error. A crash
+  between `redact_started` and the store changes leaves only `redact_started`,
+  never a completed `redact` entry. Refuses conversations that were already
+  permanently purged. Relay ciphertext and supervised-action audit records are
+  untouched. Restore and purge follow the same two-phase order with
+  `restore_started` / `restore` / `restore_failed` and `purge_started` /
+  `purge` / `purge_failed`.
 - `coder.conversation_restore` — **Params** `{ conversation_id }`. **Returns**
   `{ conversation_id, status: "restored", restored_stores: string[], tombstone }`.
   Owner-scoped (car#3387). Recovers the saved originals from the device-local
   archive, restores the conversation record and model checkpoint (at a newer
   revision), writes a `restored` tombstone op in `car-sync` so synced replicas
   project the original turns again, and removes the consumed local archive,
-  after first appending a local audit entry. Refuses with an error sentence if the
-  conversation was permanently purged or has no recoverable local archive.
+  wrapped in a two-phase `restore_started` / `restore` (or `restore_failed`)
+  local audit trail. Refuses with an error sentence if the conversation was
+  permanently purged or has no recoverable local archive.
 - `coder.conversation_purge` — **Params** `{ conversation_id, confirm: boolean,
   reason?: string }`. **Returns** `{ conversation_id, status: "purged",
   recoverable: false, archive_removed: boolean, tombstone, audit_entry }`.
   Owner-scoped (car#3387). Requires explicit `confirm: true`; otherwise refuses
-  without changing any store. Removes the device-local original archive, ensures
-  checkpoint and record content are redacted to `[REDACTED]`, writes a `purged`
-  tombstone op in `car-sync`, after first appending a durable purge audit
-  entry; `audit_entry` is that entry, and its `archive_removed` says whether an
-  archive existed when the purge began. Later
-  `coder.conversation_restore` calls fail with an explicit refusal. Relay
-  ciphertext and supervised-action audit records remain untouched.
+  without changing any store. Removes the device-local recovery copy (the
+  original archive), ensures the current checkpoint and record content are
+  redacted to `[REDACTED]`, writes a `purged` tombstone op in `car-sync`,
+  wrapped in a two-phase `purge_started` / `purge` (or `purge_failed`) local
+  audit trail; `audit_entry` is the completed `purge` entry, and its
+  `archive_removed` reflects whether a local archive was removed. Purge does
+  not erase the synced turns: `car-sync`'s oplog is append-only, and purge
+  removes them from no device. The `purged` tombstone only hides them (they
+  project as `[REDACTED]`). They stay in the oplog, or in the compaction
+  checkpoint that replaces truncated ops, until `car-sync` conversation
+  retention (`RetentionRule::LastN`) drops them. Earlier model checkpoint
+  revisions likewise stay until a compaction folds them into the latest one.
+  The completed `purge` entry says so with
+  `retained_hidden: ["sync_oplog_visible_turns"]` (additive; omitted on
+  `purge_started`, `purge_failed` and every redact and restore entry, since
+  none of those has hidden anything yet). Removing the oplog bytes is open in
+  car#8270. Later `coder.conversation_restore` calls fail with an explicit
+  refusal. Relay ciphertext and supervised-action audit records remain
+  untouched.
 - `coder.discuss.list` — **Params** `{ include_archived?: boolean }`. **Returns**
   `{ discussions: [{ discussion_id, repo, created_at, turns, answering, work_context }], saved: [{ discussion_id, repo, created_at, work_context, open, archived }] }`.
   `discussions` contains the **caller's principal's** open discussions, whether

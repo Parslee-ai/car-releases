@@ -3,7 +3,7 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.67.0 (2026-12-06). Every subcommand the installed binary reports is
+> 0.68.0 (2026-12-06). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
@@ -7111,8 +7111,9 @@ Commands:
   gate and inbox fence. Explicitly refuses interactive terminal sessions that lack a vendor input
   barrier
   handoff   Create a hand off record for a supervised/background session (or cancel an unstarted
-  hand off record with `--cancel`). Refuses interactive terminal sessions without a vendor input
-  barrier
+  hand off record with `--cancel`). Slice 1 writes the hand off record and outputs stripped
+  successor launch arguments for the caller/orchestrator to launch; it does not spawn the successor
+  itself. Refuses interactive terminal sessions without a vendor input barrier
   ack       Acknowledge a hand off record and its SHA-256 hash from a live successor session so the
   predecessor's end guard can verify readiness
   help      Print this message or the help of the given subcommand(s)
@@ -7272,7 +7273,9 @@ Options:
 
 ```text
 Create a hand off record for a supervised/background session (or cancel an unstarted hand off record
-with `--cancel`). Refuses interactive terminal sessions without a vendor input barrier
+with `--cancel`). Slice 1 writes the hand off record and outputs stripped successor launch arguments
+for the caller/orchestrator to launch; it does not spawn the successor itself. Refuses interactive
+terminal sessions without a vendor input barrier
 
 Usage: car sessions handoff [OPTIONS] <TARGET>
 
@@ -7299,7 +7302,10 @@ Arguments:
   <HASH>    SHA-256 hex digest from the hand off prompt
 
 Options:
-      --successor <SUCCESSOR>  Successor session id (defaults to CAR_SESSION_ID or current pid)
+      --successor <SUCCESSOR>  Successor session id (defaults to CAR_SESSION_ID or resolved
+      successor session)
+      --pid <PID>              Live successor session process id (resolved from the enclosing
+      session when omitted)
   -h, --help                   Print help
 ```
 

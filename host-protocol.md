@@ -242,7 +242,7 @@ echoes it; the daemon forwards it unchanged.
   `text?: string` (the full accumulated text). The daemon drops the
   routing entry on `done`; further events for this `session_id` are
   silently discarded.
-- `error` — agent-side error. `error: string`. Also terminal. The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`.
+- `error` — agent-side error. `error: string`. Also terminal. The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
 - `tool_call` — agent invoking a tool that the host may want to
   render. `tool: string`, `params?: object`. Non-terminal. The macOS
   host renders a structured tool-call row (name + collapsible args).

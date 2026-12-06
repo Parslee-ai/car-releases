@@ -1,4 +1,3 @@
-{% raw %}
 # CAR for Kiro
 
 Kiro has no plugin marketplace CAR can publish into, so CAR merges files. The
@@ -75,5 +74,3 @@ that stdout to context. Until it does, unread mail still arrives as
 Mapped tools that policy can deny: `shell`, `execute_bash`, `fs_read`,
 `fs_write`, `read`, `write`, `read_file`. Callers are the session. Kiro does
 not document a per-call id CAR can use to tell a subagent from the session.
-
-{% endraw %}

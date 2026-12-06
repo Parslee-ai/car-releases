@@ -1,4 +1,3 @@
-{% raw %}
 # The CAR agent loop — verified API reference
 
 This is the loop exported by `car-runtime/agent-loop` (Node) and
@@ -252,5 +251,3 @@ Repeats of any previously seen whole-turn signature accumulate between resets;
 for example A, B, A, B, A reaches the third repeat on turn five.
 A typed success also includes an evidence entry shaped as
 `{kind: "tool_result", description: "terminal_name", data: { /* original arguments */ }}`.
-
-{% endraw %}

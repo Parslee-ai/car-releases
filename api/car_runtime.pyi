@@ -7412,8 +7412,10 @@ def agents_invoke_external(
     decides each of its tool calls; ``policy_gated: True`` says the hook was
     attached, not that that ``car`` is new enough to check anything. When
     such policies apply and no ``car`` CLI is on ``PATH``, the call raises
-    instead of running unchecked. A run with no policies, and Gemini,
-    mini-swe-agent and Antigravity runs, get no hook
+    instead of running unchecked. A mini-swe-agent run is checked the same
+    way through an environment class CAR writes for the run, and an
+    Antigravity run through CAR's Antigravity plugin when it is installed and
+    enabled. A run with no policies, and Gemini runs, get no hook
     (``policy_gated: False``). Every call that hook refuses or asks about is
     listed in ``policy_decisions``, in the order it decided them (car#8199).
 

@@ -2138,7 +2138,7 @@
     },
     {
       "path": "sessions handoff",
-      "description": "Create a hand off record for a supervised/background session (or cancel an unstarted hand off record with `--cancel`). Refuses interactive terminal sessions without a vendor input barrier"
+      "description": "Create a hand off record for a supervised/background session (or cancel an unstarted hand off record with `--cancel`). Slice 1 writes the hand off record and outputs stripped successor launch arguments for the caller/orchestrator to launch; it does not spawn the successor itself. Refuses interactive terminal sessions without a vendor input barrier"
     },
     {
       "path": "sessions patterns",
