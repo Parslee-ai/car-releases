@@ -36,7 +36,9 @@ routing and automatic fallback.
 On Windows the auth-token file contains DPAPI ciphertext, not the plaintext
 token, so the examples below need `CAR_AUTH_TOKEN` there. No HTTP route serves
 the token: the dashboard's old `GET /auth-token` was removed in front doors 6c.
-Decrypt the file as the same Windows user, for example in PowerShell:
+`car auth token` prints the decrypted token
+(`$env:CAR_AUTH_TOKEN = car auth token` in PowerShell), or decrypt the file
+yourself as the same Windows user:
 
 ```powershell
 Add-Type -AssemblyName System.Security

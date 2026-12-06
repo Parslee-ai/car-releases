@@ -17,7 +17,7 @@ changes the cadence), and `car heal run` runs one immediately. A tick that
 finds another tick still running stands down instead of queueing. Each tick:
 
 1. reads `[heal]` from `<CAR_HOME>/config.toml` (`<CAR_HOME>` defaults to
-   `~/.car`). No section means the defaults: on, with a 5 USD daily budget;
+   `~/.car`). By default, Heal is on and has a $0 cap for paid inference;
 2. runs the deterministic detectors over the evidence CAR already owns
    (below);
 3. checks the precondition chain and records the first failure as the one
@@ -48,16 +48,20 @@ reason:
 2. **No source checkout.** Heal repairs CAR from a Git checkout whose `origin`
    is `github.com/Parslee-ai/car`. It considers `[heal] source_checkout` first,
    then the ancestors of the running binary, the `.car` project, the
-   repositories the daemon's coder knows, and the checkouts under any
+   checkouts coding sessions on this machine were enrolled from (the machine
+   ledger's sessions, most recent first), the repositories the daemon's coder
+   knows, and the checkouts under any
    `[[heal.org]]` roots. It prefers a main checkout to a linked worktree. The
-   reason names every place it looked and why each was refused. A fork whose
+   reason names every place it looked and why each was refused, and that
+   `[heal] source_checkout` names one. A fork whose
    origin is `github.com/<owner>/car` does not qualify. Detection still runs
    when no checkout qualifies; nothing is repaired. A daemon on its own state
    root (any `CAR_HOME` other than `~/.car`, such as an isolated verification
    daemon) discovers no checkout at all: it heals one only when
    `[heal] source_checkout` names it, so it never works the operator's
    checkout by accident. *Test:*
-   `heal::live::tests::only_the_default_state_root_discovers_the_operators_checkout`.
+   `heal::live::tests::only_the_default_state_root_discovers_the_operators_checkout`,
+   `heal::live::tests::a_checkout_a_coding_session_ran_in_is_a_heal_candidate`.
 3. **Missing tools.** `git`, `cargo` or `gh` is not on `PATH`. `PATH` is the
    one the coder's shell and the contract checks run with: the daemon's own
    with the login shell's entries merged in
@@ -74,8 +78,9 @@ reason:
    `heal::e2e::each_broken_precondition_blocks_with_exactly_its_own_reason`.
 5. **Forge authentication.** `gh` is not signed in, or its credential does not
    work.
-6. **Budget spent.** `car:heal` has been charged `[heal] daily_budget_usd` or
-   more today. The reason says when the budget resets.
+6. **Budget spent.** A zero-cost coder and panel are unavailable and the configured
+   daily budget for paid fallback is exhausted or zero. The reason says when the
+   budget resets.
 7. **No coder model.** No usable model can write code and call tools. The
    reason names each model and why it was excluded.
 8. **No independent panel.** Fewer than two usable reviewers come from
@@ -97,14 +102,19 @@ they fit the local-model allocation once idle resident models are evicted.
 Remote models count only when CAR knows their price, because a daily budget
 cannot bound a model it cannot price. An unpriced remote model is refused.
 
-- **Coder.** The best measured model that writes code and calls tools. A coder
-  whose vendor would leave fewer than two other vendors for the panel is passed
-  over for the next one.
-- **Panel.** The best reviewer from each vendor other than the coder's: at
-  least two seats and at most three, every seat from a different vendor.
+- **Coder.** Heal prefers local models, then reviewed OpenRouter free chat
+  routes, then paid models. The coder must write code and call tools, and
+  leave at least two independent reviewers.
+- **Panel.** Heal prefers available, price-verified OpenRouter free chat routes
+  and then local reviewers. Paid reviewers fill missing seats up to the
+  minimum of two. Each reviewer comes from a different vendor than the coder
+  and the other reviewers.
 
-`[heal] daily_budget_usd` (default 5) is the daily cap on the `car:heal` meter.
-`car spend` shows what heal has been charged.
+Set `daily_budget_usd` under `[heal]` in `<CAR_HOME>/config.toml` to enable
+paid fallback. The default is $0. Local models and verified free OpenRouter
+routes remain eligible when the paid cap is zero or exhausted. The inference
+spend gate enforces the cap per dispatch against the `car:heal` meter.
+`car spend` shows what Heal has been charged.
 
 ## Redaction
 
@@ -150,8 +160,12 @@ The replay check needs exit 0 and the compact JSON success marker `"ok":true`.
 A detection with no runnable contract is escalated, not repaired: heal does not
 merge a fix judged against a contract a model wrote. That covers every
 `capability_miss`, every `flaky_test`, and a recurring tool failure whose call
-could not be recovered from the same journal, was not a builtin tool, was
-`delegate_gui`, or carries a secret-shaped value. An escalation is visible in
+could not be recovered from the same journal, was `delegate_gui`, or carries a
+secret-shaped value. For tools shipped by apps or agents, Heal records recurring
+failures in the ledger with `foreign_tool: true` for the agent's owner (car#6848).
+Calls whose recovered parameters pass redaction stay in the ledger. When
+redaction rejects the parameters, Heal discards them and escalates the failure.
+An escalation is visible in
 two places: `heal.status` reports `escalated` with the issue number (when
 nothing more urgent is in flight; the `work` list always shows it), and heal
 files a redacted issue on the checkout's own repository, labelled
@@ -551,7 +565,9 @@ are in `car-server-core`.
 A merged fix is not yet healed. After the merge, heal waits for the daemon to
 run a build whose commit contains the merge commit (`git merge-base
 --is-ancestor <merge_sha> <build_sha>`). From then on the defect is healed
-when it has not come back for three live ticks and 24 hours.
+when it has not come back for three live ticks and 24 hours. The detector
+can still hold failures from its 24-hour window. Recurrence requires evidence
+newer than the confirmation of the fixed build.
 
 If the defect comes back on a build that contains its fix, heal reopens it as
 the next occurrence on branch `car/heal/<dedup-key>-o<n+1>` and counts a failed
@@ -929,6 +945,20 @@ The daemon runs seven pure detectors over its own evidence every tick:
 and `scheduler.v1`. An eighth, `flaky_test.v1`, runs when the merge queue drops
 a heal pull request (see "How a repair round behaves"): one `flaky_test`
 detection per test name. There is no model in the detection path.
+
+`recurring_tool_failure.v1` needs three failures of one tool with one error
+class across two runs. It reads a rolling 24-hour window, not only the
+events since the last tick: each tick's `ActionFailed` events (and the
+`ProposalReceived` events their calls are reconstructed from) are held for 24
+hours, so failures spread over several ticks group. The journals under
+`<journal dir>/*.jsonl` of sessions no longer connected, touched since the last
+tick, are read too, so a failure in a short-lived session counts (car#6655).
+A journal that can't be read is logged as a warning on the `car::heal` target,
+naming the file and the error, and retried every tick until it reads or falls
+out of the 24-hour window, however long ago it was last written (car#6671).
+A failure always counts on the tick that brings it, whatever its timestamp;
+from the next tick on, it is dropped once it is more than 24 hours old.
+The window lives in memory: a daemon restart starts it again.
 
 `scheduler.v1` watches the scheduled-task health check `car doctor` prints, on
 every tick: one `scheduled_task_problem` detection per task and problem

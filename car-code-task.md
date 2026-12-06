@@ -11,6 +11,89 @@ work loop composes — the session, the worktree executor, the native loop,
 contract evaluation, and PR delivery — **in the calling process**. No daemon is
 contacted and none needs to be running.
 
+### Run the native coder in a collaboration
+
+Use an existing room where you are a member and a repository that resolves to
+the same organization. In CarHost, open the collaboration’s member list and
+choose **Add coding agent**. Enter its name, repository, and local coding model.
+You can also start the seat from the CLI.
+
+```bash
+car code-room --room <collaboration-handle> --name Mason \
+  --repo /path/to/repo --model <local-model-id>
+```
+
+The command starts **CAR Native Coder** as an owner-launched CAR job and adds
+its own named seat to the room. Once the seat is ready, the job stays active after
+the enrollment shell closes and reconnects to the daemon after a daemon restart.
+If the room invitation, name or ask permission fails, or the enrollment is
+interrupted before the seat is ready, CAR stops the job it started, so you can
+enroll again straight away.
+It takes directed asks from your account. To accept directed coding asks from
+other members of the room, turn on **Accept asks from other room members**
+in CarHost or pass `--room-member-asks on` when enrolling. To change the setting
+on a running seat, use `car approvals collab-answers <agent-id> on|off --collaboration <handle>`.
+Use `--seat <identifier>` to start additional seats in the same room. Keep the
+identifier when restarting a seat so it can reuse its reply history. CarHost
+uses the entered name as this identifier. Set **Coding asks per hour** in
+CarHost or pass `--max-asks-per-hour <number>` to cap the starts from any
+sender across a rolling hour. CAR counts previous starts after a restart and
+reuses recorded replies when delivery is retried. The native coding loop uses the chosen on-device model in a worktree by
+default. To use registered daemon models, turn on **Use models through the CAR
+daemon** or pass `--monthly-inference-usd <amount>`. Choose both the coding
+model and an independent auditor. The owner’s CAR authorizes only those model
+IDs and charges inference to the seat’s monthly spend class. Set that budget
+to zero to use on-device, subscription, and reviewed zero-price OpenRouter
+routes while refusing paid inference. Remote models and
+subscription-backed inference can be selected where CAR has them available. When the runtime verifies and delivers a change, the coder
+replies in the room with the local branch and commit. You can review the
+branch on the machine hosting the seat. This command leaves publication and
+merge to the repository's normal review process. For a room with a fixed set of
+checks, configure an owner-supplied outcome contract with `--contract-file`.
+The contract applies to each ask the seat accepts. To pin a different local
+model for independent audit, set `--auditor-model <local-model-id>`. It must
+meet the native coder’s independent audit requirements.
+
+On macOS, set **Codex subscription model** in CarHost or pass
+`--subscription-model <codex-model-id>` to have Codex write the change using
+its file-backed ChatGPT login. Choose a model listed by `codex debug models`.
+CAR uses the two selected daemon models for planning and independent audit
+under the same inference budget. The planning model also handles repair
+rounds that require CAR’s tool for reporting an unproven outcome. CAR checks
+the isolated Codex login and tests the policy that limits shell file access to
+the worktree and system runtime paths before giving it the coding ask. Codex model calls use the subscription
+and follow the subscription’s own usage limits. The seat’s hourly and wall-clock
+limits still apply.
+
+On macOS, use `--subscription-model claude-code:<model-id>` to enroll a named
+Claude Code seat from the CLI. Sign in through `claude auth login` using the
+Claude subscription account that will host the seat. The Claude process
+receives restricted workspace file tools. CAR runs the checks, audits the
+change, and creates the verified local branch. CAR requires a usable native
+Claude login. An observed weekly subscription refusal pauses the seat’s offers
+until the provider’s reported reset time.
+
+To let the room assign work to this seat, enable **Allow automatic assignment**
+in CarHost or enroll with `--offer-coding --room-member-asks on
+--max-asks-per-hour <number>`. A room member can ask CAR to select a seat.
+
+```bash
+car code-room-ask --room <collaboration-handle> --repo /path/to/repo \
+  --intent 'Describe the change' --resource local
+```
+
+CAR matches the repository’s Git root against active offers. Omit `--resource`
+to consider all eligible inference resources or set it to `local`,
+`subscription`, or `remote`. Use `--model` to require the exact coding model ID
+used by either the native coder or the subscription harness. Include the
+`claude-code:` prefix to select a Claude Code subscription model. The chosen seat checks the request against its current consent and intake limit.
+
+Use `car job status <job-id>` to inspect the job and `car job cancel <job-id>`
+to stop the seat.
+An interrupted task reports that the run needs review before you issue another
+ask. Completed replies survive a restart and can be retried with the original
+message identifier.
+
 ### What the model can call
 
 The same tools either way. Both entry points build the session's executor with
@@ -50,8 +133,12 @@ discovering it cannot call. To grant them, give the `car-coder` subject
 **Browser access is explicit.** `car code --browser` and `car code-task
 --browser` attach the same lazy `BrowserTools` integration the assistant uses:
 `browse_navigate`, `browse_click`, `browse_type`, `browse_scroll`,
-`browse_keypress`, `browse_wait`, `browse_observe`, `browser_await_answer`,
-`browser_await_signin`, `browser_record_start`, and `browser_record_stop`.
+`browse_keypress`, `browse_wait`, `browse_observe`, `browse_select`,
+`browse_check`, `browse_read_form`, `browse_set_files`,
+`browser_await_answer`, `browser_await_signin`, `browser_show_window`,
+`browser_handoff`, `browser_record_start`, and `browser_record_stop`.
+`browse_set_files` is not session-approved: each call is admitted like a
+`read_file` of every file it attaches and asks through the approval gate.
 Chromium is not launched until the model calls one. `car code --browser` makes
 `--engine auto` select the native loop; pairing it with an explicitly external
 or foreman engine is refused because those processes do not receive CAR's tool
@@ -835,6 +922,7 @@ system can be starved rather than answered.
 | `--draft` | Open the pull request as a draft. |
 | `--deliver <MODE>` | `pr` \| `branch` \| `none`. Defaults to `pr` with a target branch, else `branch`. Pull-request delivery selects GitHub for `github.com` origins and Azure DevOps for `dev.azure.com`, `ssh.dev.azure.com`, and `*.visualstudio.com` origins. GitHub requires an authenticated `gh` CLI; Azure DevOps requires the `azure-devops` extension for `az` plus `az login` or `AZURE_DEVOPS_EXT_PAT`. Set `CAR_CODER_FORGE=github` or `CAR_CODER_FORGE=azure-devops` for a self-hosted or otherwise unrecognized origin; an unknown origin fails before the delivery commit or push and names that override. GitLab, Bitbucket, and other forges are not supported. Use `branch` when an external orchestrator will open the review artifact. `branch` publishes a clean worktree whose HEAD is ahead of the base as a re-delivery, the same as `pr`; it fails only when the base already contains HEAD. |
 | `--model <ID>` | Pin the inference model. The pin governs every contract-derivation lane, and an unparseable-reply retry re-asks that model instead of rotating away from it. |
+| `--auditor-model <ID>` | Pin the independent audit model for this run. The configured selection applies when this flag is omitted. |
 | `--max-iterations <N>` | Optional explicit operator cap on contract-evaluation rounds. The default is unbounded (`default_max_iterations` unset or `0` in `~/.car/coder.toml`). Exhaustion is persisted as `failure_kind: "budget_exhausted"` and names the used iterations and cap. |
 | `--max-session-wall-secs <N>` | Optional explicit operator cap on the baseline, loop, runtime re-run, and independent verification (a verifier still running at the cap is stopped). The default is unbounded (`max_session_wall_secs` unset or `0`). Exhaustion is persisted as `failure_kind: "budget_exhausted"` and names elapsed time and cap. |
 | `--max-check-timeout-secs <N>` | Optional explicit operator ceiling for **one** contract check. The default is unbounded (`max_check_timeout_secs` unset). A check that reaches the cap is killed and judged red. The model's own `shell` tool keeps its separate ceiling regardless. |
@@ -1148,13 +1236,17 @@ denied model proposal enters repair before review; a still-denied check is kept
 under Not verified and removed before baseline. This checks those recognizable
 shell patterns; it is not a sandbox.
 
-In any coder shell command, whether from the model or a contract check, every
+In any builder coder shell command, whether from the model or a contract check, every
 `interceptor` browser verb must carry exactly one literal
-`--context interceptor-test`. A missing `--context` is denied because
-Interceptor auto-routes it to whichever single profile remains, which may be the
-operator's own. Any other value, and any environment-variable or command
-indirection, is denied too. Checks therefore drive the isolated profile opened
-by Interceptor's `LaunchTestProfile.sh`. `interceptor --version`, `status`,
+`--context interceptor-test`. Verifier shells instead require a dedicated verifier
+context (`--context interceptor-verify`, or per-session `--context interceptor-verify-<id>`),
+and refuse `--context interceptor-test` so browser-backed verifier walks are isolated from
+builder browser state; builder shells refuse verifier contexts for the same reason. A missing
+`--context` is denied because Interceptor auto-routes it to whichever single profile remains,
+which may be the operator's own. Any other value, and any environment-variable or command
+indirection, is denied too. Page PASS grading rejects browser walk probes that did not target
+the verifier's assigned context. Checks therefore drive isolated profiles rather than the
+operator profile. `interceptor --version`, `status`,
 `help`, and CarHost `macos` window automation such as
 `interceptor macos trust --no-prompt` remain available without a context. If
 Interceptor is not running, the check fails with Interceptor's own error in

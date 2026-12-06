@@ -122,7 +122,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 # macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
 # inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
-# pin a version with CAR_VERSION=v0.66.0
+# pin a version with CAR_VERSION=v0.67.0
 ```
 
 macOS is Apple Silicon only (15+). Linux x86_64/aarch64 and Windows x86_64 are
@@ -153,6 +153,8 @@ Python/Node:
 | **[CLI.md](./CLI.md)** | Every `car` subcommand's `--help` output, generated from the real binary. |
 | **[ASSISTANT.md](./ASSISTANT.md)** | `car do` / Parslee Core: tools, approvals, sandbox posture, memory. |
 | **[MCP.md](./MCP.md)** | Use CAR from Claude Code / Cursor / Claude Desktop over MCP — tool list, client config, plugin. |
+| **[TOOL-INTEGRATIONS.md](./TOOL-INTEGRATIONS.md)** | Public native coding-tool packages, configuration-preserving setup, prerequisites and support limits. |
+| **[CLAUDE-CODE.md](./CLAUDE-CODE.md)** | Install the public CAR marketplace and plugin in Claude Code, without private repository access. |
 | **[api/car_runtime.pyi](./api/car_runtime.pyi)** · **[api/index.d.ts](./api/index.d.ts)** | The complete typed Python and Node surfaces — 229 and 200 methods, with docstrings. Read these before writing code; the examples below show a fraction of what exists. |
 | **[SPEC.md](./SPEC.md)** | Proposal/action shape, tool + agent contracts, policy semantics, verification guarantees, conformance. |
 | **[GUIDE.md](./GUIDE.md)** | Copy-paste-into-an-LLM prompts to build a single agent and a multi-agent learning system. |

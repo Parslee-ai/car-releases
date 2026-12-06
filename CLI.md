@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.66.0 (2026-11-30). Every subcommand the installed binary reports is
+> 0.67.0 (2026-12-06). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 97 top-level commands, 228 nested subcommands
+> 101 top-level commands, 250 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 97 subcommands spanning several different jobs:
+`car` is one binary with 101 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -191,6 +191,8 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car run-task`](#car-run-task) | Run a goal autonomously against stdio MCP tool servers, emitting a JSONL transcript. Headless entry point for external eval harnesses |
 | [`car tools`](#car-tools) | Invoke CAR's built-in runtime tools directly, in-process and without a daemon |
 | [`car code-task`](#car-code-task) | Run a coder session headlessly and IN THIS PROCESS: derive or accept an outcome contract, work in a git worktree until the runtime's own re-run of that contract is green, then deliver the result as a pull request |
+| [`car code-room`](#car-code-room) | Add a named native coder to one collaboration with a local model |
+| [`car code-room-ask`](#car-code-room-ask) | Give a coding ask to an eligible seat in a collaboration |
 | [`car coder-ab`](#car-coder-ab) | A/B-test CAR's coder against an external agent (Codex / Claude Code) over a corpus, and grow that corpus from git history — the productionized dogfooding loop (docs/proposals/coder-ab-dogfood.md) |
 | [`car coder`](#car-coder) | Manage operator-controlled repository trust for CarCoder |
 | [`car coder-overlays`](#car-coder-overlays) | Show the approved harness overlays — system-prompt and tool-description text applied through `evolution.run` — that every native coder session starts with, or clear them. Nothing removes an applied overlay on its own; `--clear` is how one is taken out of force. Reads the local coder state directory; no daemon needed |
@@ -199,6 +201,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car heal`](#car-heal) | See and run the daemon's heal: it watches CAR for defects, repairs them in CAR's source, merges the fix within a daily budget, and checks the defect is gone on the build that contains it |
 | [`car audit`](#car-audit) | Export the owner's record of what each agent did and who approved it |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
+| [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car daemon`](#car-daemon) | Start the daemon server (delegates to car-server binary) |
 | [`car concierge`](#car-concierge) | Your local models' concierge: what each model is doing, what it would change and what it did on its own. Without a subcommand, prints the facts (no model involved) |
 | [`car models`](#car-models) | Manage local inference models |
@@ -222,9 +225,10 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car do`](#car-do) | CAR Assistant: a general-purpose agent that works out of the box |
 | [`car policy-check-hook`](#car-policy-check-hook) | Evaluate a host's proposed tool call against `.car/policies/` and answer on stdout with that host's hook decision envelope |
 | [`car peer-inbox-hook`](#car-peer-inbox-hook) | Tell a running Claude Code session that colleagues' messages wait for it. Wired by the CAR plugin as a Claude Code hook (after a prompt or a tool call, and before stopping); reads the count `car claude`'s collaboration server keeps. Prints nothing outside a `car claude` session, and always exits 0 |
-| [`car peer-inbox-wait`](#car-peer-inbox-wait) | Start a turn in an idle Claude Code session when a colleague's message arrives. Wired by the CAR plugin as a background (`asyncRewake`) `Stop` hook: it waits on the session's pending-message count and exits with the wake code when the count rises. Reads one local file; exits 0 outside an enrolled session or when the session ends |
+| [`car peer-inbox-wait`](#car-peer-inbox-wait) | Wait for idle wake decisions on an enrolled session's `<pending>.wake` record |
 | [`car board-hook`](#car-board-hook) | Brief a coding-assistant session from the shared work board. Wired by the CAR plugin as a Claude Code hook: at session start it adds the briefing (at most 30 lines), and on each prompt a line when items on the current branch changed. Prints nothing without a daemon, and always exits 0 |
-| [`car collab-goal-hook`](#car-collab-goal-hook) | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), held again only after the session made progress and at most a few times per prompt; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
+| [`car collab-goal-hook`](#car-collab-goal-hook) | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
+| [`car session-end-hook`](#car-session-end-hook) | Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0 |
 | [`car subagent-seat-hook`](#car-subagent-seat-hook) | Give each subagent of a coding-assistant session its own CAR identity. Wired by the CAR plugin as a Claude Code hook: before a collaboration tool call it records, under the call's id, who is making it (the session or one of its subagents), which tool and which arguments, and the collaboration server serves the call only on that record; a call it did not vouch for is refused there. When a subagent stops it removes that subagent's identity. Prints nothing on stdout. Exits 2, which blocks the call, when it cannot read the event it was handed; otherwise exits 0 |
 | [`car worktree`](#car-worktree) | Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true` |
 | [`car project`](#car-project) | Manage CAR-managed projects (a named, git-backed workspace CAR creates for you — no repo to pick) |
@@ -267,7 +271,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car fleet`](#car-fleet) | What every CAR instance you can reach can do — agents, capabilities and models across the fleet — and whether this machine takes coding subtasks farmed out by peers (`car fleet enroll`). Needs a running daemon |
 | [`car machine`](#car-machine) | What coding sessions left on this machine: Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the session that made it or marked unattributed. Needs a running daemon (`car doctor` shows a summary without one) |
 | [`car mp`](#car-mp) | Multiplayer development: a work item moves Build → Improve → Polish through different developers before it merges, each stage a coder session on its owner's machine with the engine they choose. Needs a running daemon and a shared git remote |
-| [`car sessions`](#car-sessions) | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one. Read-only |
+| [`car sessions`](#car-sessions) | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec |
 | [`car work`](#car-work) | The history of one piece of work across sessions, assistants and heal attempts: `show <ref>` prints its card (wall clock, agent execution, time waiting on you, agents, machines, timeline, verified), `list` the work sessions were linked to recently. Reads transcripts into the work-pattern store and the forge with gh or az; writes only the store |
 | [`car report`](#car-report) | The daily operating report: `day` prints one day's coverage, agent execution, concurrency, human attention, verified and blocked work, overnight progress and cost per landed change, then what deserves attention today with its evidence, and scores yesterday's recommendations. Reads transcripts into the work-pattern store and the board through the running daemon; writes the store and today's recommendations, nothing else |
 | [`car claude`](#car-claude) | Start Claude Code as a CAR-supervised collaboration session. Enrolls a per-session agent bound to the work context `car auth resolve` names for this directory, hands its identity to the CAR plugin's collaboration tools, runs `claude` in this terminal, and removes the agent when it exits. Arguments after `--` go to `claude`. Needs a running daemon. Launch options and the reset point come from sessions.toml (`car sessions settings --explain`); with none set, the `claude` command line is unchanged |
@@ -290,6 +294,9 @@ Usage: car beads <COMMAND>
 
 Commands:
   index         Enroll repositories and designate Grace's root-agent identity
+  enrollment    Show the currently enrolled repositories and root agent
+  enroll        Add one repository without replacing other enrolled repositories or root agent
+  unenroll      Remove one enrolled repository without changing other repositories or root agent
   rebuild       Replace the derived index by reading every enrolled repository
   list          List indexed work, with optional filters
   get           Show a bead and its source file
@@ -318,6 +325,45 @@ Options:
       --repos <REPOS>            JSON array of {project,path} repository roots
       --root-agent <ROOT_AGENT>
   -h, --help                     Print help
+```
+
+#### car beads enrollment
+
+```text
+Show the currently enrolled repositories and root agent
+
+Usage: car beads enrollment
+
+Options:
+  -h, --help  Print help
+```
+
+#### car beads enroll
+
+```text
+Add one repository without replacing other enrolled repositories or root agent
+
+Usage: car beads enroll [OPTIONS] --project <PROJECT> --path <PATH>
+
+Options:
+      --project <PROJECT>
+      --path <PATH>
+      --root-agent <ROOT_AGENT>
+  -h, --help                     Print help
+```
+
+#### car beads unenroll
+
+```text
+Remove one enrolled repository without changing other repositories or root agent
+
+Usage: car beads unenroll <PROJECT>
+
+Arguments:
+  <PROJECT>
+
+Options:
+  -h, --help  Print help
 ```
 
 #### car beads rebuild
@@ -757,6 +803,9 @@ Options:
       --model <MODEL>
           Pin the inference model for this session
 
+      --auditor-model <AUDITOR_MODEL>
+          Pin the independent audit model for this session
+
       --max-iterations <MAX_ITERATIONS>
           Set an explicit operator iteration cap. The default is unbounded; 0 is unbounded. A capped
           run ends `budget_exhausted`, naming usage and cap
@@ -799,6 +848,62 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+### car code-room
+
+```text
+Add a named native coder to one collaboration with a local model
+
+Usage: car code-room [OPTIONS] --room <ROOM> --repo <REPO> --model <MODEL>
+
+Options:
+      --room <ROOM>
+          Exact handle of the collaboration the coder is allowed to read and answer
+      --repo <REPO>
+          Git repository the coder may work in
+      --model <MODEL>
+          Coding model to pin for every run. On-device by default
+      --auditor-model <AUDITOR_MODEL>
+          Independent audit model to pin for every run
+      --contract-file <CONTRACT_FILE>
+          Owner-supplied outcome contract used for work in this seat
+      --name <NAME>
+          Distinct name the coder uses in the collaboration
+      --seat <SEAT>
+          Stable identifier for an additional seat in this collaboration
+      --room-member-asks <ROOM_MEMBER_ASKS>
+          Allow directed coding asks from other members of this room [possible values: on, off]
+      --max-asks-per-hour <MAX_ASKS_PER_HOUR>
+          Maximum number of distinct coding asks this seat may start per hour
+      --offer-coding
+          Offer this seat to automatic coding work assignment in the room
+      --monthly-inference-usd <MONTHLY_INFERENCE_USD>
+          Use daemon inference with these two model pins and a per-seat monthly USD limit
+      --subscription-model <SUBSCRIPTION_MODEL>
+          Use a subscription to write code on this Mac. Use claude-code:MODEL for Claude Code
+      --as-host
+          Present CAR's local host credential for an unattended owner deployment
+  -h, --help
+          Print help
+```
+
+### car code-room-ask
+
+```text
+Give a coding ask to an eligible seat in a collaboration
+
+Usage: car code-room-ask [OPTIONS] --room <ROOM> --repo <REPO> --intent <INTENT>
+
+Options:
+      --room <ROOM>            Collaboration handle
+      --repo <REPO>            Local checkout of the Git repository to match
+      --intent <INTENT>        Coding task
+      --resource <RESOURCE>    Require a specific inference resource class [possible values: local,
+      subscription, remote]
+      --model <MODEL>          Require an exact coding model ID
+      --client-id <CLIENT_ID>  Reuse this identifier when retrying the same ask
+  -h, --help                   Print help
 ```
 
 ### car coder-ab
@@ -1416,11 +1521,12 @@ Export the owner's record of what each agent did and who approved it
 Usage: car audit <COMMAND>
 
 Commands:
-  export  Export what each agent did and what was approved, by whom and when, as one JSON document.
-  Joins the per-client event journals, the permission approvals and rejections in approvals.jsonl,
-  the host approvals with their resolvers, and the policy denials. Run content is redacted. States
-  the earliest record it holds and each journal's hash chain status; it does not switch hash
-  chaining on. Works with the daemon down
+  export  Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV
+  with an export hash chain and companion manifest. Joins the per-client event journals, the
+  permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers,
+  and the policy denials. Run content is redacted. States the earliest record it holds and each
+  journal's hash chain status. Works with the daemon down
+  verify  Verify the tamper-evident hash chain of an exported audit file and its companion manifest
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1430,20 +1536,53 @@ Options:
 #### car audit export
 
 ```text
-Export what each agent did and what was approved, by whom and when, as one JSON document. Joins the
-per-client event journals, the permission approvals and rejections in approvals.jsonl, the host
-approvals with their resolvers, and the policy denials. Run content is redacted. States the earliest
-record it holds and each journal's hash chain status; it does not switch hash chaining on. Works
-with the daemon down
+Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV with an
+export hash chain and companion manifest. Joins the per-client event journals, the permission
+approvals and rejections in approvals.jsonl, the host approvals with their resolvers, and the policy
+denials. Run content is redacted. States the earliest record it holds and each journal's hash chain
+status. Works with the daemon down
 
 Usage: car audit export [OPTIONS]
 
 Options:
-      --since <SINCE>    Only records at or after this RFC 3339 time
-      --until <UNTIL>    Only records before this RFC 3339 time
-      --agent <AGENT>    Only records that name this agent
-      --output <OUTPUT>  Write the export to this new file (owner-only) instead of printing it
-  -h, --help             Print help
+      --since <SINCE>          Only records at or after this RFC 3339 time
+      --until <UNTIL>          Only records before this RFC 3339 time
+      --agent <AGENT>          Only records that name this agent
+      --principal <PRINCIPAL>  Only records attributed to this caller principal
+      --format <FORMAT>        Output format (json, jsonl, or csv) [default: json] [possible values:
+      json, jsonl, csv]
+      --output <OUTPUT>        Write the export to this new file (owner-only) instead of printing it
+      --manifest <MANIFEST>    Write the companion manifest JSON to this new file (defaults to
+      `<output>.manifest.json` when `--output` is set)
+  -h, --help                   Print help
+```
+
+#### car audit verify
+
+```text
+Verify the tamper-evident hash chain of an exported audit file and its companion manifest
+
+Usage: car audit verify [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  Path to the exported audit file (.json, .jsonl, or .csv)
+
+Options:
+      --manifest <MANIFEST>
+          Path to the companion manifest JSON (defaults to `<file>.manifest.json`)
+      --no-manifest
+          Verify the in-file hash chain without reading a companion manifest. Without
+          --expect-records or --expect-head this checks only a prefix: records removed from the end
+          go unnoticed, so the command reports `verified: false` and exits non-zero
+      --expect-records <EXPECT_RECORDS>
+          The number of records the complete export holds, from a copy you trust
+      --expect-head <EXPECT_HEAD>
+          The hash of the complete export's last record, from a copy you trust
+      --format <FORMAT>
+          Explicit export format (inferred from manifest or file extension when omitted) [possible
+          values: json, jsonl, csv]
+  -h, --help
+          Print help
 ```
 
 ### car ledger
@@ -1454,7 +1593,7 @@ Review and grade the owner's decision ledger
 Usage: car ledger <COMMAND>
 
 Commands:
-  list   List decisions, optionally filtered by class, time, and grade state
+  list   List decisions, optionally filtered by class, time, grade state, and actor
   grade  Grade the exact entry version shown by list. Reuse operation-id on retry
   help   Print this message or the help of the given subcommand(s)
 
@@ -1465,7 +1604,7 @@ Options:
 #### car ledger list
 
 ```text
-List decisions, optionally filtered by class, time, and grade state
+List decisions, optionally filtered by class, time, grade state, and actor
 
 Usage: car ledger list [OPTIONS]
 
@@ -1475,6 +1614,7 @@ Options:
       --until <UNTIL>              Unix milliseconds, inclusive
       --grade-state <GRADE_STATE>  [possible values: ungraded, good_tap, good_silence, wrong,
       undone]
+      --actor <ACTOR>              Only this actor's entries, spelled as the entry records it
       --json
   -h, --help                       Print help
 ```
@@ -1498,6 +1638,73 @@ Options:
   -h, --help                         Print help
 ```
 
+### car needs
+
+```text
+Ask a question that waits for an answer: open, show and list needs
+
+Usage: car needs <COMMAND>
+
+Commands:
+  open  Open a need with numbered options and wait for the answer with --wait
+  show  Print one need and its answer, if any
+  list  List the needs this caller can see, newest first
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car needs open
+
+```text
+Open a need with numbered options and wait for the answer with --wait
+
+Usage: car needs open [OPTIONS] --title <TITLE> --option <OPTIONS>
+
+Options:
+      --title <TITLE>
+      --detail <DETAIL>
+      --option <OPTIONS>               One answer that may be chosen. Repeat for each option, in
+      order
+      --default <DEFAULT>              The option applied when nobody answers by the deadline
+      --if-no-answer <IF_NO_ANSWER>    What happens if nobody answers, in words for the person
+      deciding
+      --deadline-secs <DEADLINE_SECS>  Seconds until the need's deadline [default: 86400]
+      --wait                           Block until the need is answered or its deadline passes,
+      across daemon restarts
+      --json
+  -h, --help                           Print help
+```
+
+#### car needs show
+
+```text
+Print one need and its answer, if any
+
+Usage: car needs show [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car needs list
+
+```text
+List the needs this caller can see, newest first
+
+Usage: car needs list [OPTIONS]
+
+Options:
+      --pending  Only needs still waiting for an answer
+      --json
+  -h, --help     Print help
+```
+
 ### car daemon
 
 ```text
@@ -1506,7 +1713,8 @@ Start the daemon server (delegates to car-server binary)
 Usage: car daemon [OPTIONS]
 
 Options:
-  -p, --port <PORT>  Port to listen on [default: 9100]
+  -p, --port <PORT>  Port to listen on. Default: the port of `CAR_DAEMON_URL`, else 9100, so a
+  lane's clients reach the daemon it starts
   -h, --help         Print help
 ```
 
@@ -1581,6 +1789,7 @@ Usage: car models <COMMAND>
 Commands:
   list                   List available models and download status
   discover               Discover models exposed by a running vLLM-MLX server
+  connect-omlx           Connect a chat model served by oMLX on this machine
   pull                   Download a model
   resource-policy        Inspect or update the local-model RAM policy
   preflight              Evaluate one local model without downloading or loading it
@@ -1614,7 +1823,8 @@ Commands:
   docs/proposals/system-one-decisions.md, Experiment 3
   benchmark              Benchmark curated models and write benchmark priors for cold-start routing
   openrouter-benchmarks  Import OpenRouter GPQA results for cold-start reasoning routes
-  openrouter-zero-cost   Check current public pricing for OpenRouter text models without a key
+  openrouter-zero-cost   Check public pricing for OpenRouter text and standard Decisions models
+  without a key
   doctor                 Report configured defaults, provider health, and modality coverage
   smoke                  Run representative live model checks across text, code, tool, vision, and
   speech
@@ -1651,6 +1861,21 @@ Usage: car models discover [OPTIONS]
 Options:
       --json  Output as JSON
   -h, --help  Print help
+```
+
+#### car models connect-omlx
+
+```text
+Connect a chat model served by oMLX on this machine
+
+Usage: car models connect-omlx [OPTIONS] <MODEL>
+
+Arguments:
+  <MODEL>  Exact model ID reported by oMLX (including any alias you configured)
+
+Options:
+      --port <PORT>  Loopback port of the oMLX server [default: 8000]
+  -h, --help         Print help
 ```
 
 #### car models pull
@@ -1963,14 +2188,15 @@ Import OpenRouter GPQA results for cold-start reasoning routes
 Usage: car models openrouter-benchmarks [OPTIONS]
 
 Options:
-      --json  Output as JSON
-  -h, --help  Print help
+      --json     Output as JSON
+      --dry-run  Read provider scores without updating routing priors
+  -h, --help     Print help
 ```
 
 #### car models openrouter-zero-cost
 
 ```text
-Check current public pricing for OpenRouter text models without a key
+Check public pricing for OpenRouter text and standard Decisions models without a key
 
 Usage: car models openrouter-zero-cost [OPTIONS]
 
@@ -2010,12 +2236,13 @@ Options:
 ```text
 Route a prompt and show which model would be selected (dry run)
 
-Usage: car models route <PROMPT>
+Usage: car models route [OPTIONS] <PROMPT>
 
 Arguments:
   <PROMPT>  Prompt to route
 
 Options:
+      --json  Show all candidates, fallbacks, and price evidence as JSON
   -h, --help  Print help
 ```
 
@@ -2118,6 +2345,8 @@ Options:
       for tasks that actually want reasoning, and pair with a larger `--max-tokens` so the model can
       both think and answer [default: off]
       --explain                    Show the recorded route and fallbacks on stderr
+      --assignment <ASSIGNMENT>    Record this delegated request in CarHost. Supply a short,
+      non-sensitive title
   -h, --help                       Print help
 ```
 
@@ -2558,31 +2787,42 @@ Usage: car board [OPTIONS]
        car board <COMMAND>
 
 Commands:
-  items      List the shared work board: what is in flight, who is driving it, and what it waits on
+  items       List the shared work board: what is in flight, who is driving it, and what it waits on
   (the coder-session monitor is plain `car board`)
-  history    One item's history: each change, the session that made it, comments
-  comment    Comment on any item on your boards, as the operator. The way to reach a session through
-  its item when its session or org cannot be messaged, such as an item a host-run Codex thread wrote
-  with no org binding. A comment never changes the item
-  claim      Take an item on an organization's shared board, as the person. It becomes yours and
+  history     One item's history: each change, the session that made it, comments
+  comment     Comment on any item on your boards, as the operator. The way to reach a session
+  through its item when its session or org cannot be messaged, such as an item a host-run Codex
+  thread wrote with no org binding. A comment never changes the item
+  claim       Take an item on an organization's shared board, as the person. It becomes yours and
   leaves everyone else's Ready
-  check-in   Check in on an item you hold, so it does not go stale
-  release    Let go of an item you hold: it is open with no owner again
-  handoff    Offer an item you hold to another member; it stays yours until they accept
-  assign     Ask a member to take an unowned item, or clear a pending assignment
-  accept     Accept a handoff or assignment that names you
-  decline    Decline a handoff or assignment that names you
-  standards  Your organization's standards document: show it, set it (an org Owner or Admin), or opt
-  out of it on this CAR
-  brief      The briefing a session starts with, for the current directory's branch
-  setup      Set an organization's sealed shared board up on Parslee. It can't be undone: from then
+  check-in    Check in on an item you hold, so it does not go stale
+  release     Let go of an item you hold: it is open with no owner again
+  handoff     Offer an item you hold to another member; it stays yours until they accept
+  assign      Ask a member to take an unowned item, or clear a pending assignment
+  accept      Accept a handoff or assignment that names you
+  decline     Decline a handoff or assignment that names you
+  transition  Change the state or note of an item you hold (or created while unowned).
+  standards   Your organization's standards document: show it, set it (an org Owner or Admin), or
+  opt out of it on this CAR
+  brief       The briefing a session starts with, for the current directory's branch
+  setup       Set an organization's sealed shared board up on Parslee. It can't be undone: from then
   on every member's CAR uses the sealed board, and items on the current board are kept on this
   device but no longer shown; move what you still need. Only a person runs this, at a terminal: it
   asks them to type the organization
-  reconcile  Make a project's board follow its code host (opt-in). The daemon then marks items done
-  or abandoned when their PR merges or is abandoned, moves them to review when a PR opens, and opens
-  and closes a "main is red" incident per failing pipeline, every few minutes
-  help       Print this message or the help of the given subcommand(s)
+  settle-pr   Settle the work cards whose `refs.pr` names a GitHub pull request, as the person:
+  `done` once it merged, `abandoned` once it closed without merging (not a card another card is
+  blocked by, and none when the board lists only part of its cards). Asks GitHub once. Only a card
+  you hold, or one you created that nobody holds, can change; the rest are listed with the reason.
+  Policies and findings are never settled. `scripts/pr-land.sh` runs this after it merges a pull
+  request
+  reconcile   Make a project's board follow its code host (opt-in). On a board kept on this device,
+  the daemon then marks items done or abandoned when their PR merges or is abandoned, moves them to
+  review when a PR opens, and opens and closes a "main is red" incident per failing pipeline, every
+  few minutes. On an organization's sealed board it changes no item's state: it only adds a signed
+  PR-outcome note to items that name a PR, and only when the organization lists a code-host account
+  this CAR holds, so `add --org` is refused for a sealed board without one. The session-end sweep
+  and `car board settle-pr` settle cards there
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
       --repo <REPO>
@@ -2658,9 +2898,14 @@ Arguments:
   <ID>
 
 Options:
-      --check-in-hours <CHECK_IN_HOURS>  How often you promise to check in, in hours (default 24)
+      --check-in-hours <CHECK_IN_HOURS>
+          How often you promise to check in, in hours (default 24)
+      --force
+          Take it even though unfinished work blocks it. Only the item's creator or an org Admin may
       --org <ORG>
-  -h, --help                             Print help
+
+  -h, --help
+          Print help
 ```
 
 #### car board check-in
@@ -2757,6 +3002,24 @@ Options:
   -h, --help       Print help
 ```
 
+#### car board transition
+
+```text
+Change the state or note of an item you hold (or created while unowned).
+
+Usage: car board transition [OPTIONS] --state <STATE> <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --state <STATE>            open, in_progress, waiting, review, done, abandoned.
+      --note <NOTE>              Current state summary (at most 1 KB).
+      --waiting-on <WAITING_ON>  Who or what the item waits on (pass empty string to clear).
+      --org <ORG>                An organization this CAR holds a login for (default: personal).
+  -h, --help                     Print help
+```
+
 #### car board standards
 
 ```text
@@ -2806,12 +3069,35 @@ Options:
   -h, --help       Print help
 ```
 
+#### car board settle-pr
+
+```text
+Settle the work cards whose `refs.pr` names a GitHub pull request, as the person: `done` once it
+merged, `abandoned` once it closed without merging (not a card another card is blocked by, and none
+when the board lists only part of its cards). Asks GitHub once. Only a card you hold, or one you
+created that nobody holds, can change; the rest are listed with the reason. Policies and findings
+are never settled. `scripts/pr-land.sh` runs this after it merges a pull request
+
+Usage: car board settle-pr [OPTIONS] <PR>
+
+Arguments:
+  <PR>  The pull request's GitHub link, or `owner/name#N`
+
+Options:
+      --org <ORG>  One organization's board (default: every organization this CAR holds a login for)
+  -h, --help       Print help
+```
+
 #### car board reconcile
 
 ```text
-Make a project's board follow its code host (opt-in). The daemon then marks items done or abandoned
-when their PR merges or is abandoned, moves them to review when a PR opens, and opens and closes a
-"main is red" incident per failing pipeline, every few minutes
+Make a project's board follow its code host (opt-in). On a board kept on this device, the daemon
+then marks items done or abandoned when their PR merges or is abandoned, moves them to review when a
+PR opens, and opens and closes a "main is red" incident per failing pipeline, every few minutes. On
+an organization's sealed board it changes no item's state: it only adds a signed PR-outcome note to
+items that name a PR, and only when the organization lists a code-host account this CAR holds, so
+`add --org` is refused for a sealed board without one. The session-end sweep and `car board
+settle-pr` settle cards there
 
 Usage: car board reconcile <COMMAND>
 
@@ -3001,18 +3287,52 @@ Options:
 ### car peer-inbox-wait
 
 ```text
-Start a turn in an idle Claude Code session when a colleague's message arrives. Wired by the CAR
-plugin as a background (`asyncRewake`) `Stop` hook: it waits on the session's pending-message count
-and exits with the wake code when the count rises. Reads one local file; exits 0 outside an enrolled
-session or when the session ends
+Wait for idle wake decisions on an enrolled session's `<pending>.wake` record.
+
+In default Claude Code `Stop` hook mode (`asyncRewake`), waits until the wake count rises and exits
+with `--wake-exit` (default 2, with text on stderr). Exits 0 immediately on Antigravity synchronous
+`Stop` hooks, when a live session wake bridge owns `<pending>.bridge`, outside an enrolled session,
+or when the session ends.
+
+With `--json`, `--watch`, `--session`, `--pid`, `--after-seq`, or `--timeout-secs`, runs in non-hook
+mode (no stdin read): `--json` emits one v1 JSON wake event on stdout and exits 0 (usable directly
+as a reactive background command in Antigravity), and `--watch` streams newline-delimited v1 JSON
+wake events for external hosts/orchestrators.
 
 Usage: car peer-inbox-wait [OPTIONS]
 
 Options:
-      --wake-exit <WAKE_EXIT>  Exit code for the wake. Claude Code wakes on 2, but so does any clap
-      usage error, so the plugin asks for a distinct code and its shell wrapper turns only that one
-      into 2 (car#5081). Defaults to 2 for a caller that runs the bare command [default: 2]
-  -h, --help                   Print help
+      --wake-exit <WAKE_EXIT>
+          Exit code for the wake in plain text / hook mode. Claude Code wakes on 2, but so does any
+          clap usage error, so the plugin asks for a distinct code and its shell wrapper turns only
+          that one into 2 (car#5081). Ignored when `--json` or `--watch` is set (those exit 0)
+
+          [default: 2]
+
+      --session <SESSION>
+          Watch a specific enrolled session id (`<CAR_HOME>/run/<id>.pending.wake`) instead of
+          walking the current process tree
+
+      --pid <PID>
+          Watch the enrolled session owned by this assistant process id (`<CAR_HOME>/run/<id>.pid`).
+          Waits for enrollment while the process stays alive
+
+      --after-seq <AFTER_SEQ>
+          Wake immediately if `<pending>.wake` already has `seq > AFTER_SEQ`, avoiding races between
+          turns
+
+      --json
+          Emit a v1 JSON wake event on stdout and exit 0 (skips stdin)
+
+      --watch
+          Stream newline-delimited v1 JSON wake events on stdout until the session ends or
+          `--timeout-secs` elapses (skips stdin, exits 0)
+
+      --timeout-secs <TIMEOUT_SECS>
+          Stop waiting quietly with exit 0 after this many seconds
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 ### car board-hook
@@ -3033,12 +3353,28 @@ Options:
 ```text
 Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a
 Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on
-this session, it holds the stop with what to do (`collab.goal.next`), held again only after the
-session made progress and at most a few times per prompt; at session start and on each prompt it
-adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and
-always exits 0
+this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that
+work differs from the last list it held on or the empty list it last saw, however many prompts
+arrive, and at most a few times between prompts; at session start and on each prompt it adds a line
+saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits
+0
 
 Usage: car collab-goal-hook
+
+Options:
+  -h, --help  Print help
+```
+
+### car session-end-hook
+
+```text
+Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired
+by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as
+that session only, so its person and their other sessions stay members. Claude Code's `/clear` and
+`/resume` keep the session running and leave nothing. Acts only for the session enrolled under the
+assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0
+
+Usage: car session-end-hook
 
 Options:
   -h, --help  Print help
@@ -3107,7 +3443,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3178,7 +3516,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3244,7 +3584,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3288,7 +3630,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3306,13 +3650,16 @@ Free leases whose holder process is gone (clean slots only, unless --archive-dir
 Usage: car worktree reclaim [OPTIONS]
 
 Options:
-      --repo <DIR>     Any path inside the repository (default: the current directory)
-      --archive-dirty  Also free dead holders' dirty slots: save the work first (tag
+      --repo <DIR>                   Any path inside the repository (default: the current directory)
+      --archive-dirty                Also free dead holders' dirty slots: save the work first (tag
       `archive/wt/...` plus `<parent>/<repo>-archive/<name>/`), then reset the slot to a clean
       detached base. A failed save leaves it as it is
-      --base <REF>     Reset archived slots to this ref (default: origin/HEAD's target, else
-      origin/main; with no origin, the main checkout's branch or commit)
-  -h, --help           Print help
+      --archive-dirty-after <HOURS>  With --archive-dirty, save and free a dead holder's dirty slot
+      only once nothing in it has changed for this many hours; a slot edited more recently stays
+      leased. Without it, --archive-dirty acts at once
+      --base <REF>                   Reset archived slots to this ref (default: origin/HEAD's
+      target, else origin/main; with no origin, the main checkout's branch or commit)
+  -h, --help                         Print help
 
 Turn the pool on for a repo by committing .car/worktree-pool.toml with `enabled = true`.
 
@@ -3336,7 +3683,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3405,7 +3754,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3461,7 +3812,9 @@ longest idle first, whose work is clean, idle that long and pushed: every commit
 is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
-slot's build output stay. `status` lists a released branch for a day, and its
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3577,6 +3930,8 @@ Commands:
   list      List registered in-daemon agents
   publish   Register your flagship assistant as your agent in Parslee, in every organization you
   belong to, and publish what it can do there
+  create    Create a custom agent account in a Parslee organization and register an externally
+  generated Ed25519 public key for it
   where     Show where a declarative or supervised agent's files live
   external  Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which
   binary each resolved to, and whether it can actually run
@@ -3662,6 +4017,24 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+#### car agent create
+
+```text
+Create a custom agent account in a Parslee organization and register an externally generated Ed25519
+public key for it
+
+Usage: car agent create [OPTIONS] --org <ORG> --name <NAME> --public-key <PUBLIC_KEY>
+
+Options:
+      --org <ORG>                Organization id to create the custom agent in
+      --name <NAME>              Display name for the custom agent account
+      --public-key <PUBLIC_KEY>  Base64url-encoded 32-byte Ed25519 public key generated on the
+      agent's host
+      --label <LABEL>            Optional label for the registered key
+      --json                     Emit the created agent and key registration as JSON
+  -h, --help                     Print help
 ```
 
 #### car agent where
@@ -3779,6 +4152,11 @@ Options:
       --headed           Launch a visible Chromium window instead of headless. Intended for
       interactive flows (first-time auth, 2FA, captcha) where a human completes a step mid-script
       before the automation runs headless against the captured session
+      --handoff          Hand the filled page to a person: run the script in a visible window
+      without the automation flag and, when every step succeeded, leave that window open and return.
+      CAR submits nothing and no longer controls the window; the trace gains `handoff: {pid, url,
+      profile_dir}`. A failed step closes the window and exits 1. The next CAR browser launch cleans
+      the browser up after the person closes its window (macOS and Linux)
       --pretty           Output trace as pretty JSON instead of compact
   -h, --help             Print help
 ```
@@ -3949,6 +4327,10 @@ Commands:
   switch-org      Switch the account's active organization by id (e.g. `org_parslee`)
   accounts        List all stored Parslee logins (active marked)
   switch-account  Switch the active Parslee login by account id
+  token           Print the local daemon's token, for a raw HTTP or WebSocket client
+  (`CAR_AUTH_TOKEN`, or a client's bearer field). The value is a full daemon credential: anything
+  holding it acts as you. `car-mcp` and the SDKs read it themselves and need nothing. Refused inside
+  a supervised agent, and when the daemon runs with `--no-auth`
   help            Print this message or the help of the given subcommand(s)
 
 Options:
@@ -4042,14 +4424,26 @@ Options:
 #### car auth resolve
 
 ```text
-Show which organization a session started in this directory would use, and why — or why none can be
+Show which organization a session started in this directory would use, and why — or why none can be.
+
+Sources apply in order: an explicit choice, the repository, your default org, then personal work.
+The repository is its `.car/config.toml` `[organization] id = "<org>"`, or `[organization] personal
+= true` for your own repository, or else the CAR org its `origin` owner is mapped to in `<state
+root>/code-hosts.toml` (`[organizations] "github.com/acme" = "org_acme"`). A personal declaration is
+refused, with the origin owner it judged, unless the repository has no `origin` or its owner is the
+account `gh` is signed in as on that host and no mapping names it.
 
 Usage: car auth resolve [OPTIONS]
 
 Options:
-      --org <ORG>  Preview an explicit org choice
-      --personal   Preview explicitly personal (org-less) work
-  -h, --help       Print help
+      --org <ORG>
+          Preview an explicit org choice
+
+      --personal
+          Preview explicitly personal (org-less) work
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 #### car auth switch-org
@@ -4092,6 +4486,20 @@ Arguments:
 Options:
       --api-base <API_BASE>  Parslee API base URL override
   -h, --help                 Print help
+```
+
+#### car auth token
+
+```text
+Print the local daemon's token, for a raw HTTP or WebSocket client (`CAR_AUTH_TOKEN`, or a client's
+bearer field). The value is a full daemon credential: anything holding it acts as you. `car-mcp` and
+the SDKs read it themselves and need nothing. Refused inside a supervised agent, and when the daemon
+runs with `--no-auth`
+
+Usage: car auth token
+
+Options:
+  -h, --help  Print help
 ```
 
 ### car permissions
@@ -4284,6 +4692,11 @@ Commands:
   there. While a watcher is granted, a daemon or `car` older than this release reading the same
   state treats agent-permissions.json as damaged (it asks before every gated call); withdraw the
   grant before downgrading
+  answer-for-me   Pick one of your running coding sessions to answer for you (`--off` unpicks it).
+  Mail sent to you reaches your own CAR and only the sessions you picked; no session is picked until
+  you pick one. A pick names the running session, so a later session in the same seat must be picked
+  again. A session can't run this for itself. With no session, lists your running sessions and which
+  of them answers for you
   collab-guests   Let your coding sessions that work for another organization take part in one of
   your collaborations, or (`--off`) stop them. Two people opt in: whoever started the collaboration
   (running this allows GUEST_ORG for everyone in it) and you, for your own sessions (running this
@@ -4391,6 +4804,32 @@ Options:
   -y, --yes   Don't ask. CAR's local host key is then not used, so the daemon refuses the change;
   use the CAR app, or run it in your terminal and answer yes
   -h, --help  Print help
+```
+
+#### car approvals answer-for-me
+
+```text
+Pick one of your running coding sessions to answer for you (`--off` unpicks it). Mail sent to you
+reaches your own CAR and only the sessions you picked; no session is picked until you pick one. A
+pick names the running session, so a later session in the same seat must be picked again. A session
+can't run this for itself. With no session, lists your running sessions and which of them answers
+for you
+
+Usage: car approvals answer-for-me [OPTIONS] [SESSION]
+
+Arguments:
+  [SESSION]  The session's id, or its name as `collab.who` lists it. Leave it out to list your
+  running sessions instead
+
+Options:
+      --off       Unpick: the session stops getting mail sent to you
+      --in <ORG>  The organization to pick it in, when it isn't your default organization
+  -y, --yes       Don't ask. CAR's local host key is then not used, so the daemon refuses the
+  change; use the CAR app, or run it in your terminal and answer yes
+      --as-host   Present the host key of the CAR home `CAR_HOME` names, without asking: for a
+      program that started its own daemon in its own CAR home. Refused without `CAR_HOME`, for this
+      user's own CAR home, and in a process CAR launched as a supervised agent
+  -h, --help      Print help
 ```
 
 #### car approvals collab-guests
@@ -5898,6 +6337,8 @@ Commands:
   list       List every scheduled task record and what runs it (os, daemon, orphaned, or none), with
   its last run
   remove     Remove a scheduled command: drops any OS schedule and deletes the task
+  update     Change the command or working directory of one durable schedule, or reinstall its OS
+  job unchanged, keeping its id, cadence and run history
   reconcile  Reconcile OS schedules against the task store, reaping orphans
   help       Print this message or the help of the given subcommand(s)
 
@@ -5975,6 +6416,39 @@ Options:
   -h, --help  Print help
 ```
 
+#### car schedule update
+
+```text
+Change the command or working directory of one durable schedule, or reinstall its OS job unchanged,
+keeping its id, cadence and run history.
+
+With nothing to change, the task's own OS job is reinstalled for the command its record names. The
+record must still hold the command its installed job pins; if it was changed since, check the
+command the refusal shows and pass its digest with `--expect-digest`. A failed install puts the
+prior command and OS job back.
+
+Usage: car schedule update [OPTIONS] <ID> [-- <COMMAND>...]
+
+Arguments:
+  <ID>
+          Task id, or the full OS label
+
+  [COMMAND]...
+          New program and arguments, after `--`, e.g. `car schedule update <id> -- /usr/bin/rsync -a
+          src dst`
+
+Options:
+      --working-dir <WORKING_DIR>
+          New working directory for the command
+
+      --expect-digest <HEX>
+          Digest the stored command must have for the update to apply. Default: the digest its
+          installed OS job pins
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
 #### car schedule reconcile
 
 ```text
@@ -6031,13 +6505,17 @@ Options:
 ```text
 Validate a registry directory (index.json + manifests + schema). This is the registry CI gate
 
-Usage: car registry validate <DIR>
+Usage: car registry validate [OPTIONS] <DIR>
 
 Arguments:
   <DIR>  Path to the registry directory containing `index.json` and `schema/index.schema.json`
 
 Options:
-  -h, --help  Print help
+      --trusted-keys <TRUSTED_KEYS>  Trusted publisher keys (base64 ed25519 public keys, the
+      manifest's `[publisher].key_id` form), comma-separated or repeated. Every `audience:public`
+      row must be signed by one of them; with none, every public row is refused. Pass it from
+      outside the tree being validated, so a change cannot trust its own key
+  -h, --help                         Print help
 ```
 
 #### car registry schema
@@ -6063,22 +6541,25 @@ running daemon
 Usage: car fleet <COMMAND>
 
 Commands:
-  show      Every agent, capability, and model across this daemon and every CAR instance it can
+  show         Every agent, capability, and model across this daemon and every CAR instance it can
   reach
-  worker    Show whether this machine takes coding subtasks farmed out by peers
-  enroll    Enroll this machine as a fleet worker for the named repositories
-  build     Build the Cargo project on an available device
-  test      Test the Cargo project on an available device
-  sessions  Every supervised session on this machine and on every other device signed in to your
+  roster       Read the live collaboration roster here and on the named paired devices
+  verify-sync  Read a fresh Sync settings observation from this Mac's CarHost and optionally a
+  paired Mac
+  worker       Show whether this machine takes coding subtasks farmed out by peers
+  enroll       Enroll this machine as a fleet worker for the named repositories
+  build        Build the Cargo project on an available device
+  test         Test the Cargo project on an available device
+  sessions     Every supervised session on this machine and on every other device signed in to your
   Parslee account
-  start     Start a session on any of your devices
-  stop      Stop a session on any of your devices
-  restart   Restart a session on any of your devices
-  logs      Print the recent output of a session on any of your devices
-  withdraw  Stop taking work from peers. Keeps the repository list for next time
-  run       Run one coding goal across the fleet: decompose it, place the independent subtasks on
+  start        Start a session on any of your devices
+  stop         Stop a session on any of your devices
+  restart      Restart a session on any of your devices
+  logs         Print the recent output of a session on any of your devices
+  withdraw     Stop taking work from peers. Keeps the repository list for next time
+  run          Run one coding goal across the fleet: decompose it, place the independent subtasks on
   the instances that have this repository, and gate the reassembly **here**
-  help      Print this message or the help of the given subcommand(s)
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -6096,6 +6577,35 @@ Options:
       --local                    Only this instance — skip the network entirely
       --timeout-ms <TIMEOUT_MS>  Per-peer deadline in milliseconds (default 10000)
   -h, --help                     Print help
+```
+
+#### car fleet roster
+
+```text
+Read the live collaboration roster here and on the named paired devices
+
+Usage: car fleet roster [OPTIONS] --org <ORG> <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  Full collaboration ID
+
+Options:
+      --org <ORG>         Organization ID for the collaboration
+      --device <DEVICES>  Name or public key of a paired device. Repeat for more devices
+  -h, --help              Print help
+```
+
+#### car fleet verify-sync
+
+```text
+Read a fresh Sync settings observation from this Mac's CarHost and optionally a paired Mac
+
+Usage: car fleet verify-sync [OPTIONS] --build <BUILD>
+
+Options:
+      --device <DEVICE>  Paired device name or device ID. Omit to check only this Mac
+      --build <BUILD>    Exact build ID expected on every app and daemon
+  -h, --help             Print help
 ```
 
 #### car fleet worker
@@ -6331,8 +6841,13 @@ Commands:
   unattributed
   leftovers  What ended coding sessions made that still exists, with sizes, and which of it would be
   offered for removal (stopped containers and anonymous volumes nothing uses). Running containers
-  and named volumes are never offered. Also lists the folders of coder runs with each one's size,
-  last write and whether it is safe to reclaim; folders are reported only, never removed
+  and named volumes are never offered. Also lists the folders of coder runs and CAR Link
+  `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders
+  are reported only here (use `car machine reclaim` to remove safe folders)
+  reclaim    Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the
+  shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits
+  on a remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept
+  and why
   help       Print this message or the help of the given subcommand(s)
 
 Options:
@@ -6357,8 +6872,9 @@ Options:
 ```text
 What ended coding sessions made that still exists, with sizes, and which of it would be offered for
 removal (stopped containers and anonymous volumes nothing uses). Running containers and named
-volumes are never offered. Also lists the folders of coder runs with each one's size, last write and
-whether it is safe to reclaim; folders are reported only, never removed
+volumes are never offered. Also lists the folders of coder runs and CAR Link `incident-*` checkouts
+with each one's size, last write and whether it is safe to reclaim; folders are reported only here
+(use `car machine reclaim` to remove safe folders)
 
 Usage: car machine leftovers [OPTIONS]
 
@@ -6369,6 +6885,24 @@ Options:
       Never a running container, a named volume or anything of a live session
       --yes                With --remove: do not ask
   -h, --help               Print help
+```
+
+#### car machine reclaim
+
+```text
+Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the shared
+safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a
+remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept and why
+
+Usage: car machine reclaim [OPTIONS]
+
+Options:
+      --dry-run                      Report what would be reclaimed or kept without removing
+      anything
+      --idle-minutes <IDLE_MINUTES>  Minutes a folder must go unwritten before it is considered idle
+      [default: 60]
+      --json                         Print the reclaim report JSON
+  -h, --help                         Print help
 ```
 
 ### car mp
@@ -6543,7 +7077,7 @@ Options:
 ```text
 Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context,
 compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to
-one. Read-only
+one; `relaunch` starts a dead session again from its saved launch spec
 
 Usage: car sessions <COMMAND>
 
@@ -6562,6 +7096,25 @@ Commands:
   settings  Show the sessions.toml settings that apply to a session, or to a role and vendor. Reads
   ~/.car/sessions.toml, then the project's .car/sessions.toml; within each, `[defaults]`,
   `[kind.<kind>]`, `[role.<role>]`, `[vendor.<vendor>]`; the last section that sets a key wins
+  relaunch  Relaunch a dead `car claude` or `car codex` session from its saved launch spec. Refuses
+  while the recorded process or its process group is still alive, and guards against concurrent or
+  late launches with an exclusive lock and claim token. Resumes the same conversation by default
+  (`--resume`); pass `--fresh` to start a fresh conversation with the same role, settings and
+  arguments
+  end       End one of your running `car claude` or `car codex` sessions on this machine. CAR sends
+  SIGTERM to the session's launcher, which ends the assistant and releases the session's seat as it
+  does on any exit. Only your own CAR may do this, and only while the launcher is still the process
+  CAR recorded when the session started. Exits 0 once the session has ended, 3 when it was asked to
+  end but is still closing
+  tick      Evaluate session freshness rules (warn, hand off, retire) for supervised/background
+  sessions under the per-session flock guard, `(pid, start_time)` birth binding, `holds_command`
+  gate and inbox fence. Explicitly refuses interactive terminal sessions that lack a vendor input
+  barrier
+  handoff   Create a hand off record for a supervised/background session (or cancel an unstarted
+  hand off record with `--cancel`). Refuses interactive terminal sessions without a vendor input
+  barrier
+  ack       Acknowledge a hand off record and its SHA-256 hash from a live successor session so the
+  predecessor's end guard can verify readiness
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -6662,6 +7215,94 @@ Options:
   -h, --help             Print help
 ```
 
+#### car sessions relaunch
+
+```text
+Relaunch a dead `car claude` or `car codex` session from its saved launch spec. Refuses while the
+recorded process or its process group is still alive, and guards against concurrent or late launches
+with an exclusive lock and claim token. Resumes the same conversation by default (`--resume`); pass
+`--fresh` to start a fresh conversation with the same role, settings and arguments
+
+Usage: car sessions relaunch [OPTIONS] <SESSION>
+
+Arguments:
+  <SESSION>  The session id whose launch spec to relaunch
+
+Options:
+      --fresh  Start a fresh conversation instead of resuming the original one
+  -h, --help   Print help
+```
+
+#### car sessions end
+
+```text
+End one of your running `car claude` or `car codex` sessions on this machine. CAR sends SIGTERM to
+the session's launcher, which ends the assistant and releases the session's seat as it does on any
+exit. Only your own CAR may do this, and only while the launcher is still the process CAR recorded
+when the session started. Exits 0 once the session has ended, 3 when it was asked to end but is
+still closing
+
+Usage: car sessions end [OPTIONS] <SESSION>
+
+Arguments:
+  <SESSION>  The session id, as `car sessions status` and `collab.who` list it
+
+Options:
+      --in-org <ORG>  The organization the session works for, when you have more than one
+  -h, --help          Print help
+```
+
+#### car sessions tick
+
+```text
+Evaluate session freshness rules (warn, hand off, retire) for supervised/background sessions under
+the per-session flock guard, `(pid, start_time)` birth binding, `holds_command` gate and inbox
+fence. Explicitly refuses interactive terminal sessions that lack a vendor input barrier
+
+Usage: car sessions tick [OPTIONS]
+
+Options:
+      --dry-run  Evaluate rules and log intents without signalling, fencing, or creating hand off
+      records
+      --json     Emit decisions as one JSON document
+  -h, --help     Print help
+```
+
+#### car sessions handoff
+
+```text
+Create a hand off record for a supervised/background session (or cancel an unstarted hand off record
+with `--cancel`). Refuses interactive terminal sessions without a vendor input barrier
+
+Usage: car sessions handoff [OPTIONS] <TARGET>
+
+Arguments:
+  <TARGET>  Session id to hand off, or session id / record path with `--cancel`
+
+Options:
+      --cancel  Cancel a pending hand off record when no launcher, successor or argv holder remains
+      and nothing has moved
+      --json    Emit the result as JSON
+  -h, --help    Print help
+```
+
+#### car sessions ack
+
+```text
+Acknowledge a hand off record and its SHA-256 hash from a live successor session so the
+predecessor's end guard can verify readiness
+
+Usage: car sessions ack [OPTIONS] <RECORD> <HASH>
+
+Arguments:
+  <RECORD>  Session id or path of the hand off record
+  <HASH>    SHA-256 hex digest from the hand off prompt
+
+Options:
+      --successor <SUCCESSOR>  Successor session id (defaults to CAR_SESSION_ID or current pid)
+  -h, --help                   Print help
+```
+
 ### car work
 
 ```text
@@ -6674,12 +7315,13 @@ Usage: car work <COMMAND>
 
 Commands:
   show  One piece of work's card: wall clock (union of attempt time), agent execution (each
-  attempt's executing time, summed), time waiting on a person, agents, machines, timeline
-  (initiated, attempts, waits, PR opened, merged) and its delivery: merged, deployed and verified
-  live as three states, each unknown when no record shows it. REF is #123 or 123 (a pull request,
-  else an issue), a pull request or issue URL, branch:NAME, a board item id (bi-...) or AB#123
-  list  Every piece of work a session was linked to in the last N days, most recent first, from the
-  store alone (no forge reads)
+  attempt's model time outside tool calls, summed), time in tool calls whose split is not recorded,
+  time waiting on a person, agents, machines, timeline (initiated, attempts, waits, PR opened,
+  merged) and its delivery: merged, deployed and verified live as three states, each unknown when no
+  record shows it. REF is #123 or 123 (a pull request, else an issue), a pull request or issue URL,
+  branch:NAME, a board item id (bi-...) or AB#123
+  list  Every piece of work a session was linked to in the last N days, most recent first. Reads
+  changed transcripts into the store first unless --no-collect; makes no forge reads
   help  Print this message or the help of the given subcommand(s)
 
 Options:
@@ -6689,11 +7331,12 @@ Options:
 #### car work show
 
 ```text
-One piece of work's card: wall clock (union of attempt time), agent execution (each attempt's
-executing time, summed), time waiting on a person, agents, machines, timeline (initiated, attempts,
-waits, PR opened, merged) and its delivery: merged, deployed and verified live as three states, each
-unknown when no record shows it. REF is #123 or 123 (a pull request, else an issue), a pull request
-or issue URL, branch:NAME, a board item id (bi-...) or AB#123
+One piece of work's card: wall clock (union of attempt time), agent execution (each attempt's model
+time outside tool calls, summed), time in tool calls whose split is not recorded, time waiting on a
+person, agents, machines, timeline (initiated, attempts, waits, PR opened, merged) and its delivery:
+merged, deployed and verified live as three states, each unknown when no record shows it. REF is
+#123 or 123 (a pull request, else an issue), a pull request or issue URL, branch:NAME, a board item
+id (bi-...) or AB#123
 
 Usage: car work show [OPTIONS] <REFERENCE>
 
@@ -6710,8 +7353,8 @@ Options:
 #### car work list
 
 ```text
-Every piece of work a session was linked to in the last N days, most recent first, from the store
-alone (no forge reads)
+Every piece of work a session was linked to in the last N days, most recent first. Reads changed
+transcripts into the store first unless --no-collect; makes no forge reads
 
 Usage: car work list [OPTIONS]
 

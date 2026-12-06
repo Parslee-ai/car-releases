@@ -1,7 +1,7 @@
 {% raw %}
 # CAR as an MCP server
 
-> Describes CAR **0.66.0**. Check yours with `car --version`; if it
+> Describes CAR **0.67.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 Wire CAR's graph memory, skill storage, static plan verification, and policy
@@ -119,7 +119,7 @@ them.
 |---|---|---|---|
 | `memory_add_fact` | no | `subject`, `body` | `kind`: `"pattern"` (default) or `"constraint"`. The one memory write durable over stdio. |
 | `memory_query` | **yes** | `query` | `k` (1–50) caps results. Spreading-activation retrieval, returns nodes + activation scores and `path` (`semantic` when the memory's embedder served it, else `words`). `tenant_id` optional: only that tenant's facts. |
-| `memory_update_status` | no | `body` | Session-local progress/risk status; a map slot, so a second call overwrites the first. `tenant_id` optional; on the daemon endpoint an `X-Car-Tenant-Id` header binds it, and a body value may only restate it. |
+| `memory_update_status` | no | `body` | Session-local progress/risk status; a map slot, so a second call overwrites the first. `tenant_id` optional; on the daemon endpoint only a `tenant` credential binds it (a body value may only restate that tenant, and without one a stated `tenant_id` or `X-Car-Tenant-Id` header is refused with `tenant_requires_credential`). |
 | `memory_save_knowledge` | no | `subject`, `body` | Durable *proactive* knowledge (requirements, policies, verified environment facts). Additive — a repeat `id` mints `<id>-2` rather than overwriting. In-process only over stdio (see durability section). |
 | `memory_save_procedural` | no | `subject`, `body` | Same shape as above, for procedural evidence (failed attempts, fixes, gotchas). Same in-process-only caveat. |
 | `memory_delete` | no | `id` | Deletes a fact by id, or clears a status id like `proactive-status:global`. In-process only over stdio. |
@@ -320,18 +320,19 @@ Beyond raw MCP wiring, `plugins/car/` is a working Claude Code plugin that
 bundles the MCP server with two subagents, three slash commands, and a policy
 hook — install it and you get the tools plus opinionated glue in one step.
 
-**Not installable from here today.** `plugins/car/` lives only in the CAR
-source repository, which is private — nothing in the release pipeline
-publishes it, so a `/plugin marketplace add` pointed at that repo 404s for
-every reader of this document. What's below documents what the plugin does
-and how it's laid out; treat it as a preview of what a future public
-marketplace entry would provide, not a command you can run yet. Until then,
-get the same tools with the bare `.mcp.json` config further up this page, and
-write `.car/policies/rules.toml` — CAR's `car do` reads it directly, so
-policy enforcement works without the plugin's hook.
+Install from the public release repository, not CAR's private source:
 
-Requires `car` and `car-mcp` on `PATH` from a CAR newer than v0.48.0 (the
-first release with `car policy-check-hook`, which the hook below runs).
+```text
+/plugin marketplace add Parslee-ai/car-releases
+/plugin install car@car
+```
+
+See the [Claude Code installation guide](https://car.parslee.ai/CLAUDE-CODE.md)
+for prerequisites, terminal commands, updates and troubleshooting. The plugin
+requires `car` and `car-mcp` on `PATH`; it does not install runtime binaries.
+The release publisher distributes the reviewed plugin components alongside
+this documentation. Raw MCP configuration above remains available for clients
+that do not use plugins.
 
 | Component | What it does |
 |---|---|

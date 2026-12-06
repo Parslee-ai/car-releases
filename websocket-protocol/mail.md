@@ -60,7 +60,10 @@
   `0`.
 
 #### `mail.mailboxes`
-- **Params**: `{ account_ids?: string[] }` — omit to enumerate all accounts
+- **Params**: `{ account_ids?: string[], shared_mailbox?: string }` — omit
+  `account_ids` to enumerate all accounts. `shared_mailbox` lists the folders
+  of a Microsoft 365 shared mailbox the signed-in account has delegated access
+  to, by its address (see `mail.messages`).
 - **Returns**: `{ available, backend, reason?, mailboxes: Mailbox[] }` where
   `Mailbox` is `{ account_id, name, full_name, unread, total }`
 - **Access**: requires the daemon auth token when daemon authentication is
@@ -96,7 +99,19 @@
 - **Params** (the params object *is* the `MessageQuery`; every field defaults):
   `{ account_ids?: string[], mailbox?: string | null, limit?: number (maximum
   `500`), since?: string (RFC3339), include_body?: boolean, all_mailboxes?:
-  boolean, timeout_ms?: number }`
+  boolean, timeout_ms?: number, shared_mailbox?: string }`
+- **Shared mailboxes** (Microsoft Graph backend, Windows and Linux):
+  `shared_mailbox` reads a mailbox the signed-in Microsoft 365 account has
+  delegated access to, by its address, through `/users/{address}` instead of
+  `/me`. The address must be `name@domain`; anything else is refused before
+  any request. Rows carry `msgraph-shared:` ids that keep the mailbox, so
+  `mail.message_body`, `mail.move` and `mail.categorize` reach the same
+  mailbox. A sign-in made for a shared mailbox asks for
+  `Mail.ReadWrite.Shared` as well; ordinary sign-ins do not, so a tenant that
+  bars consent to it still signs in for the account's own mail. Graph
+  refusing access (403) is `available: false` with a reason naming the
+  mailbox and what grants access. macOS refuses `shared_mailbox`: Mail sees a
+  delegated mailbox only as another account, read by its account id.
 - **Returns**: `{ available, backend, reason?, messages: MessageSummary[],
   unresolved?: UnresolvedMailbox[] }` where `MessageSummary` is `{ id,
   message_id: string | null, account_id, mailbox, subject?, sender?,
@@ -255,6 +270,32 @@
   Mail.app backend uses the daemon process's Mail Automation permission, not
   Full Disk Access. An operator who wants message bodies to require approval
   may add it via `ServerStateConfig::with_approval_gate`.
+
+#### `mail.move`
+- **Params**: `{ message_id: string, destination: string }` — `message_id` is
+  an `id` from a `mail.messages` row; `destination` is a well-known folder
+  (`inbox`, `archive`, `deleteditems`, `junkemail`, `drafts`, `sentitems`), a
+  folder's `full_name` from `mail.mailboxes`, or its display name. A blank
+  destination is refused.
+- **Returns**: `{ available, backend, reason?, moved: boolean, id: string |
+  null }`. Microsoft Graph gives a moved message a new id; `id` is that new
+  id, and the old one no longer reads the message.
+- **Access**: a mutation. It requires the daemon auth token when daemon
+  authentication is enabled and **is** in the default per-call
+  approval-transport gate. Microsoft Graph backend only (Windows and Linux);
+  macOS answers with an `unavailable` error and touches nothing.
+
+#### `mail.categorize`
+- **Params**: `{ message_id: string, categories: string[] }` — replaces the
+  message's categories; an empty list clears them. A blank name is refused.
+  Names need not already be in the mailbox's category list.
+- **Returns**: `{ available, backend, reason?, categorized: boolean,
+  categories: string[] }`, the categories Graph reports afterwards.
+- **Access**: a mutation. It requires the daemon auth token when daemon
+  authentication is enabled and **is** in the default per-call
+  approval-transport gate. Microsoft Graph backend only (Windows and Linux);
+  macOS answers with an `unavailable` error, because Apple Mail has no
+  categories.
 
 #### `mail.send`
 - **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending.

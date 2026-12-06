@@ -47,6 +47,8 @@ ASSISTANT.md documents `car do` and its tools; `car-mcp` (built from the
 - [CLI reference](https://car.parslee.ai/CLI.md): the `car` command surface — `do`, `code`, `board`, `image`, `video`, `speech`, `voice`, `auth`, `project`, `agent`, `install`, `browse`, `schedule`, `health`, `doctor`, `update`, `purge`, and the rest.
 - [Flagship assistant](https://car.parslee.ai/ASSISTANT.md): what `car do` is and the tool surface it runs with (browser control, image/video/speech generation, file I/O, shell, memory, web search, and more).
 - [MCP server](https://car.parslee.ai/MCP.md): installing and wiring `car-mcp` into an MCP-aware client (Claude Desktop, Cursor, etc.) — stateless tools only (memory, skills, static verification); no execution or the assistant's tools.
+- [Coding-tool integrations](https://car.parslee.ai/TOOL-INTEGRATIONS.md): public native Claude Code, Codex, Antigravity and Grok packages; configuration-only Kiro, Gemini and Cursor; Pi limitations.
+- [Claude Code plugin](https://car.parslee.ai/CLAUDE-CODE.md): public marketplace installation, runtime prerequisites, and updates from `Parslee-ai/car-releases`.
 - [`car do --json` run contract](https://car.parslee.ai/car-do-json.md): the machine-readable stdout/stderr contract (`car.do/1` schema) another agent uses to delegate a task to `car do` and consume the result programmatically.
 - [Governed production assistant](https://car.parslee.ai/governed-production-assistant.md): `car do --serve --governed-host --dir <repo>` — a repository-bound supervised agent registered into CarHost.
 

@@ -71,5 +71,14 @@ ones — unlike the tier-gated write tools, the risk there is not what the sessi
 may do but where the instruction came from, since a rename can arrive inside a
 fetched page, a file, or a recalled memory.
 
+Internal non-agent runtimes built via `Runtime::build(RuntimeProfile::Internal { .. })`
+that carry no proposal admission gates are limited to narrow helpers:
+`daemon_basics_runtime` is a host-side file-basics helper guarded by `ProtectedFiles`
+local path checks rather than model proposals; `car tools call` replays only
+side-effect-free builtin tools under project policies and refuses every
+side-effecting or ask-user tool; and the in-process Python SDK `execute()`
+function runs the calling Python program's own callback over tools that the
+caller registered locally.
+
 
 {% endraw %}

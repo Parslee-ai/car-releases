@@ -15,11 +15,104 @@ validated context. The private governed turn supplies its own context memory.
 The registry, connection binding, declared models and custom method scopes do
 not change; a missing/replaced context fails instead of falling back.
 
+The CLI assistant preserves `error.data.parslee_sign_in` through both a
+supervised agent's scoped inference consumer and an organization-bound
+foreground run. `signed_out` and `expired` retain their distinct typed reasons;
+as in the top-level error contract, an unknown string means `expired`, while a
+missing, null or non-string field is not a sign-in marker. Provider refusals,
+missing API keys and transport failures do not request a Parslee sign-in based
+on their message text. This does not change routing, consumer grants or the
+JSON-RPC error shape.
+
 For a buffered `infer` call, pass `explain_route: true` to include the
 optional `routing_reason` in the result when the daemon recorded the
 selection of the model that answered. A result obtained by fallback uses
-the existing typed `fallback_from` hops and local last-resort indicator.
-`car infer --explain` presents this information on stderr.
+the existing typed `fallback_from` hops and local last-resort indicator. OpenRouter rate-limited hops can include `rate_limit_source` and `retry_at`.
+When OpenRouter includes provider details in its usage response, CAR adds
+`usage.openrouter` to the inference receipt. It can contain `provider`,
+`is_byok` (whether a caller-supplied upstream key served the request), and
+`upstream_inference_cost_usd`. Missing fields are omitted. The upstream cost
+is OpenRouter's figure for inference at that provider and can differ from an
+upstream invoice. The OpenRouter charge remains in `usage.reported_cost_usd`.
+For a 429 from an exact reviewed free route without a provider retry time, CAR
+sets a 30-second cooldown for that endpoint, model, and credential. This blocks
+repeat dispatch to that route while another eligible route can be tried.
+When available, `routing_exclusions` lists up to eight distinct
+`{ lane, reason, until }` records from automatic routing before dispatch.
+Reasons include `rate_limited`, `circuit_open`, `openrouter_quota_unobserved`,
+`openrouter_quota_exhausted`, `openrouter_local_minute_limit`,
+`openrouter_free_price_unverified`, and `local_capacity_blocked`. `until` is a Unix timestamp for the end
+of the cooldown or quota window, or null if unavailable. CAR's local minute
+window paces automatic reviewed free routes after 20 recorded dispatches for
+the current credential in 60 seconds. This process-local guard is independent
+of the provider's daily counter and cannot see activity from other clients.
+CAR checks the exact reviewed free route's public text prices separately from
+the account quota. The router skips it when there are no advertised endpoints,
+a price is nonzero or unknown, or the check is unavailable or more than five
+minutes old. CAR starts a background price refresh on demand, at most once per
+minute. An unpinned cloud-eligible request with a configured OpenRouter key
+can wait up to 750 ms for current quota and pricing before choosing a route.
+Explicit latency-first, quality-first, and high-stakes requests skip the wait.
+If the evidence is still missing at that point, CAR skips automatic free
+routes. An explicit pin can still ask OpenRouter to admit the request.
+`car models openrouter-zero-cost --json` can also report public
+`zero_price_provider_selectors` for standard text models. CAR only lists
+selectors whose matching published endpoints all name the exact model and
+advertise zero rates. This is public pricing evidence. Accounts with their
+own provider credentials can incur separate provider charges.
+When a reviewed free route has comparable graded task quality and measured
+latency, automatic text routing can prefer it or preserve its quota with a
+comparable on-device or subscription route.
+For simple text prompts with sparse live evidence, CAR can use two distinct
+basic text benchmark cases run against the exact model within the past seven
+days. The benchmark can still qualify the route after live grades arrive
+if the observed grades and latency meet the same thresholds and the route
+has no recorded task failures. The benchmark's mean latency must stay within the current route's
+measured latency bound (1.25x and at most 4,000 ms for latency-sensitive work,
+2x otherwise); when the current route has no measured latency yet, it must stay
+within 4,000 ms for every workload.
+Run `car models benchmark --models <exact-id> --cases basic_exact,basic_extract_color`
+to publish measurements. The running daemon refreshes exact-model text evidence on
+demand, at most once every five seconds. This preference excludes requests
+that prioritize quality or latency explicitly, require tools or vision, or
+need context compaction. The preview reports
+`paid_fallback_requires_authorization` for routes the zero-cost chain would
+otherwise use after an error. With a configured OpenRouter key, the same
+preference can choose a comparable local or subscription route when quota,
+provider cooldown, or absent price evidence excludes the OpenRouter free route.
+A paid route can still be requested explicitly under the existing spend controls.
+When CAR counts both passes from a retry with reasoning off, the optional
+`reasoning_recovery` explains which pass supplied the response. The two model
+calls can share one user request. `car infer --explain` presents this
+information on stderr.
+
+**Binary decisions through `infer`**
+
+Use non-streaming `infer` with the `binary_decisions` required capability and a
+JSON string in `prompt`. Include text `state` and 1–12 `noul` questions with
+string instructions and explicit `true` and `false` criteria. The complete
+prompt is limited to 16 KiB. For example, the prompt string may contain:
+
+```json
+{"state":"The customer says the parcel arrived.","questions":{"arrived":{"type":"noul","instructions":"Did the customer report that it arrived?","criteria":{"true":"They say it arrived.","false":"They do not say it arrived."}}}}
+```
+
+Use `intent: { "require": ["binary_decisions"] }` to let CAR select a compatible
+model, or pin `openrouter/respan/span-01-lite-20260925` by `model_id`. CAR
+checks the published model snapshot and exact provider prices before dispatch,
+sets the provider's price cap to $0, and disables provider fallback. If the
+provider still returns a non-zero charge, BYOK charge, or non-zero upstream
+cost, CAR invalidates its price cache, records the reported usage, and refuses
+the response. The result
+contains the typed JSON response in `text`, with model identity, latency and
+usage in the normal inference result. Each answer has a `decision` Boolean.
+Hosted answers also retain the provider's `noul` probability and report a
+null `decision` when it is exactly 0.5. An installed on-device text model can
+serve as the fallback when OpenRouter credentials, pricing, or capacity are
+unavailable. Local answers identify `decision_source` as `on_device` and omit
+probabilities. An `on_device_only` request sends no state to OpenRouter. A
+provider content refusal ends the request. This standard route does not use
+the `:free` chat counter. Ordinary chat and `classify` use their existing routes.
 
 #### `rerank`
 - **Params**: full `RerankRequest` JSON: `{ query, documents: [...], model?, top_n?, instruction? }`
@@ -66,6 +159,7 @@ the existing typed `fallback_from` hops and local last-resort indicator.
   (Parslee-ai/car#649).
 
 #### `models.route`
+- The preview uses the daemon's current routing and observed OpenRouter quota. A live inference route can claim a circuit-breaker probe. Automatic free inference reserves quota at dispatch. The CLI labels a preview from its own process when the daemon is unreachable.
 - **Params**: `{ prompt: string, intent?: IntentHint }`. `intent` is an
   optional routing hint; notably `exclude_models: string[]` ("any capable
   model that is NOT one of these") for adversarial-reviewer separation so a
@@ -82,7 +176,7 @@ the existing typed `fallback_from` hops and local last-resort indicator.
 - **Returns**: route decision JSON for the adaptive router —
   `{ model_id, model_name, task, complexity, reason, strategy,
   predicted_quality, fallbacks: string[], context_length, needs_compaction,
-  candidates: RouteCandidate[] }`. `fallbacks` is the ordered retry chain
+  candidates: RouteCandidate[], price_preview?, routing_exclusions? }`. `fallbacks` is the ordered retry chain
   (in-band models first under outcome-first routing). `candidates` is the
   advisory ranking: every scored model the router considered, each
   `{ model_id, reliability, score, selected, in_band }` — `reliability` is the
@@ -100,6 +194,8 @@ the existing typed `fallback_from` hops and local last-resort indicator.
   cold-start/error paths where no ranking occurred. The FFI `route_model()`
   (NAPI/PyO3) returns this same JSON as a string and takes an optional
   `intentJson` / `intent_json` carrying the same `IntentHint`.
+- `routing_exclusions` reports the same bounded availability evidence as `infer` with `explain_route`. Each row contains the skipped catalog lane, the reason, and the reset or cooldown end in Unix seconds when known. Reviewed OpenRouter free lanes can be skipped for a missing credential, an unverified endpoint, unavailable quota evidence, or exhaustion. Automatic preferred free lanes use the same quota checks. A preview does not reserve a request or initiate a provider quota read.
+- `price_preview` describes the selected route from the same catalog snapshot. Its `kind` is `on_device`, `subscription`, `open_router_free`, `catalog`, `provider_reports`, or `unknown`. An exact reviewed OpenRouter free route includes its observed automatic-routing `quota` state. Catalog pricing includes base token rates and any prompt-size tiers. The preview does not grant dispatch authorization. `car models route --json` includes the full decision and the preview source. Text output shows the first five fallback IDs.
 - **Where `reliability` and `score` come from.** `reliability` is a quality
   estimate in `[0, 1]`: a per-model *prior* from the catalog, shrunk toward
   the model's observed quality EMA as graded evidence accumulates.

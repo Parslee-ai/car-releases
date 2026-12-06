@@ -4,7 +4,7 @@
 
 ### browser
 
-`browser.run` / `browser.close` is a per-connection **scripted** browser —
+`browser.run` / `browser.close` / `browser.handoff` is a per-connection **scripted** browser —
 the caller sends a script, gets a trace back, nothing streams. The
 **browser drawer surface** documented below it is a different feature
 entirely: a live, two-way, host-facing window onto the browser a CAR agent
@@ -58,10 +58,19 @@ value**: there is no standing session to publish — that browser is the
 daemon's own — so an omitted, null or empty `conversation_id` is refused
 (see its own entry below).
 
+#### `browser.register_tools`
+- **Params**: `{}`
+- **Returns**: `{ tools: string[] }`
+- Enrolls this connection in the flagship's browser capability. Discover its schemas with `tools.list` and invoke them with `proposal.submit`. The browser is launched on first use and its profile and page observations belong to this connection.
+- Every browser tool requires the same `full_access` approval as in the flagship. An approval applies only to the browser connection that requested it. Sign-in takes place in the visible browser and CAR pauses agent access during sign-in. Repeating enrollment reuses the existing browser.
+- Agents confined to a Linux supervision wall cannot make the daemon launch a browser outside that wall.
+
 #### `browser.run`
-- **Params**: `{ script: string | object, width?: number = 1280, height?: number = 720, headed?: boolean = false }`
+- **Params**: `{ script: string | object, width?: number = 1280, height?: number = 720, headed?: boolean = false, extra_args?: string[], person_window?: boolean = false }`
 - **Returns**: browser trace/result object
 - `script` accepts an inline JSON string or structured object. `headed` only applies on first launch; subsequent calls reuse the existing session.
+- The script's operations are the ones `car browse schema` lists. `set_files { element_id | selector, paths }` attaches files the **daemon** reads: each path must be absolute (the caller's working directory does not reach the daemon) and name a regular file, checked before the page is touched. The file is attached by its canonical path (symlinks resolved), which must lie under `~/Downloads`, `~/Documents`, `~/Desktop` or the daemon's working directory (not when that is the home folder, one of its ancestors, or inside a hidden folder or `~/Library`), outside every hidden file or folder, outside `$CAR_HOME` and `CAR_SECRETS_FILE_DIR`, and must not name credential material (`id_rsa`, `.pem`, `.env`, `keychain`, `password`, `secret`, ...). A script with `set_files` from a connection bound to an agent (`session.auth { agent_id, token }`) is refused before anything runs: `set_files is not available to an agent through browser.run: only the person's own operator call may attach local files`. `set_files { via_chooser: true }` attaches through the file dialog the target opens, under the same path rules and the same agent refusal. `select_option`, `set_checked` and `read_form` set and read back the other controls of a form; `read_form` never returns a password value. `observe { full_text: true }` adds `text` (the page's uncut `innerText`) and `frames` (`{url, text}` per frame, cross-site frames included, or `{url, error}` for a frame CAR could not read).
+- `person_window: true` launches a visible window without the automation flag, which `browser.handoff` can later give to a person; `headed` is then ignored. Like the other launch options it applies on the launch call. Asking for it while this connection already has a browser that is not a person window fails with `this runtime already has a browser that was not launched with personWindow / person_window: close it first (browserClose / browser_close / browser.close)`. A connection bound to an agent (`session.auth { agent_id, token }`, or a connection an agent launched) is refused `person_window` before anything launches.
 - Positive headless `width`/`height` values are the emulated page size. A zero side preserves Chrome's natural page size on that axis; the native window uses CAR's standard launch dimension for a zero side so content is measurable immediately. Headed, these values size the window and the page gets its content area. For pages without fixed positive headless emulation, perception reads the rendered dimensions at launch and again before each observe or centered scroll. A failed initial natural-size read leaves the size unknown, so viewport reporting returns an unavailable-size error rather than the requested outer-window size or zero coordinates. Failed later reads invalidate the coordinate size too: perception and centered scrolling return an unavailable-size error until a later successful measurement; non-coordinate browsing remains available.
 - **macOS, inside a Seatbelt sandbox.** macOS cannot start Chromium's own sandbox inside another one, so the daemon (or CLI) starts Chromium without it only when the enclosing profile passes CAR's bounded protection probes: it denies mutations at the account home and each existing sampled directory (`Library`, `Desktop`, `Documents`, `.ssh`, `.config`; `Library` is required), or denies reading one of CAR's own credential files. The home checks cover exact sampled paths, not every descendant: a profile can deny those directory entries while leaving descendant files writable. This compatibility policy does not establish Chromium-equivalent isolation; qualifying via home checks logs that limitation. Only CAR's fixed files in CAR's own folders count (the daemon's auth and host tokens, `<CAR_HOME>/env`, the run and adopted tokens, and the regular files directly inside `<CAR_HOME>/secrets`), each a regular file owned by the user and reached with no link below its CAR folder; a caller-chosen path such as `CAR_AUTH_TOKEN_FILE` is not counted. Otherwise the launch is refused before anything starts, with an error beginning `CAR will not start Chromium here: this process runs inside a macOS sandbox (Seatbelt) profile that does not confine it` that names what was checked. That covers a profile that allows everything and one whose writable project folder is the home folder itself. Outside a sandbox nothing changes.
 - **Linux, supervised agents.** The daemon launches Chromium as itself, outside any agent's Landlock wall, and `extra_args` reaches its command line, so a session bound to a supervised agent (`session.auth { agent_id, token }`) is refused with `browser.run is not available to a supervised agent: it makes the daemon start a program outside the agent's wall`, and the refusal is logged. On the Mac (no agent wall) nothing changes. Host sessions, the daemon-token operator and the CLI are unchanged on every platform.
@@ -76,6 +85,15 @@ After CAR receives a launched browser on macOS, an observed loss of child owners
 - **Returns**: `{ closed: boolean }`
 - Shuts Chromium down and resets the session: the next `browser.run` launches a fresh browser with the options it passes (`headed` included). `closed` is `false` when no session was open.
 - **Orphaned Chromium is reaped.** Every Chromium CAR launches is recorded under `$CAR_HOME/run/browser/`. The daemon at startup, and every browser launch, terminates a recorded Chromium whose owning process has died without closing it (crash, SIGKILL), after checking it is the same process (start time plus the exact `--user-data-dir` argument), and clears its profile's stale `Singleton*` lock files. macOS and Linux; not Windows.
+
+#### `browser.handoff`
+- **Params**: `{}`
+- **Returns**: `{ pid: number | null, url: string, profile_dir: string | null }`
+- Gives this connection's browser, with the page exactly as the last `browser.run` left it, to a person. CAR closes its DevTools connection, submits nothing, and stops owning Chromium; closing this WebSocket connection, or the daemon exiting, leaves the window open. The session leaves the connection: the next `browser.run` launches a fresh browser.
+- Refused, with the browser left as it was, when the connection has no browser (`there is no browser to hand off: run a script with personWindow first`), when it was not launched with `person_window: true`, and while the last script had a failed step (`not handed off: the last script failed at step N (op): ...`).
+- **Operator only.** A connection bound to an agent, or one an agent launched, is refused: `browser.handoff is not available to a supervised agent: only the person's own operator connection hands a browser to a person`. A handed-off window is the person's, and only the person's own connection may create one. Agent hand-off is a separate tool surface (car#7379).
+- **Cleanup.** While the daemon runs, it looks at the handed-off browser every second; once DevTools lists no page on two probes 2 s apart (the person closed the window), it ends Chromium and deletes the profile under `$CAR_HOME/run/browser-handoff/`. After a daemon restart, the orphan reaper does the same. macOS and Linux; Windows keeps no launch records, so a Windows hand-off profile is not cleaned up.
+- **SDK**: `browserHandoff()` (Node) / `browser_handoff()` (Python) do the same for a runtime's own browser, launched with `browserRun(..., personWindow: true)` / `browser_run(..., person_window=True)`.
 
 #### `browser.view.subscribe`
 - **Params**: `{ conversation_id?: string | null }`
@@ -182,6 +200,8 @@ Shared by `browser.view.event`'s `presentation` payload, `browser.view.subscribe
   "owner": "none",                  // "none" | "agent" | "user"
   "current_action": "Navigate https://x.test",         // string | null
   "pending_signin": "Sign in at accounts.example.com",  // string | null — the orange strip
+  "pending_handoff": null,          // string | null — the agent handed the page to the person (browser_handoff); owner is "user" until Hand back or the last tab closes
+  "pending_handoff_until_url_contains": null, // string | null — while a hand-off is pending, the browser_handoff `until_url_contains` no page has reached yet; null once one does, or when the agent gave none
   "blackout_active": false,
   "tabs": [
     { "id": "tab-0", "url": "https://x.test/", "title": "X",

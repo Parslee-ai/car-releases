@@ -117,5 +117,7 @@ By default the spawned `car_engine::Runtime` is fresh and **registers no tools**
 - `a2a.peers.remove` — **Params** `{ slug: string }`. **Returns** `{ removed: boolean }`.
 - **Operator-only.** `a2a.peers.add` and `a2a.peers.remove` refuse a session bound to a supervised agent (`not available to supervised agents`); `a2a.peers.list` does not. `lattice.knock` falls back to this registry for its target when no discovered CAR matches, so an agent that could write it could choose what the host knocks on.
 
+The standalone peer-authenticated A2A listener (`serve_a2a_listener`) builds an internal runtime with no registered tools and delegates fleet queries to `DaemonFleetResponder`, so session proposal gates do not apply to it. The flagship Agent Card builder (`flagship_card`) uses an ephemeral internal runtime with no registered tools solely to render the static Agent Card metadata.
+
 
 {% endraw %}

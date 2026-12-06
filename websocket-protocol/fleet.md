@@ -35,11 +35,14 @@ and the merge-verify gate never leaves the orchestrating host.
 - **Returns**: `FleetComposite { schema_version, generated_at_ms, self_name, instances: [InstanceInventory], agents: [{ id, kind, instances: [string], capability? }], capabilities: [{ name, kind, instances: [string], description? }], models: [{ id, kind, provider?, instances: [string], available_on: [string], max_context_window? }], workers: [{ instance, kind, adapters: [string], max_parallel, repo_root_commits: [string], capacity?: "plenty"|"tight"|"overloaded" }], totals: { instances, reachable_instances, full_instances, agents, capabilities, models, workers, worker_slots } }`.
   - Rollups are **by identity across instances**: the same tool on four machines is one capability row naming four instances, and `totals` counts distinct things, not the sum of the per-instance counts.
   - A model served from local weights on one host and through a hosted API on another stays **two rows** (`kind` is part of the key) — different cost, latency, and failure modes, and a router picks between them. `available_on` is the subset that can serve it now; listed-but-unavailable says where a download or a login would unlock capacity.
+  - A CAR discovered on the local network and not otherwise known is a row with `source: "lan"` and `fidelity: "unreachable"`; its `error` says anyone can advertise any name and how to knock or promote it. When its advertised name matches one of your own devices that is unreachable at its known address, `error` instead says it may be that device at a new address and is listed once the new address syncs: the advertisement never moves a known device's address and grants nothing.
   - An instance that could not be read is still a row, with `fidelity: "unreachable"` and an `error` naming the reason. A peer that answered only its public agent card is `fidelity: "card_only"`: its capabilities are real, and its empty agent/model lists mean **unknown, not none**. An instance that answered itself but could not read part of its own inventory (a damaged `declagents.json`, say) is `fidelity: "partial"`, with `error` naming what was unreadable: the rows present are real, and an empty list is unknown, not none (car#2666). A LAN host that has not been promoted appears as unreachable with the promotion instruction as its reason. A `fidelity: "full"` report can still carry `error` when that instance's declarative agent registry could not be read; its built agents are then missing from the row, not absent.
-  - `roster` says whether this daemon knows its account's own devices: `ready` (a personal sync pump with the current login completed), `pending` (signed in, no pump completed yet; `roster_error` carries the last pump error), `no_passphrase` (no sync passphrase set, so personal sync never opens), `local_journal` (personal sync is the local journal; restart the daemon, then `car fleet show`) or `no_session` (no Parslee session here). Reading it reads no credential.
+  - **Stale device-identity alias retirement** (#6443): `instances[].instance` carries `device_fingerprint` when the peer's device key is known. Across sync accounts and adopted history, older or adopted endpoint announcements sharing the same device key are retired in favor of the newest self-authored announcement before fleet inventory fan-out so dead addresses are not dialled on every read, and `compose` drops any remaining unreachable remote row whose `device_fingerprint` matches a reachable instance. Distinct device fingerprints (even with matching hostname prefixes) and unkeyed manual entries are never suppressed.
+  - `roster` says whether this daemon knows its account's own devices: `ready` (a personal sync pump with the current login completed), `pending` (signed in, no pump completed yet; `roster_error` carries the last pump error), `no_passphrase` (no sync passphrase set, so personal sync never opens), `local_journal` (personal sync is the local journal; restart the daemon, then `car fleet show`), `passphrase_mismatch` (the last personal sync pump met records from another device on the account that this device cannot decrypt: that device uses a different sync passphrase and is not listed; `roster_error` carries the pump error) or `no_session` (no Parslee session here). Reading it reads no credential.
   - `roster_warning` (only while `roster` is `ready`) says personal sync completed but is missing ops: it names each other device and the seq below which the Parslee relay no longer holds its ops and no checkpoint covers them (`sync.status` `truncation_gaps`, car#5426). `car fleet show` prints it under OWN DEVICES.
-  - `own_certificate: { state, reason? }` is this daemon's device certificate for its current peer key: `bound`, `unbound` (an armed pass could issue one: `peers.cert_status { refresh: true }`) or `n/a` with why (no peer identity, no pinned roots, a revoked key, or no signed-in organization).
+  - `own_certificate: { state, reason? }` is this daemon's device certificate for its current peer key: `bound`, `unbound` (with `reason` naming the recorded certificate problem and remedy when issuance already failed, else null so an armed pass can issue one: `peers.cert_status { refresh: true }`) or `n/a` with why (no peer identity, no pinned roots, a revoked key, or no signed-in organization).
   - `own_devices: [{ name, fingerprint, reachable, error?, facts: [string] }]` (with `include_remote`) is one row per own device on the sync roster, this daemon excluded. `reachable` is `direct`, `via relay`, `no`, or `not attributed` when another roster device announces the same URL (the answer from a shared URL is not attributed to either). `facts` says what this daemon holds about it: whether its listing was fetched directly, whether a Parslee relay route exists or mail was heard, "no eligible certificate route seen here", and "no Parslee session here".
+  - `capacity_stale_after_ms` gives the sampler's maximum age for `instances[].capacity`. Compare each rating's own `sampled_at_ms` to the current time. A future or expired sample carries historical information only.
   - `workers[].capacity` is that worker's own rating. A distributed `foreman.run` places subtasks on workers with the most room first (`plenty`, then unreported, then `tight`, fewer declines in the last hour first within a tier), leaves `overloaded` peers out of the pool with the reason `overloaded`, and still uses a busier worker's free slot rather than queueing behind a full preferred one. This host is always in the pool and is ranked by its own rating like any other worker.
   - `workers[].repo_root_commits` is how an orchestrator tells, before dispatching, whether a machine can reproduce a base tree. Root commits only — a repository path is local detail a peer has no business learning.
 - **Refused to a supervised agent.** The composite lists every agent, model and peer machine, so there are no "own rows" to give: a session bound to a supervised agent (`session.auth { agent_id, token }`) gets `fleet.composite is not available to a supervised agent: …`, on every platform, and the refusal is logged. Host sessions, the daemon-token operator and the CLI are unchanged.
@@ -82,6 +85,38 @@ and the merge-verify gate never leaves the orchestrating host.
 - Lists every supervised session (agents and workers) on this device and on every other device on this owner's personal-sync roster, the same roster `fleet.composite` reports as `own_devices`. Devices are reached directly at their roster address over the peer-signature-authenticated A2A listener (`car/fleetSession`).
   - A device that cannot be reached directly, but has pushed its fleet inventory over the Parslee relay within the relay's freshness window, is listed with `reachable: false`, `read_only: true`, `relayed_at_ms` and its supervised agents' last relayed status. The relay is mail, not a connection, so it carries no controls or logs: `fleet.session.control` and `fleet.session.log` for that device fail as unreachable until it can be reached directly.
 - **Who may call it**: the person, from a person's surface: the host client, the operator CLI (`car fleet sessions`) or a signed-in dashboard. A session bound to a supervised agent, a session acting for an agent and an outside credential are refused, read included: an agent acts for the person but is not the person, so it cannot see or control the sessions on the person's other devices.
+
+**CarHost Sync verification**
+
+A local host client requests a fresh observation with
+`{carhost_sync:{op:"read",device?}}`.
+Without a device it checks this Mac. A device name or roster ID selects a
+directly reachable paired Mac through the signed fleet connection. The remote
+CAR checks same-owner routing and current personal credential enrollment.
+It checks enrollment again before sealing and signing its response.
+
+Each daemon asks its running native CarHost to load the same data used by
+Settings → Sync. CarHost answers with
+`{carhost_sync:{op:"report",request,observation}}` on its host session.
+The daemon accepts the challenge once and requires the app and
+daemon build IDs to agree. It fails if the app is closed or cannot answer.
+The result contains build IDs, sync health, a digest of the selected model ID,
+and counts of shared and locally stored provider keys and credential progress.
+It carries no passphrase, credential value, account label, or connector name.
+
+Run `car fleet verify-sync --device Cache-Flow --build YYYYMMDD-sha7` from one of
+the Macs. Both apps must be running the specified build. The command exits
+successfully when every requested Mac delivered an observation on that build.
+Check the status and progress fields to determine whether sync worked.
+
+For a two-Mac release check, use a disposable login and a synthetic provider
+key. Observe each Mac locally before enrollment and request the paired
+observation after the credential enrollment has synced. Change the shared model and rotate
+the key while the recipient is offline, then compare the model digest and
+credential progress after reconnecting. After deleting the key, check that the
+stored-key count returns to zero. Confirm the remote observation is refused
+after revocation and from an unrelated account. Use the local-only form without
+`--device` to collect evidence when the remote call is expected to fail.
 
 #### `fleet.session.control`
 - **Params**: `{ device: string, id: string, action: "start" | "stop" | "restart", signal?: "term" | "kill" }`. `device` is a value `fleet.sessions` returned. `signal` applies to `stop` only, as in `agents.stop`.

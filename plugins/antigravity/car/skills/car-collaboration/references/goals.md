@@ -1,4 +1,3 @@
-{% raw %}
 # Steer a collaboration's shared goal
 
 A collaboration may carry one goal: an outcome plus the criteria that say whether
@@ -52,5 +51,3 @@ test. Protocol: https://car.parslee.ai/websocket-protocol/collab.md, **Goals**.
   `collab_goal_check_result`, setting `grounded: false` when a model judged it.
 - **Insight.** `collab_insight` shows progress, flow, crowd health and your own
   breakdown. It never names another member's numbers; don't ask peers for theirs.
-
-{% endraw %}

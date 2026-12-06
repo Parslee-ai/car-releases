@@ -1,4 +1,3 @@
-{% raw %}
 ---
 name: car-worktree
 description: >-
@@ -145,5 +144,3 @@ A lease belongs to an owner and lives as long as a holder process.
   hook makes ordinary worktrees even in a pool-on repo.
 - **Task state kept inside a slot keeps that slot leased**: release refuses a
   slot holding files, so keep task state outside (above).
-
-{% endraw %}

@@ -649,6 +649,7 @@ negate  = true                     # deny unless the name has the trusted prefix
 | `param` | yes | parameter key inspected on the action |
 | `matches` | yes | regex source; unanchored; an uncompilable pattern denies the tool outright |
 | `negate` | no | defaults to `false`; when `true`, deny mismatch or absence instead of match |
+| `shell_aware` | no | defaults to `false`; when `true`, statically resolves shell quotes, escapes, ANSI-C `$'...'`, tilde expansion, and local literal assignments before matching, failing closed on runtime-dependent parameter expansions, command/process/arithmetic substitutions, prompt expansion (`promptsubst`, `PS4`), `BASH_ENV`/`ENV`, a nested shell whose commands come from a file or standard input rather than `-c` (`--rcfile`/`-rcfile`, `--init-file`, an unrecognized shell option, `bash script.sh`, `cat x \| sh`, a here-document, including behind `exec`, `command`, `time`, `timeout`, `nice`, `stdbuf` or `env`, or any shell started by a runner such as `sudo` or `xargs`), or dynamic name-writing builtins (`set -A`, `printf -v`, `read`, `eval`, `source`, zsh command tables) |
 | `reason` | no | operator-authored explanation appended to the refusal, so a file of several rules says which one fired and why; it is written to the event log, so never put the protected secret in it. Without one (or with a blank one) the refusal is unchanged |
 
 A negated rule on a URL parameter is a destination allowlist: it refuses registering or posting on any site but the approved ones. Anchor the host and end it at `/` or the end of the value, so a host that only starts with an approved name doesn't pass. A check sees the call, not who made it, so a per-class allowlist needs each class to load its own folder. `car do`, the coder and the Claude Code/Codex hook read the project's `.car/policies/` after `~/.car/policies/`, and the rules from both must all pass. The daemon loads only `~/.car/policies/`, for every session, so there one allowlist binds every connected agent.
@@ -660,6 +661,24 @@ param   = "url"
 matches = '^https://(docs\.example\.org|status\.example\.org)(/|$)'
 negate  = true                     # any other site is refused
 ```
+
+#### `allow_only_shapes`
+A closed-list command-shape allowlist for shell parameters (and any other string parameter that must stay free of shell syntax). Each entry in `shapes` is a literal template with optional `{word}` placeholders, where `{word}` matches `[A-Za-z0-9._/@:=+,-]+`. Every rule compiles to one anchored regex (`\A(?:...)\z`). The loader fails closed if any shape literal is empty or contains a shell metacharacter (`$ ' " \ ; | & ( ) { } < > ` * ? [ ] ~ ! #` or a control character / newline) outside `{word}`. An absent parameter or an empty `shapes` list denies every call to the governed tool.
+
+```toml
+[[allow_only_shapes]]
+tool   = "Bash"
+param  = "command"
+shapes = ["git status", "cargo test -p {word}"]
+reason = "only read-only git status and scoped crate tests are permitted"
+```
+
+| Param | Required | Notes |
+|-------|----------|-------|
+| `tool` | yes | tool name the rule applies to |
+| `param` | yes | parameter key inspected on the action |
+| `shapes` | no | permitted literal command shapes with `{word}` placeholders; defaults to empty, which denies every call |
+| `reason` | no | operator-authored explanation appended to the refusal; never put protected secrets in it |
 
 #### `deny_stale_write`
 Refuses a write to a file that changed since the caller read it. The caller passes the sha256 (hex, either case) of the file as it read it. The call is denied when the file at `path_param` exists and no digest was passed, the digest no longer matches, it isn't a regular file, it's over 16 MiB, or it can't be read. The only write allowed without a digest is a new file: the path names nothing, and its parent folder exists on the host that checks it. Denied as unknown: a missing path, a relative one, one with a `..` part (a writer that creates folders turns `missing/../isa.md` into an existing file), a symlink to nothing, and a missing file whose folder isn't on this host. The digest must be a parameter of the governed tool: Claude Code's `Write`/`Edit` and Codex's `apply_patch` carry none, so a rule on them refuses every overwrite. The check runs before the tool writes, so a write landing between the two, or two concurrent calls carrying the same old digest, isn't caught.
@@ -712,7 +731,7 @@ A seventh key, `trace_rule`, expresses temporal constraints over the run's execu
 
 One more key turns on a built-in inspector instead of adding a rule: `inspectors = ["credential_access"]` runs the credential inspector CAR's assistant runs on its host calls (`coder.deny_credential_access`: credential paths, keychain tools, environment dumps) for the calls `car policy-check-hook` and the `policy_check` MCP tool judge. It is off unless named, an unknown name fails to load, and it counts as one loaded rule. CAR's own coder and assistant run this inspector on their host calls whatever the key says.
 
-Violations from these rules carry a stable rule name derived from the rule itself: `deny_tool:deploy`, `deny_keyword:rm -rf /`, `deny_tool_param:http_request.url`, `allow_tool_param:deploy.target`, `deny_tool_param_matching:http_request.body`, `rate_limit_tool:http_request`. Neither the offending value nor the regex-matched text appears in the message — the matched text is precisely the secret such a rule exists to catch, and violation reasons are written to the event log. A `deny_tool_param_matching` rule's operator-supplied `reason` is appended verbatim (trimmed) after the relationship and before the policy file name — `tool 'op' parameter 'command' matched a denied pattern: <reason> (deny_tool_param_matching in .car/policies/x.toml)` — and after the compile error on an invalid pattern's fail-closed denial; it reaches both the policy-check finding and the refusal the tool caller receives.
+Violations from these rules carry a stable rule name derived from the rule itself: `deny_tool:deploy`, `deny_keyword:rm -rf /`, `deny_tool_param:http_request.url`, `allow_tool_param:deploy.target`, `deny_tool_param_matching:http_request.body`, `allow_only_shapes:Bash.command`, `rate_limit_tool:http_request`. Neither the offending value nor the regex-matched text appears in the message — the matched text is precisely the secret such a rule exists to catch, and violation reasons are written to the event log. A `deny_tool_param_matching` rule's operator-supplied `reason` is appended verbatim (trimmed) after the relationship and before the policy file name — `tool 'op' parameter 'command' matched a denied pattern: <reason> (deny_tool_param_matching in .car/policies/x.toml)` — and after the compile error on an invalid pattern's fail-closed denial; it reaches both the policy-check finding and the refusal the tool caller receives.
 
 ### Policy violations
 

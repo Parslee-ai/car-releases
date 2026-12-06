@@ -87,19 +87,83 @@ Two different local tokens can go through such a forward:
   host management, and the SDKs) sends this machine's local token unless
   `$CAR_AUTH_TOKEN` is set. Setting `$CAR_AUTH_TOKEN` to the remote daemon's
   token stops that.
-- **The host-management token.** The `car` commands that manage a host read
-  this machine's host-management token file and send it to any loopback daemon
-  URL, **whatever `$CAR_AUTH_TOKEN` says**. `$CAR_AUTH_TOKEN` does not stop
-  it. These include `car ui` (its sign-in and sign-out), `car models pull`,
-  `adopt`, `remove` and `register`, installing, starting, stopping and
-  uninstalling agents, `car runs cancel`, `car sync enable`, `car spend
-  --limits` and `car concierge maintain`.
+- **The host-management token.** Before sending this machine's local
+  host-management token file over a loopback socket, CAR's CLI and daemon
+  client issue a fresh `X-Car-Host-Challenge` header during the WebSocket
+  upgrade and require the peer to return a matching HMAC-SHA256
+  `X-Car-Host-Proof` keyed by that local host token. A loopback forward
+  (`ssh -L`), local relay, or another daemon cannot produce the proof, so CAR
+  refuses without sending the local host-management token — even when
+  `$CAR_AUTH_TOKEN` is set. Commands that support dual-role fallback (such as
+  `car models register`) fall back to the ordinary `$CAR_AUTH_TOKEN` session,
+  and host-only commands fail closed. Run host management on the daemon's own
+  machine (over `ssh`, for example) instead, or supply an explicit cross-host
+  host token where supported.
 
-So never point a host-management command at a loopback forward or relay: it
-hands this machine's host-management token to the far end. Run host
-management on the daemon's own machine (over `ssh`, for example) instead. Point
-an ordinary client at a forward only with `$CAR_AUTH_TOKEN` set to the remote
-daemon's token.
+Point an ordinary client at a forward only with `$CAR_AUTH_TOKEN` set to the
+remote daemon's token.
+
+### On a Mac client (CarHost)
+
+CarHost reads `CAR_DAEMON_URL` and `CAR_AUTH_TOKEN` from its own process
+environment when it starts. An app opened from Finder, the Dock or a login
+item does not inherit your shell's variables, so set them on the launch with
+`open --env`:
+
+1. Quit CarHost (menu bar icon, then Quit).
+2. In Terminal, type this command (don't paste it) and press Return. The
+   cursor drops to a blank line with no prompt and nothing you enter there is
+   echoed: the shell is waiting for the token.
+
+```bash
+read -rs CAR_AUTH_TOKEN
+```
+
+Paste the daemon's token on that blank line and press Return. The prompt
+comes back. Never enter the token at a prompt: the shell would run it as a
+command, show it on screen and keep it in your history. A pasted copy of
+the command can run on its own, and on screen it looks the same as one
+still waiting for Return, so a Return after it would send an empty token.
+
+3. When the prompt is back, paste the next block, which opens CarHost with
+   both variables and clears the shell variable, then press Return once. Your
+   terminal either runs the paste on its own or holds it for that Return; a
+   Return after a paste that already ran only shows an empty prompt. Don't
+   paste it while `read` is still waiting: it would take the first pasted line
+   as the token.
+
+```bash
+open -n -a /Applications/CarHost.app \
+  --env "CAR_DAEMON_URL=ws://daemon.example.invalid:9100" \
+  --env "CAR_AUTH_TOKEN=$CAR_AUTH_TOKEN"
+unset CAR_AUTH_TOKEN
+```
+
+The variables last for that launch only. Opening CarHost any other way,
+including the restart after an update, starts it without them, so repeat the
+step after a relaunch or when the daemon restarts and mints a new token.
+`launchctl setenv` would also reach CarHost, but it hands the token to every
+app you open afterwards, so prefer `open --env`. While `open` runs, its
+arguments are visible to other processes on this Mac, the token included.
+
+**Point CarHost at the daemon's own address, not a loopback forward.** For a
+direct loopback connection to the address and port it dialled, CarHost picks
+this Mac's own key over `CAR_AUTH_TOKEN`, then sends it only after the far end
+answers `session.prove` with a proof bound to that key and port. A remote daemon
+behind a loopback forward cannot produce that proof, so CarHost withholds its
+key and refuses the connection rather than using `CAR_AUTH_TOKEN`.
+
+**When CarHost uses the key you gave it on a loopback URL.** For a
+`ws://127.0.0.1:<port>` URL, CarHost sends its own key only when the connection
+reached exactly that address and port with no proxy in the path. When it
+reached something else, CarHost does not send its own key. It sends
+`CAR_AUTH_TOKEN` instead if you set it, and otherwise sends nothing and says
+why in its menu. That token works only if the far end listens on the same
+port you dialled: before any key is sent,
+the daemon proves it holds the key with a proof bound to the dialled port, and
+a daemon on another port, or behind a proxy that changes the port, cannot give
+it. A non-loopback `CAR_DAEMON_URL`, as in the step above, has no such
+binding.
 
 ### Token rotation
 

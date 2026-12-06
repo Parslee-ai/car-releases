@@ -35,15 +35,22 @@ worker row show in red. `car doctor` names, in red, every worker running now
 that started without the fence. The `workers.start` reply carries the same
 field. Every start of a worker, whichever path started it (`workers.start`,
 `agents.start` or `agents.restart`, a crash restart, a boot resume), is one
-row in `workers/<handle>/worker-starts.jsonl`, never trimmed, and one
+row in `workers/<handle>/worker-starts.jsonl` and one
 `worker_started` event (`data.handle`, `data.at`, `data.seq`, the start's place
 among the worker's starts from 0, `data.network_fence: "none"`,
 `data.warning`) in the event log of its orchestrator's sessions and of host
 sessions, read with `events.query`, each start once per session. A session's
 first read of a worker's starts gives it the newest 256, and, when there are
 older ones, one `worker_starts_omitted` event (`data.handle`, `data.omitted`,
-how many were not replayed, and `data.path`, the file that holds them); after
-that it is given each new start. On Linux each row also carries `wall`, the
+how many were not replayed, and `data.path`, the file that held them); after
+that it is given each new start. The file stays bounded: when a start leaves
+more than 2,048 rows in it, it is rewritten with the newest 1,024 (car#3374), so
+a worker that crash-loops just past the restart backoff no longer grows it
+forever. `data.seq` keeps counting every start through that, so the newest
+row's `seq` plus one is how many times the worker ever started. A session that
+had not read the starts a rewrite let go gets one more `worker_starts_omitted`
+event for that worker, with `data.omitted` the number it missed, and then the
+starts the file still holds. On Linux each row also carries `wall`, the
 wall that start was given (`{kernel_abi, enforced_abi, signal_scope,
 abstract_socket_scope, pathname_socket_right, gaps}`, as in the `agents.list`
 row's `wall` field, car#3277); a start with no Linux wall has none. A start whose row could not be written still

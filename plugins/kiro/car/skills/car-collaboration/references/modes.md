@@ -1,4 +1,3 @@
-{% raw %}
 # Collaboration modes
 
 ## Join the shared collaboration
@@ -116,5 +115,3 @@ first merge win. Only the owning account writes an item; others `board_comment`.
 Open an `incident` item when main is red, a `policy` item for a standing rule,
 and an `ask` item (`waiting_on: human:<name>`) when a named person must act. The
 `car-work-board` skill has the detail.
-
-{% endraw %}

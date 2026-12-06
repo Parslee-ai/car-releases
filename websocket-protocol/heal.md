@@ -175,8 +175,10 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   gate, ci, delivery}`, `{"outcome":"rejected", repo, number, gate}`,
   `{"outcome":"idle", skipped[]}` or `{"outcome":"failed", detail}`. `ci` is
   `{head_sha, state, checks:[{name,state}], observation_error?}` with every
-  state `"green"`, `"pending"` or `"red"` for that exact delivered SHA, and
-  `delivery` is its plain summary.
+  state `"green"`, `"pending"`, `"red"` or `"skipped"` for that exact
+  delivered SHA. A skipped check is never green: the overall state is
+  `"skipped"` only when every check was skipped, and a check that ran outranks
+  a skip of the same name. `delivery` is its plain summary.
 - Without `item`: one heal tick now instead of waiting for the cadence:
   detect, repair, merge, verify, and the hand-in issues. It goes through the
   same path the cadence uses, so a tick already running is not overlapped.
@@ -220,7 +222,18 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   call appears as `reconstructed_call: { tool, params }`; any redaction omits
   it rather than copying raw parameters. Local routing also supplies
   `reconstructed_call_path` for the owner-private 0600 `<dedup-key>.call.json`
-  sidecar beside the issue document.
+  sidecar beside the issue document. `foreign_tool: true` (omitted when false)
+  marks a recovered call from an app or agent tool (its `tool_source` differs
+  from `"builtin"`). Heal records these failures (car#6848). If redaction
+  rejects the parameters, Heal omits them and escalates the failure.
+  `call_dropped` (omitted when a call was kept, or for other kinds) records
+  why a recurring tool failure has no `reconstructed_call`: `"not_recovered"`
+  (the call could not be recovered from the journal) or `"redaction_rejected"`
+  (its parameters failed redaction). Heal escalates an app or agent tool's
+  failure only when it says `"redaction_rejected"` (car#7023).
+  An older, ineligible recurring failure marked `foreign_tool: true` that
+  kept no call is read as `"redaction_rejected"`. The older writer produced
+  that shape only after rejecting recovered parameters.
 - The repair state of a detection is in `heal.status`'s `work`, not here.
 - FFI: `healDetections(queryJson?)` (NAPI) / `heal_detections(query_json=None)`
   (PyO3), returning JSON.

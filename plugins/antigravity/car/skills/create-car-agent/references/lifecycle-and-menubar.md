@@ -1,4 +1,3 @@
-{% raw %}
 # Lifecycle & CarHost menubar visibility — verified mechanism
 
 This is how a finished agent becomes a **supervised, dashboard-visible** agent.
@@ -118,5 +117,3 @@ on every daemon boot.
   `CAR_AUTH_TOKEN`** in its env when supervised, except `CAR_AUTH_TOKEN` (the daemon-wide token) is
   withheld from agents with a `method_allowlist` or work context and from every agent on Linux. The harness reads `CAR_DAEMON_URL` so a
   supervised run targets the right daemon automatically.
-
-{% endraw %}

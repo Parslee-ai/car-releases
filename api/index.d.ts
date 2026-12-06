@@ -287,9 +287,29 @@ export type CollabInviteStatus =
   | 'unknown';
 
 /**
+ * One collaboration's outcome when CAR posts a session's name into it
+ * (`collab.rename`'s `other_collaborations`, and `carried_names` on
+ * `collab.invite`, `collab.accept` and `collab.start`). A posted rename is a
+ * send result (`client_id`, `message_id`, `reason` when not delivered) with
+ * `was`; a rename CAR did not post has `status` `unchanged` or `refused`.
+ */
+export interface CollabRoomRename {
+  collaboration: { id: string; title: string | null };
+  status: string;
+  /** The name shown in that collaboration now, with owner and place. */
+  member: string;
+  sentence: string;
+  was?: string;
+  reason?: string | null;
+  client_id?: string;
+  message_id?: string | null;
+}
+
+/**
  * The answer of `collab.invite` (the `collabInvite` wrapper returns it as a
  * JSON string). `reason` is present exactly when `status` is `failed` or
- * `unknown`.
+ * `unknown`. `carried_names` is present when the session added already had a
+ * name CAR posted into the collaboration.
  */
 export type CollabInviteResult =
   | {
@@ -297,6 +317,7 @@ export type CollabInviteResult =
       collaboration: string;
       status: 'invited' | 'already_invited' | 'already_member' | 'added';
       sentence: string;
+      carried_names?: CollabRoomRename[];
     }
   | {
       collaboration: string;
@@ -317,7 +338,7 @@ export interface CollabReceivedEntry {
   options: string[];
   in_reply_to: string | null;
   sent_at_ms: number | null;
-  state: 'opened' | 'not_yet_available' | 'unopenable' | 'for_another_session';
+  state: 'opened' | 'not_yet_available' | 'unopenable' | 'for_another_session' | 'from_newer_car';
   /** Present for every state but `opened`. */
   sentence?: string;
   authority?: 'owner' | 'none';
@@ -580,6 +601,12 @@ export interface ManagedAgentSpendFields {
   at_budget?: SpendAtBudget;
 }
 
+/** Collaboration invite eligibility for each `agents.list` row. */
+export interface AgentListCollaborationFields {
+  collaborates: boolean;
+  why_not: string | null;
+}
+
 /**
  * The `model_call_refused` record of a run's trace (`runs.get_trace`):
  * one model call the spend gate refused (-32018) in a run that then
@@ -598,6 +625,21 @@ export interface ModelCallRefusedRecord {
   spent_usd?: number;
   resets_at?: string;
   zone?: string;
+}
+
+/**
+ * The `model_fallback` record of a run's trace (`runs.get_trace`): a model
+ * call by an agent that declares its models moved from one declared model to
+ * the next because the first failed (car#3401). The run continues on `to`.
+ */
+export interface ModelFallbackRecord {
+  record: 'model_fallback';
+  /** RFC 3339. */
+  at: string;
+  agent: string;
+  from: string;
+  to: string;
+  reason: string;
 }
 
 /**
@@ -692,6 +734,19 @@ export interface CoderStartOptions {
    * loop. Hosts and unbound callers leave it unset.
    */
   chatSessionId?: string | undefined | null;
+  /**
+   * JSON array of inline `image_base64` blocks with standard base64 `data`
+   * and a `media_type`. Requires a daemon with Coder image support.
+   * Omit or pass `"[]"` for a text-only start.
+   */
+  imagesJson?: string | undefined | null;
+  /**
+   * Scope the MCP run credential the session hands its external CLI or
+   * Foreman workers to these MCP tools (car#4113). An empty list allows no
+   * tool; omitted leaves it unscoped. Refused for the native engine, an
+   * organization-bound session and a daemon started with `--no-auth`.
+   */
+  mcpTools?: Array<string> | undefined | null;
   /** Subscribe this connection before contract derivation starts. */
   subscribe?: boolean | undefined | null;
   /**
@@ -839,6 +894,17 @@ export interface CarRuntimeOptions {
    * `credential_revoked`).
    */
   bearer?: string;
+  /**
+   * Tenant credential (`car_oc_…`, minted by the host with
+   * `credentials.issue { kind: "tenant", tenant_id }`). Sent as
+   * `session.auth { token }` on the daemon's private port (the default local
+   * daemon when `url` is absent); every call is scoped to that tenant. The
+   * daemon takes a tenant only from such a credential: a per-call `tenant` or
+   * `tenant_id` must equal it, and on a runtime without one it is refused
+   * with reason `tenant_requires_credential`. Throws at construction when
+   * combined with `bearer`.
+   */
+  tenantToken?: string;
 }
 
 export class CarRuntime {
@@ -1083,6 +1149,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `beads.create_root` (owner). */
   beadsCreateRoot(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `beads.enrollment` (owner). */
+  beadsEnrollment(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `beads.events` (owner). */
   beadsEvents(paramsJson: string): Promise<string>;
 
@@ -1146,6 +1215,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `browser.producer.register` (operator). */
   browserProducerRegister(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `browser.register_tools` (operator). */
+  browserRegisterTools(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `browser.view.back` (operator). */
   browserViewBack(paramsJson: string): Promise<string>;
 
@@ -1199,6 +1271,18 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `capabilities.list` (operator). */
   capabilitiesList(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `coder.conversation_purge` (operator). */
+  coderConversationPurge(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `coder.conversation_redact` (operator). */
+  coderConversationRedact(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `coder.conversation_report` (operator). */
+  coderConversationReport(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `coder.conversation_restore` (operator). */
+  coderConversationRestore(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `coder.discuss.subscribe` (operator). */
   coderDiscussSubscribe(paramsJson: string): Promise<string>;
@@ -1512,6 +1596,15 @@ export class CarRuntime {
   /** Generated daemon wrapper for `lattice.join` (owner). */
   latticeJoin(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `lattice.lane_check_in` (owner). */
+  latticeLaneCheckIn(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `lattice.lane_claim` (owner). */
+  latticeLaneClaim(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `lattice.lane_release` (owner). */
+  latticeLaneRelease(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `lattice.leave` (owner). */
   latticeLeave(paramsJson: string): Promise<string>;
 
@@ -1529,6 +1622,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `lattice.wait` (owner). */
   latticeWait(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `ledger.undo_report` (agent). */
+  ledgerUndoReport(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `machine.leftovers` (operator_only). */
   machineLeftovers(paramsJson: string): Promise<string>;
@@ -1826,6 +1922,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `session.bind_context` (agent). */
   sessionBindContext(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `session.cancel` (operator). */
+  sessionCancel(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `session.consumer.issue` (operator). */
   sessionConsumerIssue(paramsJson: string): Promise<string>;
@@ -2279,6 +2378,19 @@ export class CarRuntime {
    * `bindSubstrate` confine the tools further.
    */
   registerAgentBasics(root?: string | undefined | null): Promise<void>;
+  /**
+   * Register CAR's built-in agent tools and its capability tools on this
+   * daemon session (`agents.register_basics` with `capabilities: true`), and
+   * return the capability tool names: web, media, Parslee Studio, Microsoft
+   * 365, vision, desktop automation, Calendar, Mail, Notes, the model catalog
+   * and release status. They run in the daemon; a proposal naming one is
+   * admitted through the session's validator, policies and permission gate,
+   * and a `full_access` tool (every Studio generation among them) is refused
+   * with the fingerprint to hand to `permission.approve` until a person
+   * approves it. Path outputs land under `root` (absolute), else the
+   * daemon's `media/` folder under its state root, and come back as paths.
+   */
+  registerCapabilityTools(root?: string | undefined | null): Promise<Array<string>>;
 
   /**
    * Start an agent run on the daemon (agent run tracing). Brackets the
@@ -2391,21 +2503,26 @@ export class CarRuntime {
   // --- State ---
 
   /** Set a state key (value must be a JSON string). `tenant` (optional)
-   * scopes the write to one tenant's keyspace (E3). */
+   * scopes the write to one tenant's keyspace; it must be the tenant of
+   * the runtime's `tenantToken` credential, which sets the scope (E3). */
   stateSet(key: string, valueJson: string, tenant?: string): void;
 
   /** Get a state key. Returns the value as a JSON string, or `"null"`.
-   * `tenant` (optional) scopes the read to one tenant's keyspace (E3). */
+   * `tenant` (optional) scopes the read to one tenant's keyspace; it must be the tenant of
+   * the runtime's `tenantToken` credential, which sets the scope (E3). */
   stateGet(key: string, tenant?: string): string;
 
-  /** `tenant` (optional) scopes the check to one tenant's keyspace (E3). */
+  /** `tenant` (optional) scopes the check to one tenant's keyspace; it must be the tenant of
+   * the runtime's `tenantToken` credential, which sets the scope (E3). */
   stateExists(key: string, tenant?: string): boolean;
 
   /** Snapshot of all state as a JSON string. `tenant` (optional) scopes
-   * the snapshot to one tenant's keyspace (E3). */
+   * the snapshot to one tenant's keyspace; it must be the tenant of
+   * the runtime's `tenantToken` credential, which sets the scope (E3). */
   stateSnapshot(tenant?: string): string;
 
-  /** `tenant` (optional) scopes the key list to one tenant's keyspace (E3). */
+  /** `tenant` (optional) scopes the key list to one tenant's keyspace; it must be the tenant of
+   * the runtime's `tenantToken` credential, which sets the scope (E3). */
   stateKeys(tenant?: string): string[];
 
   // --- Memory / Facts (graph-backed) ---
@@ -2569,6 +2686,13 @@ export class CarRuntime {
    * worth checking after installing a table that only looks governed.
    */
   memoryAdmissionTable(requestJson: string): Promise<string>;
+  /**
+   * `memory.record_review` — record an authenticated single-use review verdict
+   * bound to a fact's subject and body:
+   * `{ subject, body, outcome, detail?, verifies?, cannot_verify?, artifacts?, class? }` →
+   * `{ review_id, author, outcome, expires_in_secs }`.
+   */
+  memoryRecordReview(requestJson: string): Promise<string>;
   /**
    * `supervision.subscribe` — register this connection as a supervisor of the
    * admission gate: `{ filter?: { tools?, sessions?, min_reversibility? } }`.
@@ -3436,7 +3560,9 @@ export class CarRuntime {
    * The ONLY allowlist/config-mutation path; host/local-auth gated.
    * `requestJson` is a `MessagingConfigSetRequest`
    * (`{ channel?, enabled?, allowlisted_handles?, add_handles?, remove_handles?,
-   * bot_token?, app_token? }`).
+   * bot_token?, app_token?, slack_channel?, quiet_hours?, clear_quiet_hours? }`).
+   * `quiet_hours` (`{ start, end, zone }`, iMessage only) sets the owner's
+   * quiet window; `clear_quiet_hours: true` removes it.
    * `channel` is `"imessage"` | `"slack"`, default `"imessage"` when absent
    * (back-compat). For `channel: "slack"`, supplying BOTH `bot_token` (`xoxb-`)
    * and `app_token` (`xapp-`) provisions them into the OS keychain (MC-9) and
@@ -3872,9 +3998,11 @@ export class CarRuntime {
   declagentRunScenarios(id: string): Promise<string>;
   /**
    * Run a declarative agent on an input with its saved inference selection.
-   * Returns `{ output, agent_said?, turns, tool_calls, model_served?, model?, stood_in?, error?, goal? }`
+   * Returns `{ output, agent_said?, turns, tool_calls, model_served?, model?, stood_in?, model_fallbacks, error?, goal? }`
    * JSON; `stood_in` (`{ for_model, on_model, notice }`) is set when Parslee
-   * served a turn in place of the agent's unavailable saved model. `agent_said`
+   * served a turn in place of the agent's unavailable saved model.
+   * `model_fallbacks` (`[{ from, to, reason }]`) lists each move to the next of
+   * the agent's fallback models (car#3401). `agent_said`
    * holds the final answer, with `output` empty, when the run failed in a way
    * that answer can't speak for.
    */
@@ -4187,7 +4315,12 @@ export class CarRuntime {
    * invocations.
    *
    * Script shape: `{operations: [{op:"navigate",url:"..."}, {op:"observe"}, ...]}`
-   * Supported ops: navigate, observe, click, type, scroll, keypress, wait.
+   * Supported ops: navigate, observe (`full_text: true` adds the page's
+   * uncut text, cross-site frames included), click, type, set_files
+   * (absolute paths, read by the process running the browser;
+   * `via_chooser: true` attaches through the file dialog the target opens),
+   * select_option, set_checked, read_form (password values are always null),
+   * scroll, keypress, wait. `car browse schema` prints every op.
    * Returns JSON: `{steps:[{op,status,data,error,duration_ms}]}`. Execution
    * short-circuits on first error.
    *
@@ -4208,6 +4341,11 @@ export class CarRuntime {
    * Seatbelt sandbox that confines nothing CAR checks (writes to the
    * home folder, CAR's credential files), the launch is refused even
    * with `--no-sandbox`.
+   *
+   * `personWindow`: when `true`, launches a visible window without the
+   * automation flag that `browserHandoff()` can later give to a person.
+   * Asking for it while this runtime has a browser that is not a person
+   * window is an error naming `browserClose()`.
    */
   browserRun(
     scriptJson: string,
@@ -4215,7 +4353,20 @@ export class CarRuntime {
     height?: number | null,
     headed?: boolean | null,
     extraArgs?: string[] | null,
+    personWindow?: boolean | null,
   ): Promise<string>;
+
+  /**
+   * Give this runtime's browser to a person. The page stays exactly as the
+   * last script left it: CAR closes its DevTools connection, submits
+   * nothing, and no longer ends the window, which outlives this process.
+   * Refused for a browser not launched with `personWindow`, and while the
+   * last script had a failed step. The next `browserRun` launches a fresh
+   * browser. Once the person closes the last tab, CAR ends Chromium and
+   * deletes its profile (macOS and Linux).
+   * Returns JSON `{pid, url, profile_dir}`.
+   */
+  browserHandoff(): Promise<string>;
 
   /**
    * Close any persistent browser session attached to this runtime.
@@ -4503,10 +4654,26 @@ export class CarRuntime {
   mailMailboxes(accountIdsCsv?: string | null): string;
 
   /**
+   * The folders of a Microsoft 365 shared mailbox the signed-in account has
+   * delegated access to, by its address, in the `mailMailboxes` shape
+   * (Windows and Linux, through Microsoft Graph). Pass a row's `full_name`
+   * as `mailbox` with the same `shared_mailbox` in `mailMessages`. macOS
+   * throws: Mail sees a delegated mailbox only as another account. Graph
+   * refusing access comes back as `available: false` with a reason naming
+   * the mailbox.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailSharedMailboxesAsync`.
+   */
+  mailSharedMailboxes(sharedMailbox: string): string;
+
+  /**
    * Read message rows, newest first. `queryJson` is a `MessageQuery`:
    * `{account_ids?: string[], mailbox?: string | null, limit?: number,
    * since?: string, include_body?: boolean, all_mailboxes?: boolean,
-   * timeout_ms?: number}`. `limit` may not exceed 500.
+   * timeout_ms?: number, shared_mailbox?: string}`. `limit` may not exceed
+   * 500. `shared_mailbox` reads a Microsoft 365 shared mailbox by address
+   * (Windows and Linux; macOS throws), and its rows' ids reach that mailbox
+   * again in `mailMessageBody`, `mailMove` and `mailCategorize`.
    * Every field defaults, and
    * `mailbox: null` means INBOX — so `"{}"` reproduces the pre-existing
    * INBOX-only read.
@@ -4558,6 +4725,31 @@ export class CarRuntime {
    * Mail reads drive Mail.app and can take seconds (`mailInbox` measured ~10 s), bounded by the 15 s default read timeout.
    */
   mailMessageBody(messageId: string): string;
+
+  /**
+   * Move a message, by the `id` from a `mailMessages` row, to another folder
+   * of its mailbox. `destination` is a well-known folder (`inbox`,
+   * `archive`, `deleteditems`, `junkemail`, `drafts`, `sentitems`), a
+   * folder's `full_name` from `mailMailboxes`, or its display name. Returns
+   * `{ available, backend, reason?, moved, id }`: Microsoft Graph gives a
+   * moved message a new `id`, so use the returned one afterwards. Asks the
+   * person first, like `mailSend`. Windows and Linux (Microsoft Graph); macOS
+   * throws.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailMoveAsync`.
+   */
+  mailMove(messageId: string, destination: string): string;
+
+  /**
+   * Replace a message's Microsoft 365 categories; an empty list clears them.
+   * Names need not be in the mailbox's category list. Returns `{ available,
+   * backend, reason?, categorized, categories }`. Asks the person first, like
+   * `mailSend`. Windows and Linux (Microsoft Graph); macOS throws, since Apple
+   * Mail has no categories.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailCategorizeAsync`.
+   */
+  mailCategorize(messageId: string, categories: string[]): string;
 
   /**
    * Send or draft mail. `sendRequestJson` is `{account_id, to, cc?, bcc?,
@@ -4787,11 +4979,20 @@ export class CarRuntime {
   /** Non-blocking `mailMailboxes`: same arguments and result, off the JS thread. */
   mailMailboxesAsync(accountIdsCsv?: string | null): Promise<string>;
 
+  /** Non-blocking `mailSharedMailboxes`: same arguments and result, off the JS thread. */
+  mailSharedMailboxesAsync(sharedMailbox: string): Promise<string>;
+
   /** Non-blocking `mailMessages`: same arguments and result, off the JS thread. */
   mailMessagesAsync(queryJson: string): Promise<string>;
 
   /** Non-blocking `mailMessageBody`: same arguments and result, off the JS thread. */
   mailMessageBodyAsync(messageId: string): Promise<string>;
+
+  /** Non-blocking `mailMove`: same arguments and result, off the JS thread. */
+  mailMoveAsync(messageId: string, destination: string): Promise<string>;
+
+  /** Non-blocking `mailCategorize`: same arguments and result, off the JS thread. */
+  mailCategorizeAsync(messageId: string, categories: string[]): Promise<string>;
 
   /** Non-blocking `mailSend`: same arguments and result, off the JS thread. */
   mailSendAsync(sendRequestJson: string): Promise<string>;
@@ -4956,11 +5157,17 @@ export class HostClient {
   /** Generated host wrapper for `beads.bind_factory`. */
   beadsBindFactory(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `beads.enroll`. */
+  beadsEnroll(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `beads.index`. */
   beadsIndex(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `beads.rebuild`. */
   beadsRebuild(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `beads.unenroll`. */
+  beadsUnenroll(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `board.setup`. */
   boardSetup(paramsJson: string): Promise<string>;
@@ -4974,14 +5181,41 @@ export class HostClient {
   /** Generated host wrapper for `brief.read`. */
   briefRead(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `channels.event`. */
+  channelsEvent(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `channels.expect`. */
+  channelsExpect(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `channels.list`. */
+  channelsList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `channels.retire`. */
+  channelsRetire(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `collab.agent_rule`. */
   collabAgentRule(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `collab.answer_for_me`. */
+  collabAnswerForMe(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `collab.end_session`. */
+  collabEndSession(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `collab.guests`. */
   collabGuests(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `collab.set_purpose`. */
+  collabSetPurpose(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `collab.withdraw_owned`. */
+  collabWithdrawOwned(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `concierge.maintain`. */
   conciergeMaintain(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `connectors.share_setup`. */
+  connectorsShareSetup(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `conversation.answer`. */
   conversationAnswer(paramsJson: string): Promise<string>;
@@ -5007,6 +5241,9 @@ export class HostClient {
   /** Generated host wrapper for `credentials.revoke`. */
   credentialsRevoke(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `declagents.grant_drive_item`. */
+  declagentsGrantDriveItem(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `declagents.pause`. */
   declagentsPause(paramsJson: string): Promise<string>;
 
@@ -5015,6 +5252,9 @@ export class HostClient {
 
   /** Generated host wrapper for `declagents.revert`. */
   declagentsRevert(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.revoke_drive_item`. */
+  declagentsRevokeDriveItem(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `declagents.runs`. */
   declagentsRuns(paramsJson: string): Promise<string>;
@@ -5036,6 +5276,15 @@ export class HostClient {
 
   /** Generated host wrapper for `fleet.sessions`. */
   fleetSessions(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `intake.await`. */
+  intakeAwait(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `intake.start`. */
+  intakeStart(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `intake.status`. */
+  intakeStatus(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `lattice.connect.accept`. */
   latticeConnectAccept(paramsJson: string): Promise<string>;
@@ -5211,6 +5460,9 @@ export class HostClient {
   /** Generated host wrapper for `openrouter.status`. */
   openrouterStatus(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `parslee.inference_usage`. */
+  parsleeInferenceUsage(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `peers.cert_conflict_clear`. */
   peersCertConflictClear(paramsJson: string): Promise<string>;
 
@@ -5237,6 +5489,9 @@ export class HostClient {
 
   /** Generated host wrapper for `spend.set_limit`. */
   spendSetLimit(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.chat_model.set`. */
+  syncChatModelSet(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `sync.enable_remote`. */
   syncEnableRemote(paramsJson: string): Promise<string>;
@@ -7162,7 +7417,10 @@ export function analyzeSchedule(graphJson: string): string;
  * On macOS, `conflict_preserved` (present only when it happened) is the
  * sibling path where the prior plist's bytes were preserved after a
  * concurrent writer changed them through a pre-opened file descriptor during
- * replacement — they are never deleted or overwritten.
+ * replacement — they are never deleted or overwritten. Reinstalling a stored
+ * task keeps its stored run history; if the install fails, its prior record
+ * is restored, and on macOS a plist that `launchctl load` refuses is replaced
+ * by the prior one, loaded again.
  */
 export function installOsSchedule(taskJson: string, program: string, argsJson: string): string;
 
@@ -7371,10 +7629,9 @@ export function a2ADispatch(rt: CarRuntime, method: string, paramsJson: string):
  * daemon-compatible `manifest_path`, `log_path`, and `stderr_log_path`
  * location metadata. Returns JSON `[ManagedAgent]`.
  *
- * Wire shape matches the daemon's `agents.list` JSON-RPC method
- * exactly so a host can swap between in-process and WS transports
- * without reshaping payloads. Each row also carries the spend fields
- * typed as `ManagedAgentSpendFields` (`spend_caps`, `budget`, `at_budget`).
+ * Each row includes `AgentListCollaborationFields`. The local fallback
+ * reports that the collaboration daemon is unavailable. Daemon-managed
+ * spend fields are typed as `ManagedAgentSpendFields`.
  */
 export function agentsList(): Promise<string>;
 
@@ -7700,6 +7957,10 @@ export function agentsHealthExternal(
  *                                      // Bearer (never echoed back). The
  *                                      // daemon's own endpoint gets a
  *                                      // minted run credential instead.
+ *     "mcp_tools"?: string[],          // daemon's agents.invoke_external
+ *                                      // only: scope the minted run
+ *                                      // credential to these MCP tools
+ *                                      // (car#4113). Ignored in-process.
  *     "attachments"?: [               // images attached to the prompt
  *       { "path": string,             // abs path on the daemon's fs
  *         "media_type"?: string }     // advisory; the runner derives
@@ -7728,9 +7989,28 @@ export function agentsHealthExternal(
  *     "duration_ms": number,
  *     "total_cost_usd"?: number,       // would-be API cost (subscription users don't pay)
  *     "dropped_attachments"?: number,  // images dropped (unreadable/oversized/not an image); omitted when 0
+ *     "policy_gated": boolean,         // CAR attached its policy hook to the run
+ *     "policy_decisions"?: Array<{     // each call the hook refused or asked about; omitted when none
+ *       "verdict": "deny" | "ask",     // either way the call did not run
+ *       "tool": string,                // the CLI's own tool name, such as "Bash"
+ *       "reason": string,              // what the hook told the CLI, naming the rule
+ *       "tool_use_id"?: string
+ *     }>,
+ *     "policy_decisions_unreadable"?: number, // record lines that could not be read; omitted when 0
  *     "is_error": boolean,
  *     "error"?: string
  *   }
+ *
+ * When `.car/policies/` (or the operator's `~/.car/policies/`) holds rules
+ * for the run's `cwd`, a Claude Code or Codex run gets the first `car` on
+ * `PATH` as its `PreToolUse` hook (`car policy-check-hook`), which decides each of its
+ * tool calls; `policy_gated: true` says the hook was attached, not that that
+ * `car` is new enough to check anything. When such policies apply and no
+ * `car` CLI is on `PATH`, the call rejects instead of running unchecked. A
+ * run with no policies, and Gemini, mini-swe-agent and Antigravity runs,
+ * get no hook (`policy_gated: false`). Every call that hook refuses
+ * or asks about is listed in `policy_decisions`, in the order it decided
+ * them (car#8199).
  *
  * Cost note: each invocation burns subscription quota. The runner
  * doesn't gate cost; callers are responsible for rate limiting.

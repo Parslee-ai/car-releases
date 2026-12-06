@@ -893,7 +893,7 @@ The **GUI/daemon** path uses parallel JSON-RPC methods. The trusted in-process G
 | `auth.completion_status` | `{attempt_id}` → one already-published V2 authoritative `pending`, `complete`, `failed`, or `stale` snapshot. Pending includes `phase` + `expires_at_unix_ms`; failed includes a stable `error_code`, actionable `message`, and `retryable:true` (start a fresh attempt, never replay the code). No legacy migration, refresh, publication barrier, or network call. The daemon-owned operation survives socket loss and may make one terminal publication for an orphaned/expired lease. Bounded coordination/waiter failures are retryable `-32004`; genuine state/store failures remain terminal `-32603`. |
 | `auth.snapshot` | → `{authenticated, active_account_id?}`. No refresh or network call; the first local read may migrate an attributable legacy login into V2. An ambiguous legacy marker degrades to a signed-out snapshot (`authenticated: false`) and the orphan fixed-slot credential is discarded, so a fresh sign-in can proceed. The ID is omitted when the active credential slots cannot be attributed exactly; registry rows never substitute as proof. |
 | `auth.status` | → `{authenticated, session?, generation?}`. `generation` is the durable auth-state generation when the check began (the counter `auth.authority_hint` publishes, not `auth.credential.event`'s read generation); drop an answer older than a `signed_out` hint you already applied |
-| `auth.logout` | → `{ok:true}` |
+| `auth.logout` | → `{ok:true, warnings, generation}` |
 | `parslee.auth` | → `{authenticated:true, token_type:"Bearer", access_token, authorization_header:"Bearer …", identity}` (auto-refreshes if expiring within 60s; errors with *"run `car auth login`"* if unauthenticated) |
 
 #### Credential authority is demand-driven
@@ -4842,7 +4842,7 @@ The dispatcher exposes 73+ documented methods. The author-relevant core:
 
 > `proposal.submit` accepts `scope: RuntimeScope {callerId?, tenantId?, claims?}` for per-execution caller/tenant identity, routing state R/W through the tenant view.
 
-**State** (all accept optional `tenant_id` for strict isolation via `StateStore::scoped`) — `state.get`/`state.set`/`state.exists`/`state.keys`/`state.snapshot`. Scoped tenants don't see unscoped keys and vice versa.
+**State** (scoped via `StateStore::scoped` to the tenant of a `tenant` credential; a `tenant_id` may only restate it and is refused with `tenant_requires_credential` on any other session, car#5037) — `state.get`/`state.set`/`state.exists`/`state.keys`/`state.snapshot`. Scoped tenants don't see unscoped keys and vice versa.
 
 **Memory** — `memory.add_fact {subject, body, kind?=pattern}` (`kind:constraint` sets the constraint flag; WS facts auto-prefixed `ws-`); `memory.query {query, k?=5}` → `[{fact_id,subject,body,kind,confidence,score,tags,source}]` (Personalized PageRank; `confidence` is relative within the response, `score` is the 0–1 match strength); `memory.build_context {query, model_context_window?}` → assembled context string; `memory.build_context_fast`; `memory.persist {path}` / `memory.load {path}`; `memory.consolidate`; `memory.fact_count`.
 
@@ -5075,10 +5075,12 @@ another tenant's URI answers with the same not-found error as an id that does
 not exist. Without one (absent, `null` or `""`), nothing is filtered. A
 non-string `tenant_id` is refused (`-32602`, or `isError` from `skill_list`)
 rather than read as unscoped, and so is one containing `:`. On the daemon's
-HTTP endpoint, an `X-Car-Tenant-Id` header binds the request to that tenant,
-as `session.auth { tenant_id }` binds a WebSocket session: a request that
-omits `tenant_id` is scoped to the header's tenant, a body `tenant_id` may only
-restate it, and a different one is refused (`-32602`, or `isError` from
+HTTP endpoint, only a `tenant` credential (`Authorization: Bearer car_oc_…`)
+binds the request to a tenant, as it does a WebSocket session on
+`session.auth { token }`: a request that omits `tenant_id` is scoped to the
+credential's tenant, a body `tenant_id` or `X-Car-Tenant-Id` header may only
+restate it, and without such a credential either is refused (`-32602`,
+`tenant_requires_credential`); a different one is refused (`-32602`, or `isError` from
 `skill_list`). `memory_update_status` is held to the same tenant, and so are
 `memory_query`, `skill_find`, the `car_context` prompt (which also takes a
 `tenant_id` argument and then assembles only that tenant's facts, constraints
@@ -5086,9 +5088,9 @@ and skills) and the writes `memory_add_fact`, `memory_save_knowledge`,
 `memory_save_procedural` and `skill_ingest`, which store their node as that
 tenant's; a tenant `skill_ingest` may supersede only that tenant's skill
 (car#5086). A header
-that is not valid UTF-8 or contains `:` is refused rather than ignored. Without
-the header (and over stdio), `tenant_id` stays the caller's optional filter: it
-scopes what comes back and does not authenticate anyone (car#5037).
+that is not valid UTF-8 or contains `:` is refused rather than ignored. Over
+stdio, `tenant_id` stays the caller's optional filter: it scopes what comes
+back and does not authenticate anyone (car#5037).
 
 `resources/list` is paginated: it returns at most **100 resources** per page,
 ordered by URI, plus an opaque `nextCursor` string. Pass that string back as
@@ -5108,7 +5110,7 @@ restart, or after the resource it names has been deleted. Pagination bounds the
 
 #### JSON-RPC method reference
 
-Every transport routes through one pure, transport-agnostic entry point — `car_mcp::Server::handle(req: Request) -> Option<Response>` (returns `None` for notifications, which have no `id`):
+Every transport routes through one pure, transport-agnostic entry point — `car_mcp::Server::handle(req: Request) -> Option<Response>` (returns `None` for notifications, which have no `id`, and for a `tools/call` that a `notifications/cancelled` ended):
 
 | Method | Params | Result |
 |--------|--------|--------|
@@ -5124,7 +5126,13 @@ Every transport routes through one pure, transport-agnostic entry point — `car
 
 `handle` recognizes `notifications/initialized`, `notifications/cancelled`, `notifications/progress`, and `notifications/roots/list_changed`, and logs each by name — a cancellation logs the `requestId` and `reason` it carried. Every one of them, **and any notification method it does not recognize**, is answered with silence: JSON-RPC 2.0 forbids replying to a message with no `id`, so an unrecognized notification must not come back as `-32601` either.
 
-Cancellation specifically is acknowledged and then dropped by design. This server runs each `tools/call` synchronously inside `handle` and keeps no registry of in-flight requests, so by the time a `notifications/cancelled` can be read off the transport, the request it names has already completed and its response has already been written — there is nothing left to stop. That changes the day a long-running or streaming tool lands, and the reasoning is recorded at the call site so it gets revisited then.
+A `notifications/cancelled` ends a running `tools/call` when three things hold. First, the call is to a tool registered with `register_tool` whose `readOnlyHint` is `true`, or one registered with `register_cancellable_tool`; `car-mcp --collaboration` declares its read-only tools plus `collab_wait` and `lattice_wait` (whose replies stay unread until `collab_ack`) cancellable this way. Second, the cancel names the call's `requestId`. Third, it comes from the same client session: on the daemon's MCP HTTP endpoint that is the same `Mcp-Session-Id`, and a request sent without one cannot be cancelled. A cancelled call gets no response, as MCP specifies. A cancel aimed at any other call is ignored, and the call runs to the end and answers as usual. That covers the write tools (`peer_message`, `board_*` changes, `lattice_claim`, the `collab_*` writes) and the built-in memory, skill and verification tools, so a cancel never cuts one off halfway. The server tracks each cancellable call from the moment `handle` (or `handle_detached`) accepts it until it finishes, so a cancel that arrives first is never lost.
+
+**Where a cancel can actually arrive mid-call.** A cancel only works if the transport reads it while the call is still running:
+
+- **The daemon's MCP HTTP endpoint** takes each POST as its own request, so a client that posts the cancel on the same `Mcp-Session-Id` while its `tools/call` POST is pending ends that call.
+- **`car_mcp::transport::serve`** (behind `stdio_loop`, which plain `car-mcp` runs) runs each request on its own task and writes every response through one writer. It reads a cancel while a long call is still running, and **responses can arrive in a different order from their requests**: match them by `id`. At end of input it waits for the calls in flight to finish and answer before it exits. Plain `car-mcp` registers no tools of its own, so nothing it serves is cancellable; this matters to an embedder that registers its own.
+- **`car-mcp --collaboration` and `car-mcp --local-peers` still read one request at a time.** Each waits for a call's response before it reads the next line, so a cancel sent during a `collab_wait` or `lattice_wait` is read only after the wait has returned, and has no effect. Making those two loops read a cancel mid-call, and a WebSocket request-cancel for the daemon-side wait a stdio `collab_wait` makes, are tracked on car#5162.
 
 The `initialize` response shape (`SERVER_NAME = "car-mcp"`):
 
@@ -5226,7 +5234,7 @@ tail -f ~/Library/Logs/Claude/mcp-server-car.log
 
 An agent credential whose graph is not the shared one gets `403` from the assistant tools, and the daemon read tools take only the daemon token.
 
-`initialize`, `ping`, `tools/list`, `prompts/list`, notifications, `verify`/`simulate`/`equivalent`/`optimize`, the peer and Lattice tools, and the daemon read tools need no credential, and an uncredentialed caller is shown only those (`tools/list` omits the rest; `initialize` declares only `tools`). `--no-auth` keeps token-free access, and so does Windows, where the token file is DPAPI ciphertext.
+`initialize`, `ping`, `tools/list`, `prompts/list`, notifications, `verify`/`simulate`/`equivalent`/`optimize`, the peer and Lattice tools, and the daemon read tools need no credential, and an uncredentialed caller is shown only those (`tools/list` omits the rest; `initialize` declares only `tools`). `--no-auth` keeps token-free access. Windows requires the credential too; its token file is DPAPI ciphertext, so a raw HTTP client there takes the bearer from `car auth token`.
 
 **`MCP-Protocol-Version` validation** guards every method on `/mcp` too (an unsupported value on `GET` gets `400` before its `405`), with the same absent-permissive, present-strict shape. Absent → allowed — the 2025-06-18 delta on this surface is additive result keys an older client ignores, so a silent client is answered correctly whichever revision it negotiated; a value in `car_mcp::SUPPORTED_VERSIONS` (`2024-11-05`, `2025-06-18` or `2025-11-25` today) → allowed; anything else, including an empty or non-UTF-8 value, → `400 {"error":"unsupported MCP-Protocol-Version","requested":"…","supported":["2024-11-05","2025-06-18","2025-11-25"]}`. The `400` carries the supported list because a client that guessed wrong has no other way to learn what to send. A foreign value is rejected rather than silently downshifted: the header states which dialect the client will read the reply in, so answering in a revision it never agreed to would mean something different than intended. Rejection happens before the JSON-RPC parse, so no tool runs.
 
@@ -5970,9 +5978,9 @@ Claude Code emits one JSON object per stdout line, discriminated by `type`: `sys
 {"type":"result","subtype":"success","is_error":false,"duration_ms":1500,"num_turns":1,"result":"ok","session_id":"s1","total_cost_usd":0.05}
 ```
 
-#### Tool execution is observe-only (Phase 2 stage 4a)
+#### Built-in tool calls and CAR policy
 
-The external agent runs its **own** built-in tools (Read/Edit/Bash/…) internally — CAR captures every `tool_use` block into `InvokeResult.tool_uses` + the `tool_calls` count for an audit trail, but does **NOT yet** round-trip them through CAR's policy/validator/eventlog. Full policy gating (stage 4b) requires the **MCP-server route**: when `InvokeOptions.mcp_endpoint` is set, the runner writes a temp `mcp-config.json` pointing the agent at the daemon's `/mcp` endpoint (server name `car`), so CAR-namespace tool calls (`memory_*`, `verify`, `skill_*`) flow through the daemon's policy + shared memgine. MCP injection works for `claude-code` (`--mcp-config`) and `codex` (`-c mcp_servers.car=...`); Gemini 0.1.x has no MCP support. When the endpoint is the daemon's own, the daemon mints a run credential for the invocation (car#3185), served from the caller's own memory graph and revoked when the run ends; the daemon's own token is never written into the CLI's config or arguments, and a CLI launched for a supervised agent also loses the daemon-wide credential env (`CAR_AUTH_TOKEN`, `CAR_AUTH_TOKEN_FILE`, `CAR_HOST_TOKEN`). Claude Code gets it as headers in the owner-only config file; Codex gets `bearer_token_env_var="CAR_MCP_RUN_TOKEN"` plus an `X-Car-Agent-Id` header in `mcp_servers.car`, with the token in that environment variable rather than on its command line.
+The external agent runs its **own** built-in tools (Read/Edit/Bash/…) internally — CAR captures every `tool_use` block into `InvokeResult.tool_uses` + the `tool_calls` count for an audit trail. For a Claude Code or Codex run whose working directory CAR policies govern, `agents.invoke_external` also attaches `car policy-check-hook` as the CLI's `PreToolUse` hook, so `.car/policies/` decides each call before it runs (`InvokeResult.policy_gated: true` says the hook was attached, and `InvokeResult.policy_decisions` lists each call it refused or asked about); when policies apply and no `car` CLI can be found, the call is refused instead. A coder session's external Claude Code runs get the same hook. A run with no policies gets no hook. Gemini and mini-swe-agent runs are not checked (`policy_gated: false`). See `docs/websocket-protocol/agents.md` (**Policy gating**). CAR-namespace tools take the **MCP-server route**: when `InvokeOptions.mcp_endpoint` is set, the runner writes a temp `mcp-config.json` pointing the agent at the daemon's `/mcp` endpoint (server name `car`), so CAR-namespace tool calls (`memory_*`, `verify`, `skill_*`) flow through the daemon's policy + shared memgine. MCP injection works for `claude-code` (`--mcp-config`) and `codex` (`-c mcp_servers.car=...`); Gemini 0.1.x has no MCP support. When the endpoint is the daemon's own, the daemon mints a run credential for the invocation (car#3185), served from the caller's own memory graph and revoked when the run ends; the daemon's own token is never written into the CLI's config or arguments, and a CLI launched for a supervised agent also loses the daemon-wide credential env (`CAR_AUTH_TOKEN`, `CAR_AUTH_TOKEN_FILE`, `CAR_HOST_TOKEN`). Claude Code gets it as headers in the owner-only config file; Codex gets `bearer_token_env_var="CAR_MCP_RUN_TOKEN"` plus an `X-Car-Agent-Id` header in `mcp_servers.car`, with the token in that environment variable rather than on its command line.
 
 ```json
 {
@@ -6715,7 +6723,7 @@ Runnable demos: `cargo run --release --manifest-path car-rs/examples/voice-loop/
 
 The `BrowserBackend` async trait (`backend.rs`) restricts perception/action to **human-equivalent channels only**: screenshots + accessibility tree for perception; click/type/scroll/keypress + navigation for action. **DOM traversal, JS-based data extraction, hidden attributes, and network/cookie/storage introspection are explicitly disallowed** (1:1 human-equivalent mapping). Concrete impls: `ChromiumBackend` (headless Chrome over CDP via chromiumoxide), Hydra's `TauriBackend`, and `MockBackend` for tests. Errors are `BrowserError { ScreenshotFailed, AccessibilityFailed, NavigationFailed, InputFailed, ElementNotFound, PlatformInternal, Timeout, NotAvailable, Unsupported }`.
 
-#### The seven `browse_*` tools
+#### The `browse_*` tools
 
 | Tool | Params | Notes |
 |---|---|---|
@@ -6725,7 +6733,21 @@ The `BrowserBackend` async trait (`backend.rs`) restricts perception/action to *
 | `browse_scroll` | `{ delta_y }` (positive = down) | scrolls |
 | `browse_keypress` | `{ key, modifiers? }` | modifiers: `shift`/`control`/`alt`/`meta` |
 | `browse_wait` | `{ condition, timeout_ms? }` (default 5000) | idempotent; returns `{ condition, met }` |
-| `browse_observe` | `{ include_screenshot? }` (default false) | idempotent; returns `{ url, title, ui_map, screenshot_path, element_count, viewport }` |
+| `browse_observe` | `{ include_screenshot?, ocr?, full_text? }` (each default false) | idempotent; returns `{ url, title, ui_map, screenshot_path, element_count, viewport }`, plus `text` (one `{url, text}` per frame, uncut) with `full_text: true` in a CAR agent session |
+| `browse_select` | `{ element_id \| selector, value \| label \| values \| labels }` | not idempotent; returns `{ selected: [{value, label}] }`; an unknown option fails and lists the options |
+| `browse_check` | `{ element_id \| selector, checked }` | not idempotent; clicks only when the state differs; unchecking a radio is refused; returns `{ checked, clicked }` |
+| `browse_read_form` | `{ element_id? \| selector? }` | idempotent; returns `{ controls: [{name, id, type, value, checked?, selected_values?, files?}] }`; password values are always `null` |
+| `browse_set_files` | `{ element_id \| selector, paths, page_host }` | attaches local files to a file input; CAR agent sessions only (see below) |
+
+**Attaching files (`browse_set_files`, car#7376).** Attaching a file sends it to a website, so a CAR agent session (the assistant, `car do`, coder `--browser`) admits each path exactly as it admits a `read_file` of it and then asks the person:
+
+- each path must be absolute, its own canonical path (no symbolic link, `.` or `..`), a regular file, and inside the session's working folder (the turn's folder or `env.root`), even where `read_file` itself may read outside it; a file elsewhere is copied in first;
+- the daemon-credential refusal, protected secret files (by name and by hard link), and the session's inspector chain apply as for `read_file`, and so does the agent's Agent Permissions: `read_file = Deny` refuses the attachment before the page is touched;
+- the person approves every call, whatever the standing grants say; the approval card names the files and `page_host` (`cv.pdf, letter.pdf -> jobs.example.com`). Just before attaching, the active tab must still be on `page_host`, or nothing is attached;
+- the file attached is the file admitted: CAR opens it, admits the path, checks the path still names the opened file, and gives Chromium a staged entry for that same file in a folder only CAR writes to, removed when the browser ends. A swap of the file or a parent folder for a symbolic link during admission refuses the call;
+- `BrowserToolExecutor` on its own refuses `browse_set_files` and `full_text`; scripts (`car browse run`, `browser.run`, `browser_run`) have their own `set_files`, whose caller is the operator.
+
+**Handing the page to the person (car#7379).** `browser_show_window { force? }` opens a real browser window before filling (refused while the page holds entered data, unless `force`). `browser_handoff { message, wait? = true, until_url_contains?, timeout_seconds? = 1800 }` gives the filled page to the person on the surface they have: the window when one is open (or the agent's browser runs headed), otherwise the CAR app's drawer; with neither it is refused, and it is refused while a fill step (`browse_type`, `browse_set_files`, `browse_select`, `browse_check`) failed on an element and has not since succeeded on that same element (a successful `browse_navigate` clears them). While the hand-off is pending no agent browser call runs, including `web_search`'s background-tab reader; only the person ends it, with Hand back (`handed_back`) or by closing the last tab (`closed`, after which CAR ends the empty browser within 10 seconds and the next browse call launches a new one). `wait` also returns on `url_reached` and `timeout`, both leaving the hand-off pending.
 
 `browse_wait` conditions are **string-encoded, not JSON objects**: `"page_loaded"`, `"url_changed"`, `"a11y_contains_text:<text>"`, `"element_with_name:<name>"`, or `"element_with_name:<name>@<role>"`. Unknown strings return an error.
 
@@ -7448,10 +7470,11 @@ car uninstall acme/scraper       # 10. agents.remove
 
 ```bash
 car browse run "<script | ->" --width 1280 --height 720 --headed --pretty
+car browse run form.json --handoff   # fill a form, leave it open for a person to submit
 car browse schema     # prints browse_schema.md
 ```
 
-`run` accepts a script string or `-` for stdin; `schema` prints the documented browse script schema.
+`run` accepts a script string or `-` for stdin; `schema` prints the documented browse script schema. `set_files { element_id | selector, paths, via_chooser? }` attaches local files (absolute paths) to a file input, or through the file dialog a button opens; `select_option`, `set_checked` and `read_form` set and read back the rest of a form (password values are never returned); and `observe { full_text: true }` adds the page's uncut text, cross-site frames included. `--handoff` runs the script in a visible window and, if every step succeeded, returns with the window still open and nothing submitted; a failed step closes it and exits 1.
 
 ### Secrets: `car secrets` (alias `car secret`)
 
@@ -7677,9 +7700,9 @@ await rt.infer(
 
 #### 2.7 Other CarRuntime capabilities
 
-- **Browser:** `browser_run(script_json, width?, height?, headed?, extra_args?)` (ops: `navigate, observe, click, type, scroll, keypress, wait`), `browser_close`.
+- **Browser:** `browser_run(script_json, width?, height?, headed?, extra_args?, person_window?)` (ops: `navigate, observe {full_text?}, click, type, set_files {via_chooser?}, select_option, set_checked, read_form, scroll, keypress, wait`), `browser_handoff` (give a `person_window` browser to a person: `{pid, url, profile_dir}`), `browser_close`.
 - **Secrets / permissions:** `secret_available`/`secret_put`/`secret_get`/`secret_delete`/`secret_status`; `permission_domains`/`permission_status`/`permission_request`/`permission_explain` (each optionally targeting `target_bundle_id`).
-- **OS-native data:** `accounts_list`/`accounts_open`, `calendar_list`/`calendar_events`, `contacts_containers`/`contacts_find`, `mail_accounts`/`mail_inbox`/`mail_mailboxes`/`mail_messages`/`mail_message_body`/`mail_send`, `messages_services`/`messages_chats`/`messages_send`, `notes_*`, `reminders_*`, `photos_albums`, `bookmarks_list`, `files_locations`, `keychain_status`. Each returns an availability envelope (`{ available, backend, reason?, ... }`). Some are cross-platform: `files_locations` (Known Folder / XDG), `keychain_status` (Keychain / Credential Manager / Secret Service), `bookmarks_list` (Safari on macOS, Chromium — Chrome/Edge/Brave — elsewhere), and `accounts_*`/`calendar_*`/`contacts_*`/`mail_*` (EventKit/Contacts on macOS, Microsoft Graph or WinRT elsewhere). `notes_*`, `reminders_*`, and `photos_albums` are macOS-only and report `available: false` off macOS.
+- **OS-native data:** `accounts_list`/`accounts_open`, `calendar_list`/`calendar_events`, `contacts_containers`/`contacts_find`, `mail_accounts`/`mail_inbox`/`mail_mailboxes`/`mail_messages`/`mail_message_body`/`mail_move`/`mail_categorize`/`mail_send`, `messages_services`/`messages_chats`/`messages_send`, `notes_*`, `reminders_*`, `photos_albums`, `bookmarks_list`, `files_locations`, `keychain_status`. Each returns an availability envelope (`{ available, backend, reason?, ... }`). Some are cross-platform: `files_locations` (Known Folder / XDG), `keychain_status` (Keychain / Credential Manager / Secret Service), `bookmarks_list` (Safari on macOS, Chromium — Chrome/Edge/Brave — elsewhere), and `accounts_*`/`calendar_*`/`contacts_*`/`mail_*` (EventKit/Contacts on macOS, Microsoft Graph or WinRT elsewhere). `notes_*`, `reminders_*`, and `photos_albums` are macOS-only and report `available: false` off macOS.
 - **Health:** `health_status`, `health_sleep(start_rfc3339, end_rfc3339)`, `health_workouts(...)`, `health_activity(start_ymd, end_ymd)`.
 
 > **Mail reads are not INBOX-only.** `mail_inbox` returns per-account unread/total **counts**, not message rows. For rows use `mail_messages(queryJson)` — the query is `{account_ids?, mailbox?, limit?, since?, include_body?}` with `mailbox: null` meaning INBOX and `limit` 50, so `"{}"` is the plain inbox read. Discover a non-INBOX mailbox with `mail_mailboxes` and pass its `full_name` back as `mailbox`; any user with mail rules has their most useful mail already filed out of INBOX, and an INBOX-only scan reports "no results" rather than "cannot see there". Each row's `id` goes to `mail_message_body(id)`.

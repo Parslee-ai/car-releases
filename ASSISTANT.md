@@ -1,7 +1,7 @@
 {% raw %}
 # Parslee Core — the `car do` assistant
 
-> Describes CAR **0.66.0**. Check yours with `car --version`; if it
+> Describes CAR **0.67.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -183,6 +183,9 @@ nothing for it.
 | `browse_keypress` | `key`, `modifiers?: ["shift"\|"control"\|"alt"\|"meta"]` |
 | `browse_wait` | `condition` (`"page_loaded"` or `"url_changed"`), `timeout_ms?` (default 5000) |
 | `browse_observe` | `include_screenshot?`, `ocr?` — screenshot + accessibility tree + a fused `ui_map`; OCR recovers labels a polished SPA's accessibility tree misses |
+| `browse_select` | `element_id` or `selector`, and one of `value`, `label`, `values`, `labels` — chooses `<select>` options; on a multi-select the choice replaces the whole selection; an unknown option fails and lists the options |
+| `browse_check` | `element_id` or `selector`, `checked` — checks or unchecks a checkbox, or chooses a radio; clicks only when the state differs |
+| `browse_read_form` | `element_id?` or `selector?` (the form; omitted, the whole page) — reads every control's value back; password values are always `null` |
 | `browser_await_answer` | `timeout_seconds?` (default 45) — blocks until a page stops changing after you submit something, so you don't screenshot mid-load |
 | `browser_await_signin` | `url?`, `success_url_contains?`, `timeout_seconds?` (default 300, max 1800) — asks the human to complete a sign-in the agent can't (SSO, MFA, passkey, "Sign in with Google"); on macOS, while the CAR app is connected or before the browser has launched, it opens a visible browser window that is not flagged as automation, and the agent keeps browsing in it until its process restarts (on the same browser profile, so persistent cookies and site storage carry over); the session persists afterward. `success_url_contains` is matched against the URL without its query string; omitted, the wait ends when the URL leaves a login/SSO page. A start page that already passes the test (the needle matches it, or with no needle it does not look like a login page) is refused, since it cannot tell signed in from not |
 | `browser_record_start` | `quality?` (JPEG 1–100, default 80) |

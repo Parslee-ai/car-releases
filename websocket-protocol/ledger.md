@@ -5,8 +5,10 @@
 ### ledger
 
 The owner's decision ledger, stored in the same device oplog as assistant action
-records. All methods require host-management authority, including grades; a
-supervised agent cannot grade itself or override its class. The one other caller
+records. All methods except `ledger.undo_report` require host-management
+authority, including grades; a supervised agent cannot grade itself or override
+its class. `ledger.undo_report` is the one agent method: the agent that owns an
+entry reports how an Undo it was handed went. The one other caller
 is the owner's signed-in dashboard (`car ui`), which may call `ledger.list`,
 `ledger.classes.list`, `ledger.rung_changes.list` and `ledger.grade`: the
 methods its decision-ledger feed, one-click grades and autonomy view use. Its
@@ -36,6 +38,10 @@ A `LedgerEntry` requires `id`, one-line `what` and `why`, `class_id`,
 `deciding_rung`, `evidence_link`, `undo`, `actor`, `bead_id`, `created_at`,
 `version`, `grade_state`, `note`, `dispatch_state`, and `provider_message_id`.
 Additive `graph_fact_ids:string[]` names the exact curated facts a compiled precedent carries.
+Additive `undo_status` appears once an Undo is accepted and handed over, and is
+omitted otherwise: `{state: "requested", owner}`, `{state: "undone", evidence}`
+(`evidence` may be null), `{state: "undo_failed", reason}`, or
+`{state: "settled", resolution}`. A put cannot set it.
 Nullable fields use JSON null. `undo` is either the exact string
 `"cannot be undone"` or `{tool, params, timeout_ms}`. The body assigns time,
 rung, initial version 1, ungraded state, and pending dispatch; callers cannot
@@ -91,10 +97,12 @@ Grades include their request, accepted time, weight, and nullable `undo_result`.
 
 #### `ledger.list`
 
-**Params:** `{ class_id?: string, since?: number, until?: number, grade_state?: string }`.
+**Params:** `{ class_id?: string, since?: number, until?: number, grade_state?: string, actor?: string }`.
 
-Returns entries filtered by class (including all recursive predecessors), inclusive Unix-millisecond time bounds, and
-`ungraded|good_tap|good_silence|wrong|undone`. Only completed entries age; refused, pending, dispatched and indeterminate entries never earn silence Good. Reads apply seven-day aging using
+Returns entries filtered by class (including all recursive predecessors), inclusive Unix-millisecond time bounds,
+`ungraded|good_tap|good_silence|wrong|undone`, and `actor`. `actor` matches the entry's `actor` exactly, as recorded
+(`grace` and `agent:grace` are different actors). It only narrows the entries the caller could already read: an actor
+with no entries returns `[]`, and an empty or absent `actor` applies no actor filter. Only completed entries age; refused, pending, dispatched and indeterminate entries never earn silence Good. Reads apply seven-day aging using
 the body's clock. A silence Good weighs 1 versus 4 for a tap Good, does not add
 a tap-graded case, and does extend the class's clean streak by one. Silence
 never satisfies the target rung's tap minimum and cannot itself promote a
@@ -111,19 +119,54 @@ reusing an operation id for a different grade is refused. Stale versions are
 refused. Wrong and Undo are final: Good never revives them. Every accepted grade
 moves autonomy at most once. Internal `silence` grades cannot be submitted.
 
-Undo commits Wrong, its rung drop, classifier case and replayable memory fact
-before running the stored compensation through the existing runtime. Success
-sets `undone`; failure, timeout, unavailable tool, or `cannot be undone` retains
-`wrong`. `undo_result` explains the outcome. Compensation is at-most-once: a
-crash after acceptance may leave a pending/unknown result and is never retried
-automatically. An accepted Undo immediately shows
+Every accepted grade is announced to the entry's owner as one `host.event` of
+kind `ledger.graded`, with `agent_id` set to the entry's `actor` (an `agent:`
+prefix removed) and payload `{entry_id, entry_version, operation_id, grade:
+"good"|"wrong"|"undo", source: "phone"|"dashboard"|"import", via:
+"host"|"dashboard", note, at}`. `source` is the surface the grade names, `via`
+is the connection that submitted it, and `at` is the Unix-millisecond time the
+grade was recorded. An agent-scoped `host.subscribe` receives only grades on its
+own entries, so the owner can react at once instead of sweeping `ledger.list`.
+A retry that is not accepted announces nothing; a later grade with a new
+`operation_id` (Good, then Wrong) announces again. An Undo announces its grade
+before the `ledger.undo_requested` handover below. Seven-day silence Goods are
+not submitted through `ledger.grade` and are not announced (car#7395).
+
+Undo is accepted only for an entry whose `dispatch_state` is `dispatched`,
+`completed` or `indeterminate`: the action may have reached someone. On a
+`pending` or `failed` entry it is refused with `Undo refused: this action was
+never sent, so there is nothing to take back; grade it Wrong instead`, and
+nothing is recorded; Wrong stays available.
+
+Undo commits Wrong, its rung drop, classifier case and replayable memory fact.
+The daemon never runs the stored compensation itself: the entry's `actor` owns
+that tool and runs it under its own guards. CAR hands it over as one
+`host.event` of kind `ledger.undo_requested`, with `agent_id` set to the actor
+(an `agent:` prefix removed) and payload `{entry_id, entry_version,
+operation_id, undo: {tool, params, timeout_ms}}`. An agent-scoped
+`host.subscribe` receives only its own, and any entry still in
+`undo_status: {state: "requested", owner}` is durably redelivered as
+`ledger.undo_requested` (both in the `host.subscribe` snapshot's `events` and
+as a `host.event` notification to the owning agent) whenever that agent
+connects and subscribes, across disconnects, event-ring evictions and daemon
+restarts, until reported via `ledger.undo_report` or settled by the owner. If
+the durable ledger exists and cannot be opened or projected during
+`host.subscribe`, the subscription fails with an explicit error (and unsubscribes
+the caller) instead of returning a snapshot that looks like no pending Undo. `undo_result` then reads
+`"unresolved: handed to <agent> to run under its own guards; it reports with
+ledger.undo_report"`, the entry's `undo_status` becomes `{state: "requested",
+owner: "<agent>"}`, and the entry stays `wrong` until that agent reports with
+`ledger.undo_report` or the owner settles it as described below. `cannot be undone` hands nothing over and
+records `undo_result: "cannot be undone"`. The handover is at-most-once: a
+retry of the same operation is not accepted again, so it is never repeated,
+and a crash after acceptance leaves
 `undo_result: "unresolved: compensation outcome unknown; owner settlement required"`.
 After reconciling the external outcome, the owner can retry the exact original
 `grade` with `undo_resolution: "<what was verified or done manually>"` to settle
 that unresolved record without dispatching compensation again. This is only
 accepted for an already committed Undo operation. The result becomes
-`"owner settled: <resolution>"`; the entry stays Wrong and its class is not
-demoted again. Existing completed results cannot be replaced. A retry still
+`"owner settled: <resolution>"` and `undo_status` becomes `{state: "settled",
+resolution}`; the entry stays Wrong and its class is not demoted again. Existing completed results cannot be replaced. A retry still
 projects the Wrong memory fact without duplication.
 
 #### `ledger.grade_note`
@@ -139,6 +182,32 @@ exposes the attached `note` alongside the immutable original grade request.
 Notes do not add a grade, bump the entry `version`, change its grade state, or
 move autonomy. The entry's `note` reflects its latest grade; a note attached to
 an older grade remains on that grade without replacing the latest entry note.
+
+#### `ledger.undo_report`
+
+**Params:** `{ entry_id: string, operation_id: string, outcome: "undone"|"undo_failed", evidence?: string, reason?: string }`.
+
+The owning agent's report on an Undo it was handed as `ledger.undo_requested`.
+`operation_id` is the Undo grade's, from that event's payload. Only a session
+bound to the agent the event named (the entry's `actor`, `agent:` prefix
+removed) may call it; the host, an operator and every other agent are refused.
+`undone` may carry `evidence`, what the agent read back at the destination; it
+sets `grade_state: "undone"`, `undo_status: {state: "undone", evidence}` and
+`undo_result: "undone"` or `"undone: <evidence>"`. `undo_failed` requires
+`reason`; the entry stays `wrong` with `undo_status: {state: "undo_failed",
+reason}` and `undo_result: "failed: <reason>"`. Either bumps the entry
+`version` and never moves autonomy. Returns `{entry}` and emits one
+`host.event` of kind `ledger.undo_reported`, with `agent_id` the reporter and
+payload `{entry_id, entry_version, operation_id, undo_status}`.
+
+Refusals, each with nothing recorded:
+
+- not an agent session: `Undo report refused: only the agent that owns the entry reports its Undo, and this session is not an agent`
+- `undone` with `reason`, `undo_failed` without `reason` or with `evidence`, or empty text: `Undo report refused: `undone` takes optional nonempty `evidence` and no `reason`; `undo_failed` requires a nonempty `reason` and takes no `evidence``
+- no Undo grade with that `operation_id` on that entry: `Undo report refused: no Undo was requested for this entry under that operation_id`
+- another agent: `Undo report refused: only <owner>, the agent that owns this entry, reports its Undo`
+- the Undo was never handed over (`cannot be undone`, or a crash before the handover): `Undo report refused: this entry has no Undo waiting on a report`
+- a second report, or one after the owner settled it: `Undo report refused: this Undo was already reported or settled`
 
 #### `ledger.classes.list`
 

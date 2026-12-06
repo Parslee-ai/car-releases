@@ -10,12 +10,11 @@ contract you can build tooling against.
 |----------|----------|--------------|
 | macOS ARM64 (15+) | `car-darwin-arm64.tar.gz` | `macosx_15_0_arm64` |
 | Linux x86_64 | `car-linux-x64-gnu.tar.gz` | `manylinux_2_28_x86_64` |
-| Linux aarch64 | `car-linux-arm64-gnu.tar.gz` | (no wheel — use the tarball) |
+| Linux aarch64 | `car-linux-arm64-gnu.tar.gz` | `manylinux_2_28_aarch64` |
 | Windows x86_64 | `car-win32-x64-msvc.zip` | `win_amd64` |
 
 Intel Macs (`x86_64-apple-darwin`) are **not** supported — macOS is Apple Silicon
-only. Windows aarch64 is pending. Linux aarch64 ships a CLI / server / `.node`
-tarball but no Python wheel.
+only. Windows aarch64 is pending.
 
 ### Linux requirements
 
@@ -45,6 +44,7 @@ ALSA and D-Bus libraries listed above.
 |------|--------------|--------------|--------------|
 | `smoke-install` (npm) | Ubuntu (`ubuntu-latest` runner, 24.04 today) | x64 | `npm install car-runtime`, which loads `car-runtime.linux-x64-gnu.node`, and `car-server --help` from `car-server-linux-x64-gnu` |
 | `smoke-install` (pip) | Ubuntu (`ubuntu-latest` runner, 24.04 today) | x64 | `pip install car-runtime` from the `manylinux_2_28_x86_64` wheel, then `import car_runtime` |
+| `smoke-install` (pip) | Ubuntu (`ubuntu-24.04-arm` runner) | arm64 | `pip install car-runtime` from the `manylinux_2_28_aarch64` wheel, then `import car_runtime` |
 | `smoke-linux-archives` | Ubuntu 24.04 (`ubuntu:24.04` container) | x64 | `car --version` and `car-server --version` from `car-linux-x64-gnu.tar.gz`, and `car-server-linux-x64-gnu --version` |
 | `smoke-linux-archives` | Ubuntu 24.04 (`ubuntu:24.04` container) | arm64, **emulated** | the same three commands for `car-linux-arm64-gnu.tar.gz` and `car-server-linux-arm64-gnu` |
 | `smoke-linux-archives` | Debian 13 (`node:22-trixie` container) | arm64, **emulated** | loads `car-runtime.linux-arm64-gnu.node` with `require()` and reads `clientVersion()` |
@@ -122,8 +122,7 @@ pip install car-runtime
 
 PyPI auto-resolves the right wheel. Python 3.9+, abi3. Import name is
 `car_runtime`. Direct wheel download (if PyPI is unavailable): pick the matching
-`car_runtime-<ver>-cp39-abi3-<platform>.whl` from the latest release. Linux
-aarch64 has no wheel — use the tarball.
+`car_runtime-<ver>-cp39-abi3-<platform>.whl` from the latest release.
 
 ### Node.js — npm
 

@@ -33,6 +33,7 @@
 #### `skills.ingest_provisional`
 - **Params**: `{ skills: [DistilledSkill...], tenant?: string }`
 - **Returns**: `{ ingested: N }`
+- A stated `tenant` (or `tenant_id`) is refused with `tenant_requires_credential` (car#5037): only a `tenant` credential sets a tenant, and this method is not on that credential's list, because candidate keys are not yet tenant-scoped. Ingest without a tenant stays available to the host and daemon-token sessions.
 - Validation-gated ingest (SkillOpt-inspired). Skills enter as **provisional
   candidates** on trial keyed `<base>@cand` — they must beat their incumbent on
   real outcomes before the promotion gate makes them Active, vs

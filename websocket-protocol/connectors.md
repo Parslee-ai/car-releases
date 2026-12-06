@@ -53,6 +53,14 @@ See `docs/proposals/remote-mcp-connectors.md`.
   the other. The same holds for `connectors.add_stdio` and
   `connectors.complete_authentication`.
 
+- Setting `url` to `github-cli://github.com` connects the GitHub account
+  active in the daemon owner's installed GitHub CLI. This option requires a
+  CarHost-authenticated session and accepts no headers. The only tool is
+  `get_me`, a fixed read of `GET /user` that returns the account ID and login.
+  The connector starts with the tool disabled. If `gh` is not signed in, use
+  `gh auth login --web` and refresh the connector. Project manifests cannot
+  enable this option.
+
 #### `connectors.authenticate`
 - **Params**: `{ name: string, url: string, redirect_uri: string }`
 - **Returns**: `{ authorize_url: string, state: string }`
@@ -74,8 +82,12 @@ See `docs/proposals/remote-mcp-connectors.md`.
   connects, and discovers tools. Access tokens auto-refresh on use.
 
 #### `connectors.list`
-- **Params**: `{}`
-- **Returns**: `{ connectors: ConnectorStatus[] }` (array)
+- **Params**: `{ include_provider_clis?: bool }`
+- **Returns**: `ConnectorStatus[]` by default. A CarHost-authenticated caller
+  that requests `include_provider_clis: true` receives
+  `{ connectors: ConnectorStatus[], provider_clis: [{ provider, command }] }`.
+  Discovery only checks for executables from the reviewed CLI list. It neither
+  runs the CLI nor probes authentication. GitHub CLI (`gh`) is the first entry.
 - Saved connectors are listed as soon as the daemon has read them, with
   `connected: false` until each one's own connection finishes. A saved
   connector whose server never answers holds up nothing else: it stays
@@ -142,5 +154,9 @@ See `docs/proposals/remote-mcp-connectors.md`.
   60s; try again` when that wait runs out. The connector is then left exactly as it
   was.
 
+
+#### `connectors.share_setup`
+- **Params** `{slug: string}` shares a configured HTTPS connector’s name and endpoint. `{remove: string}` stops sharing a setup by its shared entry ID. This method requires a host and personal sync.
+- **Returns** `{id, shared}`. The receiving CAR can prefill its usual setup using `sync.status.shared_connectors`. Each device handles authorization and tool enablement locally.
 
 {% endraw %}

@@ -14,12 +14,17 @@
       "rpc.browser.run.params",
       "rpc.builder.build.params",
       "rpc.capabilities.list.result",
+      "rpc.collab.withdraw_owned.params",
+      "rpc.collab.withdraw_owned.result",
+      "rpc.connectors.list.params",
       "rpc.credentials.issue.params",
       "rpc.credentials.refusals.params",
       "rpc.credentials.revoke.params",
+      "rpc.declagents.grant_drive_item.params",
       "rpc.declagents.pause.params",
       "rpc.declagents.remove.params",
       "rpc.declagents.revert.params",
+      "rpc.declagents.revoke_drive_item.params",
       "rpc.declagents.route.params",
       "rpc.declagents.run_scenarios.params",
       "rpc.declagents.set_enabled.params",
@@ -49,7 +54,10 @@
       "rpc.inference.runner.event.params",
       "rpc.inference.runner.fail.params",
       "rpc.ledger.grade_note.params",
+      "rpc.ledger.undo_report.params",
       "rpc.mail.accounts.result",
+      "rpc.mail.categorize.params",
+      "rpc.mail.categorize.result",
       "rpc.mail.inbox.params",
       "rpc.mail.inbox.result",
       "rpc.mail.mailboxes.params",
@@ -58,6 +66,8 @@
       "rpc.mail.message_body.result",
       "rpc.mail.messages.params",
       "rpc.mail.messages.result",
+      "rpc.mail.move.params",
+      "rpc.mail.move.result",
       "rpc.mail.send.params",
       "rpc.mail.send.result",
       "rpc.meeting.get.params",
@@ -131,6 +141,7 @@
       "rpc.workflow.verify.params",
       "type.action_result",
       "type.host_approval_request",
+      "type.message_reaction",
       "type.messaging_inbound"
     ],
     "follow_up": "car-86cq.1",
@@ -212,6 +223,7 @@
       "host_event_payloads": {
         "approval.requested": "type.host_approval_request",
         "approval.resolved": "type.host_approval_request",
+        "message.reaction": "type.message_reaction",
         "messaging.inbound": "type.messaging_inbound"
       },
       "inventoried": false
@@ -226,12 +238,16 @@
         "brief.curate_fact",
         "browser.run",
         "builder.build",
+        "collab.withdraw_owned",
+        "connectors.list",
         "credentials.issue",
         "credentials.refusals",
         "credentials.revoke",
+        "declagents.grant_drive_item",
         "declagents.pause",
         "declagents.remove",
         "declagents.revert",
+        "declagents.revoke_drive_item",
         "declagents.route",
         "declagents.run_scenarios",
         "declagents.set_enabled",
@@ -259,10 +275,13 @@
         "inference.runner.event",
         "inference.runner.fail",
         "ledger.grade_note",
+        "ledger.undo_report",
+        "mail.categorize",
         "mail.inbox",
         "mail.mailboxes",
         "mail.message_body",
         "mail.messages",
+        "mail.move",
         "mail.send",
         "meeting.get",
         "meeting.list",
@@ -327,7 +346,6 @@
         "a2ui.reap",
         "a2ui.surfaces",
         "accounts.list",
-        "accounts.usage",
         "admission.status",
         "agents.health",
         "agents.list",
@@ -340,12 +358,12 @@
         "auth.organizations",
         "auth.snapshot",
         "browser.close",
+        "browser.handoff",
         "calendar.list",
         "capabilities.list",
         "concierge.defaults",
         "concierge.portfolio",
         "concierge.refresh_catalog",
-        "connectors.list",
         "contacts.containers",
         "credentials.list",
         "declagents.list",
@@ -383,10 +401,10 @@
         "openai_codex.auth_start",
         "openai_codex.sign_out",
         "openrouter.disconnect",
-        "openrouter.status",
         "outcomes.scoreboard",
         "parslee.auth",
         "parslee.capabilities",
+        "parslee.inference_usage",
         "permission.get_tier",
         "permissions.domains",
         "photos.albums",
@@ -397,7 +415,6 @@
         "session.clear_halt",
         "session.policy.open",
         "speech.prepare",
-        "spend.costs",
         "spend.limits",
         "supervision.pending",
         "supervision.unsubscribe",
@@ -420,7 +437,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 658,
+      "total": 691,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -465,6 +482,7 @@
           "a2ui/subscribe",
           "a2ui/unsubscribe",
           "accounts.open",
+          "accounts.usage",
           "agent/getAuthenticatedExtendedCard",
           "agent_permissions.apply_standing",
           "agent_permissions.evaluate",
@@ -518,6 +536,8 @@
           "beads.bind_factory",
           "beads.create_child",
           "beads.create_root",
+          "beads.enroll",
+          "beads.enrollment",
           "beads.events",
           "beads.get",
           "beads.handoff",
@@ -526,6 +546,7 @@
           "beads.rebuild",
           "beads.stale",
           "beads.touch",
+          "beads.unenroll",
           "board.accept",
           "board.assign",
           "board.check_in",
@@ -545,6 +566,7 @@
           "brief.compile",
           "brief.read",
           "browser.producer.register",
+          "browser.register_tools",
           "browser.view.back",
           "browser.view.click",
           "browser.view.forward",
@@ -566,9 +588,17 @@
           "calendar.events",
           "calendar.update_event",
           "cascade.run",
+          "channels.event",
+          "channels.expect",
+          "channels.list",
+          "channels.retire",
           "coder.approve_merge",
           "coder.cancel",
           "coder.confirm_contract",
+          "coder.conversation_purge",
+          "coder.conversation_redact",
+          "coder.conversation_report",
+          "coder.conversation_restore",
           "coder.discuss.archive",
           "coder.discuss.close",
           "coder.discuss.list",
@@ -593,10 +623,12 @@
           "collab.accept",
           "collab.ack",
           "collab.agent_rule",
+          "collab.answer_for_me",
           "collab.contexts",
           "collab.conversation",
           "collab.conversations",
           "collab.decline",
+          "collab.end_session",
           "collab.goal",
           "collab.goal.assess",
           "collab.goal.check_result",
@@ -617,6 +649,7 @@
           "collab.read",
           "collab.remove",
           "collab.rename",
+          "collab.set_purpose",
           "collab.start",
           "collab.summary",
           "collab.summary_wait",
@@ -639,6 +672,7 @@
           "connectors.enable_tools",
           "connectors.refresh",
           "connectors.remove",
+          "connectors.share_setup",
           "connectors.tools",
           "contacts.find",
           "conversation.answer",
@@ -680,6 +714,9 @@
           "host.withdraw_approval",
           "infer",
           "infer_stream",
+          "intake.await",
+          "intake.start",
+          "intake.status",
           "lattice.claim",
           "lattice.claims",
           "lattice.connect.accept",
@@ -702,6 +739,9 @@
           "lattice.knock.settings",
           "lattice.knock.withdraw",
           "lattice.knocks",
+          "lattice.lane_check_in",
+          "lattice.lane_claim",
+          "lattice.lane_release",
           "lattice.leave",
           "lattice.nodes",
           "lattice.org.attest",
@@ -741,6 +781,7 @@
           "memory.load",
           "memory.persist",
           "memory.query",
+          "memory.record_review",
           "memory.set_admission_table",
           "memory.utility_set",
           "message/send",
@@ -792,6 +833,7 @@
           "openai_codex.status",
           "openrouter.auth_cancel",
           "openrouter.auth_start",
+          "openrouter.status",
           "parslee.m365.generate_document",
           "peers.cert_conflict_clear",
           "peers.cert_status",
@@ -822,6 +864,7 @@
           "session.auth",
           "session.bindSandbox",
           "session.bindSubstrate",
+          "session.cancel",
           "session.consumer.issue",
           "session.consumer.revoke",
           "session.policy.close",
@@ -843,6 +886,7 @@
           "skills.ingest_distilled",
           "skills.ingest_provisional",
           "skills.list",
+          "spend.costs",
           "spend.records",
           "spend.status",
           "state.exists",
@@ -857,6 +901,7 @@
           "sync.assistant_action.put",
           "sync.assistant_checkpoint.get",
           "sync.assistant_checkpoint.put",
+          "sync.chat_model.set",
           "sync.fence_check",
           "sync.knowledge",
           "sync.record_intent",
@@ -890,13 +935,16 @@
     "rpc_results": {
       "covered": [
         "capabilities.list",
+        "collab.withdraw_owned",
         "host.subscribe",
         "infer",
         "mail.accounts",
+        "mail.categorize",
         "mail.inbox",
         "mail.mailboxes",
         "mail.message_body",
         "mail.messages",
+        "mail.move",
         "mail.send",
         "messages.read",
         "models.catalog_snapshot",
@@ -914,7 +962,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 658,
+      "total": 691,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1015,6 +1063,8 @@
         "beads.bind_factory",
         "beads.create_child",
         "beads.create_root",
+        "beads.enroll",
+        "beads.enrollment",
         "beads.events",
         "beads.get",
         "beads.handoff",
@@ -1023,6 +1073,7 @@
         "beads.rebuild",
         "beads.stale",
         "beads.touch",
+        "beads.unenroll",
         "board.accept",
         "board.assign",
         "board.check_in",
@@ -1043,7 +1094,9 @@
         "brief.curate_fact",
         "brief.read",
         "browser.close",
+        "browser.handoff",
         "browser.producer.register",
+        "browser.register_tools",
         "browser.run",
         "browser.view.back",
         "browser.view.click",
@@ -1068,10 +1121,18 @@
         "calendar.list",
         "calendar.update_event",
         "cascade.run",
+        "channels.event",
+        "channels.expect",
+        "channels.list",
+        "channels.retire",
         "classify",
         "coder.approve_merge",
         "coder.cancel",
         "coder.confirm_contract",
+        "coder.conversation_purge",
+        "coder.conversation_redact",
+        "coder.conversation_report",
+        "coder.conversation_restore",
         "coder.discuss.archive",
         "coder.discuss.close",
         "coder.discuss.list",
@@ -1096,10 +1157,12 @@
         "collab.accept",
         "collab.ack",
         "collab.agent_rule",
+        "collab.answer_for_me",
         "collab.contexts",
         "collab.conversation",
         "collab.conversations",
         "collab.decline",
+        "collab.end_session",
         "collab.goal",
         "collab.goal.assess",
         "collab.goal.check_result",
@@ -1120,6 +1183,7 @@
         "collab.read",
         "collab.remove",
         "collab.rename",
+        "collab.set_purpose",
         "collab.start",
         "collab.summary",
         "collab.summary_wait",
@@ -1146,6 +1210,7 @@
         "connectors.list",
         "connectors.refresh",
         "connectors.remove",
+        "connectors.share_setup",
         "connectors.tools",
         "contacts.containers",
         "contacts.find",
@@ -1161,11 +1226,13 @@
         "credentials.refusals",
         "credentials.revoke",
         "declagents.get",
+        "declagents.grant_drive_item",
         "declagents.invoke",
         "declagents.list",
         "declagents.pause",
         "declagents.remove",
         "declagents.revert",
+        "declagents.revoke_drive_item",
         "declagents.route",
         "declagents.route_split",
         "declagents.routing_stats",
@@ -1241,6 +1308,9 @@
         "inference.runner.complete",
         "inference.runner.event",
         "inference.runner.fail",
+        "intake.await",
+        "intake.start",
+        "intake.status",
         "keychain.status",
         "lattice.claim",
         "lattice.claims",
@@ -1264,6 +1334,9 @@
         "lattice.knock.settings",
         "lattice.knock.withdraw",
         "lattice.knocks",
+        "lattice.lane_check_in",
+        "lattice.lane_claim",
+        "lattice.lane_release",
         "lattice.leave",
         "lattice.nodes",
         "lattice.org.attest",
@@ -1293,6 +1366,7 @@
         "ledger.list",
         "ledger.put",
         "ledger.rung_changes.list",
+        "ledger.undo_report",
         "machine.capacity",
         "machine.leftovers",
         "machine.leftovers.remove",
@@ -1314,6 +1388,7 @@
         "memory.maintain",
         "memory.persist",
         "memory.query",
+        "memory.record_review",
         "memory.save_knowledge",
         "memory.save_procedural",
         "memory.set_admission_table",
@@ -1395,6 +1470,7 @@
         "outcomes.scoreboard",
         "parslee.auth",
         "parslee.capabilities",
+        "parslee.inference_usage",
         "parslee.m365.generate_document",
         "peers.cert_conflict_clear",
         "peers.cert_status",
@@ -1453,6 +1529,7 @@
         "session.bindSandbox",
         "session.bindSubstrate",
         "session.bind_context",
+        "session.cancel",
         "session.clear_halt",
         "session.consumer.issue",
         "session.consumer.revoke",
@@ -1493,6 +1570,7 @@
         "sync.assistant_action.put",
         "sync.assistant_checkpoint.get",
         "sync.assistant_checkpoint.put",
+        "sync.chat_model.set",
         "sync.checkpoint",
         "sync.enable_remote",
         "sync.fence_check",
@@ -1729,13 +1807,16 @@
         },
         "DeclarativeAgentRow": {
           "additionalProperties": false,
-          "description": "A declarative (in-daemon) agent rendered as an `agents.list` row. Built and serialized by `coder::rpc::declarative_row`.",
+          "description": "A declarative (in-daemon) agent rendered as an `agents.list` row.",
           "properties": {
             "capabilities": {
               "items": {
                 "type": "string"
               },
               "type": "array"
+            },
+            "collaborates": {
+              "type": "boolean"
             },
             "description": {
               "type": "string"
@@ -1802,6 +1883,12 @@
                 }
               ],
               "description": "How the build that registered this version was checked; present only when it was saved without an independent check. A host can key what it shows about the check on this, so a rebuild that changes the check status is seen."
+            },
+            "why_not": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1813,7 +1900,9 @@
             "description",
             "tools",
             "goal",
-            "scenarios"
+            "scenarios",
+            "collaborates",
+            "why_not"
           ],
           "type": "object"
         },
@@ -1840,6 +1929,13 @@
           "additionalProperties": false,
           "description": "The model a declarative agent was saved with (`spec.inference`), as its row shows it.",
           "properties": {
+            "fallback": {
+              "description": "The models tried in order when `model` fails (car#3401); absent when the agent declares none.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "model": {
               "type": "string"
             },
@@ -1979,6 +2075,9 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "collaborates": {
+              "type": "boolean"
             },
             "command": {
               "type": "string"
@@ -2156,6 +2255,12 @@
                 }
               ],
               "description": "The wall the current run was started under, on Linux (car#3277): the Landlock ABI the kernel reported and the one enforced, its scopes, and what is missing. Absent off Linux, for an unwalled agent, for an adopted process, and while no run is up."
+            },
+            "why_not": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -2179,6 +2284,8 @@
             "restart_count",
             "started_at",
             "attached",
+            "collaborates",
+            "why_not",
             "manifest_path",
             "log_path",
             "stderr_log_path"
@@ -2588,9 +2695,53 @@
     },
     "rpc.audit.export.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "ExportFormat": {
+          "description": "Machine-readable serialization formats supported by audit exports.",
+          "oneOf": [
+            {
+              "description": "Structured JSON report including `records`, `export_chain`, and source coverage.",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Line-delimited JSON of hash-chained [`AuditRecord`] rows.",
+              "enum": [
+                "jsonl"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "RFC 4180 CSV table of hash-chained [`AuditRecord`] rows.",
+              "enum": [
+                "csv"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      },
       "description": "`audit.export` params. Times are RFC 3339; `until` is exclusive.",
       "properties": {
         "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ExportFormat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "principal": {
           "type": [
             "string",
             "null"
@@ -2660,6 +2811,13 @@
           "minimum": 0.0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "person_window": {
+          "description": "When true, launches a visible window without the automation flag that `browser.handoff` can later give to a person. Honoured on the launch call; asking for it while this connection has a browser that is not a person window is an error naming `browser.close`. Refused to a connection bound to an agent.",
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -2783,6 +2941,153 @@
       "title": "CapabilitiesListResult",
       "type": "object"
     },
+    "rpc.collab.withdraw_owned.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "AgentStatus": {
+          "enum": [
+            "member",
+            "invited"
+          ],
+          "type": "string"
+        },
+        "Target": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
+                "generation": {
+                  "format": "uint64",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "enum": [
+                    "registered_agent"
+                  ],
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "status": {
+                  "allOf": [
+                    {
+                      "$ref": "#/definitions/AgentStatus"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "account",
+                "generation",
+                "kind",
+                "owner"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "properties": {
+        "collaboration": {
+          "type": "string"
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "org": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "$ref": "#/definitions/Target"
+        }
+      },
+      "required": [
+        "collaboration",
+        "operation_id",
+        "target"
+      ],
+      "title": "WithdrawOwnedParams",
+      "type": "object"
+    },
+    "rpc.collab.withdraw_owned.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "collaboration": {
+              "type": "string"
+            },
+            "operation_id": {
+              "type": "string"
+            },
+            "sentence": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "pending"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "collaboration",
+            "operation_id",
+            "sentence",
+            "status"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "collaboration": {
+              "type": "string"
+            },
+            "operation_id": {
+              "type": "string"
+            },
+            "sentence": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "removed"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "collaboration",
+            "operation_id",
+            "sentence",
+            "status"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "WithdrawOwnedResult"
+    },
+    "rpc.connectors.list.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "include_provider_clis": {
+          "type": "boolean"
+        }
+      },
+      "title": "ConnectorsListParams",
+      "type": "object"
+    },
     "rpc.credentials.issue.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -2825,6 +3130,13 @@
         },
         "scope": {
           "description": "The chat kind's fields (PR 6). Refused on an orchestrator credential."
+        },
+        "tenant_id": {
+          "description": "The tenant a `tenant` credential names. Required on that kind and refused on every other.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -2878,6 +3190,31 @@
       "title": "CredentialIdParams",
       "type": "object"
     },
+    "rpc.declagents.grant_drive_item.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "drive_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "drive_id",
+        "id",
+        "item_id",
+        "name"
+      ],
+      "title": "DeclAgentGrantDriveItemParams",
+      "type": "object"
+    },
     "rpc.declagents.pause.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -2919,6 +3256,27 @@
         "id"
       ],
       "title": "DeclAgentIdParams",
+      "type": "object"
+    },
+    "rpc.declagents.revoke_drive_item.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "drive_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "drive_id",
+        "id",
+        "item_id"
+      ],
+      "title": "DeclAgentRevokeDriveItemParams",
       "type": "object"
     },
     "rpc.declagents.route.params": {
@@ -3942,6 +4300,12 @@
           },
           "type": "array"
         },
+        "chat_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "devices": {
           "items": {
             "$ref": "#/definitions/HostDevice"
@@ -3970,6 +4334,13 @@
           ],
           "description": "Daemon-identifying metadata — added 2026-05 to surface observe-only mode (Parslee-ai/car-releases#44) and let multi-daemon hosts tell which daemon they're talking to."
         },
+        "pending_handoffs": {
+          "description": "Authoritative browser hand-offs at `event_sequence` (an agent handed its page to the person with `browser_handoff`), in the same row shape as `pending_signins` and reconciled the same way. Absent from older daemons.",
+          "items": {
+            "$ref": "#/definitions/BrowserSignInSnapshot"
+          },
+          "type": "array"
+        },
         "pending_signins": {
           "description": "Authoritative browser waits at `event_sequence`. Clients replace local attention from this on reconnect unless they have already applied a live event with a larger sequence.",
           "items": {
@@ -3988,6 +4359,7 @@
         "approvals",
         "events",
         "pending_signins",
+        "pending_handoffs",
         "event_sequence"
       ],
       "title": "HostSnapshot",
@@ -4226,8 +4598,38 @@
               "description": "The candidate's name, as the chain knew it.",
               "type": "string"
             },
+            "local_load_verdict": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/LocalLoadVerdict"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The local admission verdict, when it blocked this candidate."
+            },
+            "rate_limit_source": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OpenRouterLimitSource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "reason": {
               "$ref": "#/definitions/FallbackReason"
+            },
+            "retry_at": {
+              "description": "Provider-supplied retry time in Unix seconds, when available.",
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
             }
           },
           "required": [
@@ -4261,7 +4663,7 @@
               "type": "string"
             },
             {
-              "description": "The account is out of credits or over quota (402).\n\nSeparate from [`FallbackReason::RateLimited`] because an empty balance does NOT clear by waiting — the remedy is to top up. Folding it in told an operator to wait out a billing problem.",
+              "description": "The provider account has exhausted a credit balance or usage allowance.\n\nThe remedy depends on the account: funding an empty balance or waiting for an allowance to reset.",
               "enum": [
                 "quota_exhausted"
               ],
@@ -4280,6 +4682,144 @@
                 "failed"
               ],
               "type": "string"
+            }
+          ]
+        },
+        "LocalLoadVerdict": {
+          "oneOf": [
+            {
+              "enum": [
+                "allowed",
+                "live_memory_unknown",
+                "disabled_by_policy",
+                "exceeds_configured_ceiling",
+                "insufficient_live_memory",
+                "model_maintenance"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "A CAR-owned process is still being reaped. Its weights remain charged and no replacement may peer-discount them until exit is confirmed.",
+              "enum": [
+                "pending_teardown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "OpenRouterLimitSource": {
+          "enum": [
+            "upstream_provider",
+            "platform_free_window",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        "OpenRouterUsage": {
+          "additionalProperties": false,
+          "description": "Billing information reported by OpenRouter about the serving endpoint.",
+          "properties": {
+            "is_byok": {
+              "description": "Whether the request used the caller's upstream provider credentials.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "provider": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "upstream_inference_cost_usd": {
+              "description": "OpenRouter's upstream cost figure. This can differ from the upstream invoice and must not be added to the charge reported by OpenRouter.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "ParsleeSettlement": {
+          "description": "Settlement evidence for one call through Parslee's managed inference gateway.",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "pool_tokens": {
+                  "format": "uint64",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "debited"
+                  ],
+                  "type": "string"
+                },
+                "usage_estimated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "pool_tokens",
+                "state",
+                "usage_estimated"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "no_debit"
+                  ],
+                  "type": "string"
+                },
+                "usage_estimated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "state",
+                "usage_estimated"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "unconfirmed"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "CAR received a successful completion without usable settlement telemetry.",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "not_reported"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
             }
           ]
         },
@@ -4360,6 +4900,27 @@
               "minimum": 0.0,
               "type": "integer"
             },
+            "openrouter": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OpenRouterUsage"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serving endpoint evidence, when OpenRouter supplied it."
+            },
+            "parslee_settlement": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ParsleeSettlement"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "prompt_tokens": {
               "description": "Number of tokens in the prompt/input.\n\nFor providers with prompt caching (Anthropic), this is the *non-cached* prefix only — the tokens after the last cache breakpoint. The cached portion is reported separately in [`Self::cache_read_input_tokens`] / [`Self::cache_creation_input_tokens`], so the true input total is the sum of all three. Pricing those three buckets at the same rate over- or under-counts cost; see [`crate::outcome::ModelProfile::usd_per_success`].",
               "format": "uint64",
@@ -4367,7 +4928,7 @@
               "type": "integer"
             },
             "reasoning_tokens": {
-              "description": "Reasoning tokens the provider says it spent, a subset of [`Self::completion_tokens`] (already counted and billed there, not additional). Read from OpenAI chat `usage.completion_tokens_details.reasoning_tokens` and Responses `usage.output_tokens_details.reasoning_tokens`, on non-streaming calls. `None` means the provider reported no figure — Anthropic, Google, Bedrock, local models and streamed calls today — never that no reasoning happened. Omitted from the wire when absent.",
+              "description": "Reasoning tokens the provider says it spent, a subset of [`Self::completion_tokens`] (already counted and billed there, not additional). Read from OpenAI chat `usage.completion_tokens_details.reasoning_tokens` and Responses `usage.output_tokens_details.reasoning_tokens`, on non-streaming and streaming calls that report it. `None` means no count was observed. Omitted from the wire when absent.",
               "format": "uint64",
               "minimum": 0.0,
               "type": [
@@ -4649,6 +5210,51 @@
       "title": "GradeNote",
       "type": "object"
     },
+    "rpc.ledger.undo_report.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "UndoOutcome": {
+          "description": "What the owning agent reports once it has run a requested Undo.",
+          "enum": [
+            "undone",
+            "undo_failed"
+          ],
+          "type": "string"
+        }
+      },
+      "description": "`ledger.undo_report` params: the Undo grade's `operation_id` from the `ledger.undo_requested` event, and the outcome. `undone` may carry `evidence` (what the agent read back); `undo_failed` requires `reason`.",
+      "properties": {
+        "entry_id": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/definitions/UndoOutcome"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "entry_id",
+        "operation_id",
+        "outcome"
+      ],
+      "title": "UndoReport",
+      "type": "object"
+    },
     "rpc.mail.accounts.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
@@ -4715,6 +5321,69 @@
         "accounts"
       ],
       "title": "AccountListing",
+      "type": "object"
+    },
+    "rpc.mail.categorize.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`mail.categorize` params: the `id` from a `mail.messages` row and the categories it should carry; an empty list clears them.",
+      "properties": {
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "message_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "categories",
+        "message_id"
+      ],
+      "title": "MailCategorizeParams",
+      "type": "object"
+    },
+    "rpc.mail.categorize.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "description": "The outcome of [`categorize_message`].",
+      "properties": {
+        "available": {
+          "description": "True if the backend returned real data.",
+          "type": "boolean"
+        },
+        "backend": {
+          "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
+          "type": "string"
+        },
+        "categories": {
+          "description": "The message's categories afterwards.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "categorized": {
+          "description": "`true` once the message carries exactly [`Self::categories`].",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "backend",
+        "reason",
+        "categorized",
+        "categories"
+      ],
+      "title": "CategorizeResult",
       "type": "object"
     },
     "rpc.mail.inbox.params": {
@@ -4826,16 +5495,22 @@
     },
     "rpc.mail.mailboxes.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "description": "`mail.inbox` and `mail.mailboxes` params: the accounts to read, every account when empty.",
+      "description": "`mail.mailboxes` params: the accounts to read, every account when empty, or a Microsoft 365 shared mailbox by its address.",
       "properties": {
         "account_ids": {
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "shared_mailbox": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "title": "MailAccountIdsParams",
+      "title": "MailMailboxesParams",
       "type": "object"
     },
     "rpc.mail.mailboxes.result": {
@@ -4998,6 +5673,13 @@
         },
         "mailbox": {
           "description": "Mailbox selector — a [`Mailbox::full_name`], or a bare leaf name like `\"Travel\"`. `None` reads [`DEFAULT_MAILBOX`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shared_mailbox": {
+          "description": "Read a shared mailbox the signed-in Microsoft 365 account has delegated access to, by its address, instead of that account's own. Microsoft Graph only: macOS refuses it, because Mail sees a delegated mailbox only as another account (read that by its account id).",
           "type": [
             "string",
             "null"
@@ -5192,6 +5874,66 @@
         "messages"
       ],
       "title": "MessageListing",
+      "type": "object"
+    },
+    "rpc.mail.move.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`mail.move` params: the `id` from a `mail.messages` row and the folder to move it to.",
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "message_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "destination",
+        "message_id"
+      ],
+      "title": "MailMoveParams",
+      "type": "object"
+    },
+    "rpc.mail.move.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "description": "The outcome of [`move_message`].",
+      "properties": {
+        "available": {
+          "description": "True if the backend returned real data.",
+          "type": "boolean"
+        },
+        "backend": {
+          "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
+          "type": "string"
+        },
+        "id": {
+          "description": "The message's id in its new folder. Graph gives a moved message a new id, so the id it was moved by no longer reads it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "moved": {
+          "description": "`true` once the message is in the destination folder.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "backend",
+        "reason",
+        "moved",
+        "id"
+      ],
+      "title": "MoveResult",
       "type": "object"
     },
     "rpc.mail.send.params": {
@@ -5490,6 +6232,32 @@
     },
     "rpc.messaging.config.set.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "QuietHours": {
+          "additionalProperties": false,
+          "description": "The owner's quiet hours: a daily window in an IANA time zone during which only emergency messages reach the owner at once. Every other floor message raised inside the window is held and sent when the window ends. `start` and `end` are `HH:MM` wall-clock times in `zone`; a window whose `start` is later than its `end` crosses midnight (`23:00` to `06:00`).",
+          "properties": {
+            "end": {
+              "description": "Window end, `HH:MM` in `zone`. Held messages are sent at this time.",
+              "type": "string"
+            },
+            "start": {
+              "description": "Window start, `HH:MM` in `zone`.",
+              "type": "string"
+            },
+            "zone": {
+              "description": "IANA time zone name, such as `America/New_York`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "end",
+            "start",
+            "zone"
+          ],
+          "type": "object"
+        }
+      },
       "description": "Params for `messaging.config.set`. All fields optional — only the supplied fields mutate (a `null`/absent field leaves that part of the config unchanged). `add_handles` / `remove_handles` apply after `allowlisted_handles` when both are present.",
       "properties": {
         "add_handles": {
@@ -5530,12 +6298,27 @@
             "null"
           ]
         },
+        "clear_quiet_hours": {
+          "description": "Remove the owner's quiet hours. Refused together with `quiet_hours`.",
+          "type": "boolean"
+        },
         "enabled": {
           "description": "When present, set the master opt-in flag.",
           "type": [
             "boolean",
             "null"
           ]
+        },
+        "quiet_hours": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/QuietHours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set the owner's quiet hours on the iMessage floor (iMessage channel only). Absent means no change."
         },
         "remove_handles": {
           "description": "When present, remove each handle from the allowlist (idempotent).",
@@ -5826,6 +6609,13 @@
               "description": "Label assignment / classification",
               "enum": [
                 "classify"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Typed yes/no judgments over text, with an explicit criterion for each answer.",
+              "enum": [
+                "binary_decisions"
               ],
               "type": "string"
             },
@@ -6304,6 +7094,22 @@
               "required": [
                 "hf_repo",
                 "hf_weight_file",
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A pinned checkpoint served by CAR's supervised oMLX worker.",
+              "properties": {
+                "type": {
+                  "enum": [
+                    "managed_omlx"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
                 "type"
               ],
               "type": "object"
@@ -6820,6 +7626,13 @@
               "description": "Label assignment / classification",
               "enum": [
                 "classify"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Typed yes/no judgments over text, with an explicit criterion for each answer.",
+              "enum": [
+                "binary_decisions"
               ],
               "type": "string"
             },
@@ -7866,6 +8679,12 @@
         "client_version": {
           "type": "string"
         },
+        "handler_default_deadline_secs": {
+          "description": "Seconds this daemon lets an ordinary call run without a reply (`CAR_HANDLER_TIMEOUT`, default 1800). A client bounds its own wait for a reply by this value, not by its own environment. A daemon older than this field omits it.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
         "negotiated_capabilities": {
           "items": {
             "type": "string"
@@ -7907,6 +8726,7 @@
         "assistant_name",
         "client_protocol_version",
         "client_version",
+        "handler_default_deadline_secs",
         "negotiated_capabilities",
         "protocol_version",
         "server_build_id",
@@ -8969,6 +9789,75 @@
         "created_at"
       ],
       "title": "HostApprovalRequest",
+      "type": "object"
+    },
+    "type.message_reaction": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "ReactionKind": {
+          "description": "What the reaction was. The six classic tapbacks, a free emoji reaction, a sticker, or a reaction code this reader does not know yet.",
+          "enum": [
+            "love",
+            "like",
+            "dislike",
+            "laugh",
+            "emphasize",
+            "question",
+            "emoji",
+            "sticker",
+            "unknown"
+          ],
+          "type": "string"
+        }
+      },
+      "description": "The `message.reaction` host-event payload: a reaction on a message this daemon sent, named by that send's id.",
+      "properties": {
+        "at": {
+          "description": "When the reaction was made on the device, Unix milliseconds.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "channel": {
+          "description": "Channel the reaction arrived on (`imessage`).",
+          "type": "string"
+        },
+        "emoji": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Who reacted: the sender handle.",
+          "type": "string"
+        },
+        "reaction": {
+          "$ref": "#/definitions/ReactionKind"
+        },
+        "reaction_id": {
+          "description": "One id per reaction; a second identical reaction has a different one.",
+          "type": "string"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "send_id": {
+          "description": "The `message_id` CAR returned when it sent the reacted message.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "send_id",
+        "reaction_id",
+        "reaction",
+        "emoji",
+        "removed",
+        "from",
+        "at"
+      ],
+      "title": "MessageReaction",
       "type": "object"
     },
     "type.messaging_inbound": {

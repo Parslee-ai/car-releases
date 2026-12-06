@@ -391,6 +391,13 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
     run that continued: the run stays open and is not marked failed, `status`
     does not change, and `cursor` does not advance. `car … trace` prints it
     as `Model call refused: <message> — <model> — <at>`.
+  - `{ record: "model_fallback", at, agent, from, to, reason }` — a model
+    call by an agent that declares its models (`models` on the agent, see
+    [agents](agents.md)) moved from the declared model `from` to the next
+    one, `to`, because `from` failed for `reason` (car#3401). Like
+    `model_call_refused`, it is one step of a run that continued: `status`
+    does not change and `cursor` does not advance. `car … trace` prints it as
+    `Model fallback: <from> → <to> — <reason> — <at>`.
   - `{ record: "ended", ... }` — the terminal record (a reported
     `Outcome` or an `Incomplete` marker). `cursor` carries the final turn
     count; `status` flips to `completed` / `incomplete`.
@@ -399,6 +406,12 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
 #### `runs.list`
 - **Params**: `{ agent_id }` — or, with `runs.pagination.v1` negotiated,
   `RunListRequest` `{ agent_id, cursor, limit }` (all required).
+  Host management and dashboard clients reading the complete
+  `name:car-cli-handoffs` history can add `include_handoff_usage: true`.
+  A successful usage read adds `handoff_usage` with one count per run across
+  `on_device`, `free_openrouter`, `other_hosted`, `mixed`, and `unknown`.
+  Unclassified or absent receipts count as unknown. The run list is still
+  returned if the usage data is unavailable.
 - **Returns**: `{ agent_id, runs }` where `runs` is an array of
   `RunSummary`, **newest first**. The legacy `{ agent_id }` shape orders by
   `started_at`. The paginated `runs.pagination.v1` shape orders by durable
@@ -474,5 +487,8 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
   does not recognise still passes through.
 - **WS-only** — no FFI binding. The FFI parity table is unchanged.
 
+**Startup with a capped pending proposal trace.**
+
+If a pending proposal result cannot fit beneath the durable per-run turn ceiling, startup preserves that run's trace, execution marker and finalization outbox as quarantined. It does not truncate earlier turns, lift the cap, invent completion or redispatch the proposal. Other runs can still start. A capped proposal's exact result remains pending until its durability can be reconciled; daemon startup alone is not proof that the proposal completed. Other trace durability errors retain their existing startup failure behavior.
 
 {% endraw %}

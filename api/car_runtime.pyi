@@ -325,6 +325,30 @@ class ManagedAgentSpendFields(TypedDict, total=False):
     at_budget: SpendAtBudget
 
 
+ModelFallbackRecord = TypedDict(
+    "ModelFallbackRecord",
+    {
+        "record": Literal["model_fallback"],
+        "at": str,
+        "agent": str,
+        "from": str,
+        "to": str,
+        "reason": str,
+    },
+)
+"""The ``model_fallback`` record of a run's trace (``runs.get_trace``): a
+model call by an agent that declares its models moved from the declared model
+``from`` to the next one, ``to``, because ``from`` failed (car#3401). ``at``
+is RFC 3339. The run continues on ``to``."""
+
+
+class AgentListCollaborationFields(TypedDict):
+    """Collaboration invite eligibility for each ``agents.list`` row."""
+
+    collaborates: bool
+    why_not: Optional[str]
+
+
 class ModelCallRefusedRecord(TypedDict, total=False):
     """The ``model_call_refused`` record of a run's trace
     (``runs.get_trace``): one model call the spend gate refused (``-32018``)
@@ -492,9 +516,14 @@ class CollabInviteResult(_CollabInviteResultBase, total=False):
     """The answer of ``collab.invite`` (``collab_invite`` returns it as a JSON
     string). ``collaboration`` is the handle. ``reason`` is present exactly
     when ``status`` is ``failed`` (why nothing was invited) or ``unknown``
-    (why the result can't be told), as a sentence."""
+    (why the result can't be told), as a sentence. ``carried_names`` is
+    present when the session added already had a name CAR posted into the
+    collaboration: one row per post, ``{collaboration: {id, title}, status,
+    member, sentence}``, a send result with ``was`` when it was posted (the
+    same rows as ``collab.rename``'s ``other_collaborations``)."""
 
     reason: str
+    carried_names: List[Dict[str, Any]]
 
 
 CollabDeparture = TypedDict(
@@ -532,7 +561,7 @@ CollabConversationPage = TypedDict(
 )
 """The answer of ``collab.conversation``: one page, oldest first. Each
 entry's ``type`` is ``received`` (``state`` ``opened``, ``not_yet_available``,
-``unopenable`` or ``for_another_session``; ``writer`` ``left`` or ``removed`` when the writer is no
+``unopenable``, ``for_another_session`` or ``from_newer_car``; ``writer`` ``left`` or ``removed`` when the writer is no
 longer a current member, absent otherwise; ``former_member`` is reserved and
 nothing produces it yet), ``sent`` (with
 ``status``, ``reason``, ``sentence`` and ``client_id``), ``notice``,
@@ -630,7 +659,13 @@ class CarRuntime:
     against itself on a per-instance lock.
     """
 
-    def __init__(self, *, url: Optional[str] = None, bearer: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        *,
+        url: Optional[str] = None,
+        bearer: Optional[str] = None,
+        tenant_token: Optional[str] = None,
+    ) -> None:
         """Connect to the default local daemon, or to ``url``.
 
         ``bearer`` is an outside credential (``car_oc_`` followed by 43
@@ -641,6 +676,15 @@ class CarRuntime:
         Host-management calls are refused locally. Raises ``ValueError`` for a
         malformed credential, a missing ``url`` or a cleartext URL, without
         echoing the credential.
+
+        ``tenant_token`` is a tenant credential (``car_oc_…``, minted by the
+        host with ``credentials.issue { kind: "tenant", tenant_id }``). It is
+        sent as ``session.auth { token }`` on the daemon's private port (the
+        default local daemon when ``url`` is absent), and every call is scoped
+        to that tenant. The daemon takes a tenant only from such a credential:
+        a per-call ``tenant`` or ``tenant_id`` must equal it, and on a runtime
+        without one it is refused with reason ``tenant_requires_credential``.
+        Raises ``ValueError`` when combined with ``bearer``.
         """
         ...
 
@@ -927,6 +971,9 @@ class CarRuntime:
     def beads_create_root(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `beads.create_root` (owner).
 
+    def beads_enrollment(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `beads.enrollment` (owner).
+
     def beads_events(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `beads.events` (owner).
 
@@ -990,6 +1037,9 @@ class CarRuntime:
     def browser_producer_register(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `browser.producer.register` (operator).
 
+    def browser_register_tools(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `browser.register_tools` (operator).
+
     def browser_view_back(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `browser.view.back` (operator).
 
@@ -1043,6 +1093,18 @@ class CarRuntime:
 
     def capabilities_list(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `capabilities.list` (operator).
+
+    def coder_conversation_purge(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `coder.conversation_purge` (operator).
+
+    def coder_conversation_redact(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `coder.conversation_redact` (operator).
+
+    def coder_conversation_report(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `coder.conversation_report` (operator).
+
+    def coder_conversation_restore(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `coder.conversation_restore` (operator).
 
     def coder_discuss_subscribe(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `coder.discuss.subscribe` (operator).
@@ -1353,6 +1415,15 @@ class CarRuntime:
     def lattice_join(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `lattice.join` (owner).
 
+    def lattice_lane_check_in(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `lattice.lane_check_in` (owner).
+
+    def lattice_lane_claim(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `lattice.lane_claim` (owner).
+
+    def lattice_lane_release(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `lattice.lane_release` (owner).
+
     def lattice_leave(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `lattice.leave` (owner).
 
@@ -1370,6 +1441,9 @@ class CarRuntime:
 
     def lattice_wait(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `lattice.wait` (owner).
+
+    def ledger_undo_report(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `ledger.undo_report` (agent).
 
     def machine_leftovers(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.leftovers` (operator_only).
@@ -1668,6 +1742,9 @@ class CarRuntime:
     def session_bind_context(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `session.bind_context` (agent).
 
+    def session_cancel(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `session.cancel` (operator).
+
     def session_consumer_issue(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `session.consumer.issue` (operator).
 
@@ -1904,6 +1981,22 @@ class CarRuntime:
         writes reach any path the daemon user can. ``bind_sandbox`` and
         ``bind_substrate`` confine the tools further.
         """
+    def register_capability_tools(self, root: Optional[str] = None) -> List[str]:
+        """Register CAR's built-in agent tools and its capability tools.
+
+        Against a daemon (``agents.register_basics`` with
+        ``capabilities: true``), registers the capability tools every CAR
+        surface shares: web, media, Parslee Studio, Microsoft 365, vision,
+        desktop automation, Calendar, Mail, Notes, the model catalog and
+        release status. Returns their names. They run in the daemon; a
+        proposal naming one is admitted through the session's validator,
+        policies and permission gate, and a ``full_access`` tool (every
+        Studio generation among them) is refused with the fingerprint to
+        hand to ``permission.approve`` until a person approves it. Path
+        outputs land under ``root`` (absolute), else the daemon's ``media/``
+        folder under its state root, and are returned as paths, never bytes.
+        """
+        ...
 
     # --- Agent run tracing (U1) ---------------------------------------
 
@@ -1966,13 +2059,15 @@ class CarRuntime:
     def state_set(self, key: str, value_json: str, tenant: Optional[str] = None) -> None:
         """Set ``key`` to ``value_json`` (must be a JSON string).
 
-        ``tenant`` (optional) scopes the write to one tenant's keyspace (E3).
+        ``tenant`` (optional) scopes the write to one tenant's keyspace; it must be the tenant of
+        the runtime's ``tenant_token`` credential, which sets the scope (E3).
         """
 
     def state_get(self, key: str, tenant: Optional[str] = None) -> str:
         """Return the value at ``key`` as JSON, or the string ``"null"``.
 
-        ``tenant`` (optional) scopes the read to one tenant's keyspace (E3).
+        ``tenant`` (optional) scopes the read to one tenant's keyspace; it must be the tenant of
+        the runtime's ``tenant_token`` credential, which sets the scope (E3).
         """
 
     def state_exists(self, key: str, tenant: Optional[str] = None) -> bool: ...
@@ -2141,6 +2236,13 @@ class CarRuntime:
         ``ungated_surfaces`` names surfaces whose rule imposes no real
         constraint — worth checking after installing a table that only looks
         governed.
+        """
+
+    def memory_record_review(self, request_json: str) -> str:
+        """``memory.record_review`` — record an authenticated single-use review
+        verdict bound to a fact's subject and body:
+        ``{ subject, body, outcome, detail?, verifies?, cannot_verify?, artifacts?, class? }``
+        → ``{ review_id, author, outcome, expires_in_secs }``.
         """
 
     def supervision_subscribe(self, request_json: str) -> str:
@@ -3582,7 +3684,10 @@ class CarRuntime:
         config. The ONLY allowlist/config-mutation path; host/local-auth
         gated. ``request_json`` is a ``MessagingConfigSetRequest``
         (``{"channel"?, "enabled"?, "allowlisted_handles"?, "add_handles"?,
-        "remove_handles"?, "bot_token"?, "app_token"?}``). ``channel`` is
+        "remove_handles"?, "bot_token"?, "app_token"?, "slack_channel"?,
+        "quiet_hours"?, "clear_quiet_hours"?}``). ``quiet_hours``
+        (``{"start", "end", "zone"}``, iMessage only) sets the owner's quiet
+        window; ``clear_quiet_hours: True`` removes it. ``channel`` is
         ``"imessage"`` | ``"slack"``, default ``"imessage"`` when absent
         (back-compat). For ``channel: "slack"``, supplying BOTH ``bot_token``
         (``xoxb-``) and ``app_token`` (``xapp-``) provisions them into the OS
@@ -3664,10 +3769,16 @@ class CarRuntime:
         organization_id: str | None = None,
         personal: bool | None = None,
         chat_session_id: str | None = None,
+        images_json: str | None = None,
+        mcp_tools: list[str] | None = None,
     ) -> str:
         """Start a coder session (built-in coding agent): provisions an
         isolated git worktree of ``repo`` and derives a verifiable outcome
-        contract from ``intent``. ``contract_json`` supplies caller-owned
+        contract from ``intent``. ``images_json`` is a JSON array of inline
+        ``image_base64`` blocks with standard base64 ``data`` and ``media_type``.
+        It requires a daemon with Coder image support. Omit it or
+        pass ``"[]"`` for a text-only start.
+        ``contract_json`` supplies caller-owned
         OutcomeContract JSON instead: the daemon validates it, skips model
         derivation, and runs it verbatim; it is invalid for Agent projects.
         Supplying it approves none of its network checks: a check that needs
@@ -3773,6 +3884,10 @@ class CarRuntime:
         daemon resolves it to a full SHA, echoed as ``base`` in the reply
         (``None`` = ``HEAD``), and an unknown revision fails the start before
         anything is provisioned. Not valid with a managed project.
+        ``mcp_tools`` scopes the MCP run credential the session hands its
+        external CLI or Foreman workers to those tools (car#4113): an empty
+        list allows none, and it is refused for the native engine, an
+        organization-bound session and a ``--no-auth`` daemon.
         Sessions live in the daemon; live ``coder.event`` streaming is
         WebSocket-only (``coder.subscribe``).
 
@@ -4071,9 +4186,11 @@ class CarRuntime:
     def declagent_invoke(self, id: str, input: str) -> str:
         """Run a declarative agent on an input with its saved inference
         selection. Returns ``{output, agent_said?, turns, tool_calls,
-        model_served?, model?, stood_in?, error?, goal?}`` JSON; ``stood_in``
+        model_served?, model?, stood_in?, model_fallbacks, error?, goal?}`` JSON; ``stood_in``
         (``{for_model, on_model, notice}``) is set when Parslee served a turn in
-        place of the agent's unavailable saved model. ``agent_said`` holds the
+        place of the agent's unavailable saved model. ``model_fallbacks``
+        (``[{from, to, reason}]``) lists each move to the next of the agent's
+        fallback models (car#3401). ``agent_said`` holds the
         final answer, with ``output`` empty, when the run failed in a way that
         answer can't speak for."""
 
@@ -4459,6 +4576,16 @@ class CarRuntime:
         """
         ...
 
+    def mail_shared_mailboxes(self, shared_mailbox: str) -> str:
+        """The folders of a Microsoft 365 shared mailbox the signed-in account
+        has delegated access to, by its address, in the :meth:`mail_mailboxes`
+        shape (Windows and Linux, through Microsoft Graph). Pass a row's
+        ``full_name`` as ``mailbox`` with the same ``shared_mailbox`` in
+        :meth:`mail_messages`. macOS raises: Mail sees a delegated mailbox only
+        as another account.
+        """
+        ...
+
     def mail_messages(self, query_json: str) -> str:
         """Message rows, newest first.
 
@@ -4474,7 +4601,8 @@ class CarRuntime:
         than whichever account the backend listed first.
 
         Each row carries a stable opaque ``id`` accepted by
-        :meth:`mail_message_body`, and a ``mailbox`` holding the mailbox as the
+        :meth:`mail_message_body`, :meth:`mail_move` and
+        :meth:`mail_categorize`, and a ``mailbox`` holding the mailbox as the
         backend RESOLVED it (a query for ``"travel"`` comes back stamped
         ``"Travel/2026"``), so rows match :meth:`mail_mailboxes` output.
         Mail.app rows also carry ``message_id``, the RFC 5322 Message-ID header
@@ -4507,6 +4635,29 @@ class CarRuntime:
 
         JSON ``{available, backend, reason?, id, content_type, body,
         truncated}``; bodies are cut at 100,000 characters.
+        """
+        ...
+
+    def mail_move(self, message_id: str, destination: str) -> str:
+        """Move a message, by the ``id`` from a :meth:`mail_messages` row, to
+        another folder of its mailbox.
+
+        ``destination`` is a well-known folder (``inbox``, ``archive``,
+        ``deleteditems``, ``junkemail``, ``drafts``, ``sentitems``), a folder's
+        ``full_name`` from :meth:`mail_mailboxes`, or its display name. JSON
+        ``{available, backend, reason?, moved, id}``: Microsoft Graph gives a
+        moved message a new ``id``. Asks the person first, like
+        :meth:`mail_send`. Windows and Linux (Microsoft Graph); macOS raises.
+        """
+        ...
+
+    def mail_categorize(self, message_id: str, categories: List[str]) -> str:
+        """Replace a message's Microsoft 365 categories; an empty list clears
+        them.
+
+        JSON ``{available, backend, reason?, categorized, categories}``. Asks
+        the person first, like :meth:`mail_send`. Windows and Linux (Microsoft
+        Graph); macOS raises, since Apple Mail has no categories.
         """
         ...
 
@@ -4604,8 +4755,21 @@ class CarRuntime:
         height: Optional[int] = None,
         headed: Optional[bool] = None,
         extra_args: Optional[List[str]] = None,
+        person_window: Optional[bool] = None,
     ) -> str:
         """Run a JSON script of browser operations.
+
+        Ops: navigate, observe (``full_text: true`` adds the page's uncut
+        text, cross-site frames included), click, type, set_files (absolute
+        paths, read by the process running the browser; ``via_chooser: true``
+        attaches through the file dialog the target opens), select_option,
+        set_checked, read_form (password values are always null), scroll,
+        keypress, wait; ``car browse schema`` prints every op.
+
+        ``person_window=True`` launches a visible window without the
+        automation flag that ``browser_handoff()`` can later give to a
+        person. Asking for it while this runtime has a browser that is not a
+        person window is an error naming ``browser_close()``.
 
         ``extra_args`` (#112): extra Chromium CLI flags appended
         verbatim at launch. Used by the Google Meet bot to pass
@@ -4619,6 +4783,18 @@ class CarRuntime:
         sandbox that confines nothing CAR checks (writes to the home
         folder, CAR's credential files), the launch is refused even
         with ``--no-sandbox``.
+        """
+
+    def browser_handoff(self) -> str:
+        """Give this runtime's browser to a person.
+
+        The page stays exactly as the last script left it: CAR closes its
+        DevTools connection, submits nothing, and no longer ends the window,
+        which outlives this process. Refused for a browser not launched with
+        ``person_window=True``, and while the last script had a failed step.
+        The next ``browser_run`` launches a fresh browser. Once the person
+        closes the last tab, CAR ends Chromium and deletes its profile
+        (macOS and Linux). Returns JSON ``{pid, url, profile_dir}``.
         """
 
     def browser_close(self) -> None:
@@ -4808,11 +4984,17 @@ class HostClient:
     def beads_bind_factory(self, params_json: str) -> str: ...
     # Generated host wrapper for `beads.bind_factory`.
 
+    def beads_enroll(self, params_json: str) -> str: ...
+    # Generated host wrapper for `beads.enroll`.
+
     def beads_index(self, params_json: str) -> str: ...
     # Generated host wrapper for `beads.index`.
 
     def beads_rebuild(self, params_json: str) -> str: ...
     # Generated host wrapper for `beads.rebuild`.
+
+    def beads_unenroll(self, params_json: str) -> str: ...
+    # Generated host wrapper for `beads.unenroll`.
 
     def board_setup(self, params_json: str) -> str: ...
     # Generated host wrapper for `board.setup`.
@@ -4826,14 +5008,41 @@ class HostClient:
     def brief_read(self, params_json: str) -> str: ...
     # Generated host wrapper for `brief.read`.
 
+    def channels_event(self, params_json: str) -> str: ...
+    # Generated host wrapper for `channels.event`.
+
+    def channels_expect(self, params_json: str) -> str: ...
+    # Generated host wrapper for `channels.expect`.
+
+    def channels_list(self, params_json: str) -> str: ...
+    # Generated host wrapper for `channels.list`.
+
+    def channels_retire(self, params_json: str) -> str: ...
+    # Generated host wrapper for `channels.retire`.
+
     def collab_agent_rule(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.agent_rule`.
+
+    def collab_answer_for_me(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.answer_for_me`.
+
+    def collab_end_session(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.end_session`.
 
     def collab_guests(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.guests`.
 
+    def collab_set_purpose(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.set_purpose`.
+
+    def collab_withdraw_owned(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.withdraw_owned`.
+
     def concierge_maintain(self, params_json: str) -> str: ...
     # Generated host wrapper for `concierge.maintain`.
+
+    def connectors_share_setup(self, params_json: str) -> str: ...
+    # Generated host wrapper for `connectors.share_setup`.
 
     def conversation_answer(self, params_json: str) -> str: ...
     # Generated host wrapper for `conversation.answer`.
@@ -4859,6 +5068,9 @@ class HostClient:
     def credentials_revoke(self, params_json: str) -> str: ...
     # Generated host wrapper for `credentials.revoke`.
 
+    def declagents_grant_drive_item(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.grant_drive_item`.
+
     def declagents_pause(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.pause`.
 
@@ -4867,6 +5079,9 @@ class HostClient:
 
     def declagents_revert(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.revert`.
+
+    def declagents_revoke_drive_item(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.revoke_drive_item`.
 
     def declagents_runs(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.runs`.
@@ -4888,6 +5103,15 @@ class HostClient:
 
     def fleet_sessions(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.sessions`.
+
+    def intake_await(self, params_json: str) -> str: ...
+    # Generated host wrapper for `intake.await`.
+
+    def intake_start(self, params_json: str) -> str: ...
+    # Generated host wrapper for `intake.start`.
+
+    def intake_status(self, params_json: str) -> str: ...
+    # Generated host wrapper for `intake.status`.
 
     def lattice_connect_accept(self, params_json: str) -> str: ...
     # Generated host wrapper for `lattice.connect.accept`.
@@ -5063,6 +5287,9 @@ class HostClient:
     def openrouter_status(self, params_json: str) -> str: ...
     # Generated host wrapper for `openrouter.status`.
 
+    def parslee_inference_usage(self, params_json: str) -> str: ...
+    # Generated host wrapper for `parslee.inference_usage`.
+
     def peers_cert_conflict_clear(self, params_json: str) -> str: ...
     # Generated host wrapper for `peers.cert_conflict_clear`.
 
@@ -5089,6 +5316,9 @@ class HostClient:
 
     def spend_set_limit(self, params_json: str) -> str: ...
     # Generated host wrapper for `spend.set_limit`.
+
+    def sync_chat_model_set(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.chat_model.set`.
 
     def sync_enable_remote(self, params_json: str) -> str: ...
     # Generated host wrapper for `sync.enable_remote`.
@@ -6142,7 +6372,10 @@ def install_os_schedule(task_json: str, program: str, args_json: str) -> str:
     On macOS, ``conflict_preserved`` (present only when it happened) is the
     sibling path where the prior plist's bytes were preserved after a concurrent
     writer changed them through a pre-opened file descriptor during replacement
-    — they are never deleted or overwritten."""
+    — they are never deleted or overwritten. Reinstalling a stored task keeps
+    its stored run history; if the install fails, its prior record is restored,
+    and on macOS a plist that ``launchctl load`` refuses is replaced by the
+    prior one, loaded again."""
 
 
 def uninstall_os_schedule(label_or_id: str) -> str:
@@ -6825,9 +7058,10 @@ def a2a_dispatch(method: str, params_json: str) -> str:
 def agents_list() -> str:
     """List supervised agents with runtime status and daemon-compatible
     ``manifest_path``, ``log_path``, and ``stderr_log_path`` metadata.
-    Returns JSON ``[ManagedAgent]``. Each row also carries the spend fields
-    typed as :class:`ManagedAgentSpendFields` (``spend_caps``, ``budget``,
-    ``at_budget``)."""
+    Returns JSON ``[ManagedAgent]``. Each row includes
+    :class:`AgentListCollaborationFields`. The local fallback reports that the
+    collaboration daemon is unavailable. Daemon-managed spend fields are
+    typed as :class:`ManagedAgentSpendFields`."""
 
 
 def agents_health() -> str:
@@ -7128,6 +7362,10 @@ def agents_invoke_external(
                                      # Bearer (never echoed back). The
                                      # daemon's own endpoint gets a
                                      # minted run credential instead.
+        "mcp_tools": list[str] | None,  # daemon's agents.invoke_external
+                                     # only: scope the minted run
+                                     # credential to these MCP tools
+                                     # (car#4113). Ignored in-process.
         "attachments": [             # images attached to the prompt
           {"path": str,             # abs path on the daemon's fs
            "media_type": str | None}  # advisory; runner derives from content
@@ -7156,9 +7394,28 @@ def agents_invoke_external(
         "duration_ms": int,
         "total_cost_usd": float | None,
         "dropped_attachments": int,  # images dropped (unreadable/oversized/not an image); omitted when 0
+        "policy_gated": bool,  # CAR attached its policy hook to the run
+        "policy_decisions": list[{  # each call the hook refused or asked about; omitted when none
+            "verdict": "deny" | "ask",  # either way the call did not run
+            "tool": str,  # the CLI's own tool name, such as "Bash"
+            "reason": str,  # what the hook told the CLI, naming the rule
+            "tool_use_id": str | None
+        }],
+        "policy_decisions_unreadable": int,  # record lines that could not be read; omitted when 0
         "is_error": bool,
         "error": str | None
       }
+
+    When ``.car/policies/`` (or the operator's ``~/.car/policies/``) holds
+    rules for the run's ``cwd``, a Claude Code or Codex run gets the first
+    ``car`` on ``PATH`` as its ``PreToolUse`` hook (``car policy-check-hook``), which
+    decides each of its tool calls; ``policy_gated: True`` says the hook was
+    attached, not that that ``car`` is new enough to check anything. When
+    such policies apply and no ``car`` CLI is on ``PATH``, the call raises
+    instead of running unchecked. A run with no policies, and Gemini,
+    mini-swe-agent and Antigravity runs, get no hook
+    (``policy_gated: False``). Every call that hook refuses or asks about is
+    listed in ``policy_decisions``, in the order it decided them (car#8199).
 
     Each invocation burns subscription quota. Callers are responsible
     for rate limiting.

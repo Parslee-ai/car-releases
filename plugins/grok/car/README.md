@@ -1,4 +1,3 @@
-{% raw %}
 # CAR for Grok
 
 Native Grok plugin for CAR's memory, policy gate, work board, and collaboration.
@@ -25,7 +24,38 @@ Grok Build hooks guide:
 
 ## Install
 
-With `car` and `car-mcp` on `PATH`, use the public marketplace:
+With `grok` on `PATH`, `car update`, `car doctor --repair` and the first `car`
+of a new release install this plugin through Grok's marketplace from the
+`car-plugin` folder that ships with CAR (beside `car`, or in
+`CarHost.app/Contents/Resources`):
+
+```bash
+grok plugin marketplace add /Applications/CarHost.app/Contents/Resources/car-plugin
+grok plugin install car@car-plugin --trust
+```
+
+Each new release runs `grok plugin update car`, which copies the shipped files
+again. What they leave as it is:
+
+- A plugin you turned off (`disabled` under `[plugins]` in
+  `~/.grok/config.toml`, or `$GROK_HOME/config.toml`) stays off: the update
+  leaves that list as it was. `car doctor` lists it as a note, not a problem.
+  `grok plugin enable car` turns it back on.
+- A plugin listed in `disabled` but not installed is never installed.
+  Uninstalling and installing a turned-off Grok plugin leaves `car` in both
+  `enabled` and `disabled`, so CAR never does either.
+- A plugin installed from any other source, such as a checkout or the public
+  `Parslee-ai/car-releases` marketplace below, is yours: CAR reports it and
+  never replaces it.
+- A plugin installed from another CAR install's `car-plugin` folder is
+  reported with the commands to move it; CAR does not uninstall it.
+- A plugin you uninstall after CAR installed it is not put back. CAR records
+  that it installed the plugin in `~/.car/doctor/grok.json`.
+- With `install_car_plugin = false` under `[assistants]` in CAR's
+  `config.toml`, CAR does not install the plugin. It still updates a copy that
+  came from the shipped folder.
+
+By hand, with `car` and `car-mcp` on `PATH`, use the public marketplace:
 
 ```bash
 grok plugin marketplace add Parslee-ai/car-releases
@@ -49,5 +79,3 @@ Worktree pool hooks stay on Claude Code. In Grok, use `car worktree acquire` dir
 from the installed CAR CLI when you need a pooled checkout. This package includes
 `car-collaboration`, `car-team-admin` and `car-work-board` skills, not a
 `car-worktree` skill.
-
-{% endraw %}

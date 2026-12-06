@@ -330,8 +330,18 @@
           "readme": true
         },
         {
+          "name": "car-channels",
+          "description": "Continuous source channels for CAR: the expected-source set, per-source cursor and sweep, and channel health",
+          "readme": true
+        },
+        {
           "name": "car-connectors",
           "description": "Remote MCP connectors for the Common Agent Runtime — connect to remote MCP servers over HTTP, register their tools, and route calls through CAR's governance layer (validator, policy, eventlog).",
+          "readme": true
+        },
+        {
+          "name": "car-intake",
+          "description": "Intake for CAR: a durable five-phase pass per channel (fetch, gate, dedupe, rank, dispose) with receipts, a watchdog and a per-pass audit",
           "readme": true
         },
         {
@@ -612,6 +622,11 @@
           "readme": true
         },
         {
+          "name": "car-state-root-entries",
+          "description": "Repo check: every entry CAR's source joins onto the state root is registered in car_home::entries, so car doctor recognizes it",
+          "readme": true
+        },
+        {
           "name": "car-telemetry",
           "description": "Tracing and OpenTelemetry initialization for CAR",
           "readme": true
@@ -762,6 +777,10 @@
       "description": "Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install"
     },
     {
+      "path": "agent create",
+      "description": "Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it"
+    },
+    {
       "path": "agent external",
       "description": "Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which binary each resolved to, and whether it can actually run"
     },
@@ -788,6 +807,10 @@
     {
       "path": "approvals",
       "description": "Agent approval policy — the default posture for what agents may do without asking. Proxies the daemon's `agent_permissions.*` surface (the CLI counterpart to the CarHost \"Approvals\" settings / onboarding step)"
+    },
+    {
+      "path": "approvals answer-for-me",
+      "description": "Pick one of your running coding sessions to answer for you (`--off` unpicks it). Mail sent to you reaches your own CAR and only the sessions you picked; no session is picked until you pick one. A pick names the running session, so a later session in the same seat must be picked again. A session can't run this for itself. With no session, lists your running sessions and which of them answers for you"
     },
     {
       "path": "approvals collab-answers",
@@ -827,7 +850,11 @@
     },
     {
       "path": "audit export",
-      "description": "Export what each agent did and what was approved, by whom and when, as one JSON document. Joins the per-client event journals, the permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers, and the policy denials. Run content is redacted. States the earliest record it holds and each journal's hash chain status; it does not switch hash chaining on. Works with the daemon down"
+      "description": "Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV with an export hash chain and companion manifest. Joins the per-client event journals, the permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers, and the policy denials. Run content is redacted. States the earliest record it holds and each journal's hash chain status. Works with the daemon down"
+    },
+    {
+      "path": "audit verify",
+      "description": "Verify the tamper-evident hash chain of an exported audit file and its companion manifest"
     },
     {
       "path": "auth",
@@ -870,6 +897,10 @@
       "description": "Switch the account's active organization by id (e.g. `org_parslee`)"
     },
     {
+      "path": "auth token",
+      "description": "Print the local daemon's token, for a raw HTTP or WebSocket client (`CAR_AUTH_TOKEN`, or a client's bearer field). The value is a full daemon credential: anything holding it acts as you. `car-mcp` and the SDKs read it themselves and need nothing. Refused inside a supervised agent, and when the daemon runs with `--no-auth`"
+    },
+    {
       "path": "beads",
       "description": "Git-backed work beads across enrolled repositories"
     },
@@ -888,6 +919,14 @@
     {
       "path": "beads create-root",
       "description": "Create a root citing a project ISA claim"
+    },
+    {
+      "path": "beads enroll",
+      "description": "Add one repository without replacing other enrolled repositories or root agent"
+    },
+    {
+      "path": "beads enrollment",
+      "description": "Show the currently enrolled repositories and root agent"
     },
     {
       "path": "beads events",
@@ -920,6 +959,10 @@
     {
       "path": "beads touch",
       "description": "Record a touch by the current owner"
+    },
+    {
+      "path": "beads unenroll",
+      "description": "Remove one enrolled repository without changing other repositories or root agent"
     },
     {
       "path": "board",
@@ -967,7 +1010,7 @@
     },
     {
       "path": "board reconcile",
-      "description": "Make a project's board follow its code host (opt-in). The daemon then marks items done or abandoned when their PR merges or is abandoned, moves them to review when a PR opens, and opens and closes a \"main is red\" incident per failing pipeline, every few minutes"
+      "description": "Make a project's board follow its code host (opt-in). On a board kept on this device, the daemon then marks items done or abandoned when their PR merges or is abandoned, moves them to review when a PR opens, and opens and closes a \"main is red\" incident per failing pipeline, every few minutes. On an organization's sealed board it changes no item's state: it only adds a signed PR-outcome note to items that name a PR, and only when the organization lists a code-host account this CAR holds, so `add --org` is refused for a sealed board without one. The session-end sweep and `car board settle-pr` settle cards there"
     },
     {
       "path": "board reconcile add",
@@ -984,6 +1027,10 @@
     {
       "path": "board release",
       "description": "Let go of an item you hold: it is open with no owner again"
+    },
+    {
+      "path": "board settle-pr",
+      "description": "Settle the work cards whose `refs.pr` names a GitHub pull request, as the person: `done` once it merged, `abandoned` once it closed without merging (not a card another card is blocked by, and none when the board lists only part of its cards). Asks GitHub once. Only a card you hold, or one you created that nobody holds, can change; the rest are listed with the reason. Policies and findings are never settled. `scripts/pr-land.sh` runs this after it merges a pull request"
     },
     {
       "path": "board setup",
@@ -1008,6 +1055,10 @@
     {
       "path": "board standards show",
       "description": "Show the standards document your organization set, and whether this CAR loads it into your sessions"
+    },
+    {
+      "path": "board transition",
+      "description": "Change the state or note of an item you hold (or created while unowned)."
     },
     {
       "path": "board-hook",
@@ -1060,6 +1111,14 @@
     {
       "path": "code",
       "description": "Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation"
+    },
+    {
+      "path": "code-room",
+      "description": "Add a named native coder to one collaboration with a local model"
+    },
+    {
+      "path": "code-room-ask",
+      "description": "Give a coding ask to an eligible seat in a collaboration"
     },
     {
       "path": "code-task",
@@ -1139,7 +1198,7 @@
     },
     {
       "path": "collab-goal-hook",
-      "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), held again only after the session made progress and at most a few times per prompt; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
+      "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
     },
     {
       "path": "concierge",
@@ -1234,6 +1293,10 @@
       "description": "Restart a session on any of your devices"
     },
     {
+      "path": "fleet roster",
+      "description": "Read the live collaboration roster here and on the named paired devices"
+    },
+    {
       "path": "fleet run",
       "description": "Run one coding goal across the fleet: decompose it, place the independent subtasks on the instances that have this repository, and gate the reassembly **here**"
     },
@@ -1256,6 +1319,10 @@
     {
       "path": "fleet test",
       "description": "Test the Cargo project on an available device"
+    },
+    {
+      "path": "fleet verify-sync",
+      "description": "Read a fresh Sync settings observation from this Mac's CarHost and optionally a paired Mac"
     },
     {
       "path": "fleet withdraw",
@@ -1615,7 +1682,7 @@
     },
     {
       "path": "ledger list",
-      "description": "List decisions, optionally filtered by class, time, and grade state"
+      "description": "List decisions, optionally filtered by class, time, grade state, and actor"
     },
     {
       "path": "ls",
@@ -1627,7 +1694,11 @@
     },
     {
       "path": "machine leftovers",
-      "description": "What ended coding sessions made that still exists, with sizes, and which of it would be offered for removal (stopped containers and anonymous volumes nothing uses). Running containers and named volumes are never offered. Also lists the folders of coder runs with each one's size, last write and whether it is safe to reclaim; folders are reported only, never removed"
+      "description": "What ended coding sessions made that still exists, with sizes, and which of it would be offered for removal (stopped containers and anonymous volumes nothing uses). Running containers and named volumes are never offered. Also lists the folders of coder runs and CAR Link `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders are reported only here (use `car machine reclaim` to remove safe folders)"
+    },
+    {
+      "path": "machine reclaim",
+      "description": "Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept and why"
     },
     {
       "path": "machine resources",
@@ -1702,6 +1773,10 @@
       "description": "Compare CAR's `classify` capability against Jev (TypeSafe's System One model, through Parslee) on a human-labeled dataset, offline. Build rows with bench/classify/build_clinc.py; score with bench/classify/analyze.py. See docs/proposals/system-one-decisions.md, Experiment 3"
     },
     {
+      "path": "models connect-omlx",
+      "description": "Connect a chat model served by oMLX on this machine"
+    },
+    {
       "path": "models discover",
       "description": "Discover models exposed by a running vLLM-MLX server"
     },
@@ -1723,7 +1798,7 @@
     },
     {
       "path": "models openrouter-zero-cost",
-      "description": "Check current public pricing for OpenRouter text models without a key"
+      "description": "Check public pricing for OpenRouter text and standard Decisions models without a key"
     },
     {
       "path": "models portfolio",
@@ -1826,6 +1901,22 @@
       "description": "Start the item's next stage: a coder session at the item's tip. Then confirm the item's locked contract (adding checks later is fine) and work it like any coder session, e.g. in `car board`"
     },
     {
+      "path": "needs",
+      "description": "Ask a question that waits for an answer: open, show and list needs"
+    },
+    {
+      "path": "needs list",
+      "description": "List the needs this caller can see, newest first"
+    },
+    {
+      "path": "needs open",
+      "description": "Open a need with numbered options and wait for the answer with --wait"
+    },
+    {
+      "path": "needs show",
+      "description": "Print one need and its answer, if any"
+    },
+    {
       "path": "notes",
       "description": "macOS Notes integration"
     },
@@ -1867,7 +1958,7 @@
     },
     {
       "path": "peer-inbox-wait",
-      "description": "Start a turn in an idle Claude Code session when a colleague's message arrives. Wired by the CAR plugin as a background (`asyncRewake`) `Stop` hook: it waits on the session's pending-message count and exits with the wake code when the count rises. Reads one local file; exits 0 outside an enrolled session or when the session ends"
+      "description": "Wait for idle wake decisions on an enrolled session's `<pending>.wake` record"
     },
     {
       "path": "permissions",
@@ -1998,6 +2089,10 @@
       "description": "Remove a scheduled command: drops any OS schedule and deletes the task"
     },
     {
+      "path": "schedule update",
+      "description": "Change the command or working directory of one durable schedule, or reinstall its OS job unchanged, keeping its id, cadence and run history"
+    },
+    {
       "path": "secrets",
       "description": "OS-native secret store — Keychain / Credential Manager / Secret Service. Aliased as `secret` (singular) for backward compatibility"
     },
@@ -2026,12 +2121,32 @@
       "description": "Check whether a secret exists, without returning the value"
     },
     {
+      "path": "session-end-hook",
+      "description": "Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0"
+    },
+    {
       "path": "sessions",
-      "description": "Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one. Read-only"
+      "description": "Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec"
+    },
+    {
+      "path": "sessions ack",
+      "description": "Acknowledge a hand off record and its SHA-256 hash from a live successor session so the predecessor's end guard can verify readiness"
+    },
+    {
+      "path": "sessions end",
+      "description": "End one of your running `car claude` or `car codex` sessions on this machine. CAR sends SIGTERM to the session's launcher, which ends the assistant and releases the session's seat as it does on any exit. Only your own CAR may do this, and only while the launcher is still the process CAR recorded when the session started. Exits 0 once the session has ended, 3 when it was asked to end but is still closing"
+    },
+    {
+      "path": "sessions handoff",
+      "description": "Create a hand off record for a supervised/background session (or cancel an unstarted hand off record with `--cancel`). Refuses interactive terminal sessions without a vendor input barrier"
     },
     {
       "path": "sessions patterns",
       "description": "When this machine's Claude Code and Codex sessions were working, and what landed. Reads every transcript changed in the window into work-patterns/store.json in the CAR state root (which keeps a session after the host prunes its transcript), counts each repository's commits on the first-parent history of its origin default branch authored by its user.email, the Azure CLI account or the GitHub no-reply address of the account gh is signed in as, then reports covered hours, agent-hours, parallelism, hour-of-day coverage and landed changes per covered hour, by scope. A fork is its own repository and scope. Git fetches nothing; unless --share or --team, the one request sent is `gh api user`, when gh is signed in"
+    },
+    {
+      "path": "sessions relaunch",
+      "description": "Relaunch a dead `car claude` or `car codex` session from its saved launch spec. Refuses while the recorded process or its process group is still alive, and guards against concurrent or late launches with an exclusive lock and claim token. Resumes the same conversation by default (`--resume`); pass `--fresh` to start a fresh conversation with the same role, settings and arguments"
     },
     {
       "path": "sessions settings",
@@ -2040,6 +2155,10 @@
     {
       "path": "sessions status",
       "description": "List every Claude Code and Codex session on this machine: age, idle time, turns, last context, fill, compactions, spend, and the role, kind and launch mode `car claude` or `car codex` recorded. Read-only. With --json, every field carries its source or `unknown (<reason>)`"
+    },
+    {
+      "path": "sessions tick",
+      "description": "Evaluate session freshness rules (warn, hand off, retire) for supervised/background sessions under the per-session flock guard, `(pid, start_time)` birth binding, `holds_command` gate and inbox fence. Explicitly refuses interactive terminal sessions that lack a vendor input barrier"
     },
     {
       "path": "setup",
@@ -2155,11 +2274,11 @@
     },
     {
       "path": "work list",
-      "description": "Every piece of work a session was linked to in the last N days, most recent first, from the store alone (no forge reads)"
+      "description": "Every piece of work a session was linked to in the last N days, most recent first. Reads changed transcripts into the store first unless --no-collect; makes no forge reads"
     },
     {
       "path": "work show",
-      "description": "One piece of work's card: wall clock (union of attempt time), agent execution (each attempt's executing time, summed), time waiting on a person, agents, machines, timeline (initiated, attempts, waits, PR opened, merged) and its delivery: merged, deployed and verified live as three states, each unknown when no record shows it. REF is #123 or 123 (a pull request, else an issue), a pull request or issue URL, branch:NAME, a board item id (bi-...) or AB#123"
+      "description": "One piece of work's card: wall clock (union of attempt time), agent execution (each attempt's model time outside tool calls, summed), time in tool calls whose split is not recorded, time waiting on a person, agents, machines, timeline (initiated, attempts, waits, PR opened, merged) and its delivery: merged, deployed and verified live as three states, each unknown when no record shows it. REF is #123 or 123 (a pull request, else an issue), a pull request or issue URL, branch:NAME, a board item id (bi-...) or AB#123"
     },
     {
       "path": "worktree",
@@ -2193,6 +2312,10 @@
   "model_tools": {
     "assistant": [
       {
+        "name": "browse_check",
+        "description": "Check or uncheck a checkbox, or choose a radio button. Clicks only when the state differs; a radio is unchecked by choosing another in its group."
+      },
+      {
         "name": "browse_click",
         "description": "Click on a UI element by accessibility node ID"
       },
@@ -2209,8 +2332,20 @@
         "description": "Observe the current browser state: take screenshot, extract accessibility tree, produce UiMap"
       },
       {
+        "name": "browse_read_form",
+        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. Password values are always null."
+      },
+      {
         "name": "browse_scroll",
         "description": "Scroll the browser page"
+      },
+      {
+        "name": "browse_select",
+        "description": "Choose options of a <select> dropdown by value or visible label, firing input and change. Give exactly one of value, label, values or labels; on a multi-select, values or labels replace the whole selection. An unknown option fails and lists the options."
+      },
+      {
+        "name": "browse_set_files",
+        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path inside your working folder, with no symbolic link in it; a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
       },
       {
         "name": "browse_type",
@@ -2226,7 +2361,11 @@
       },
       {
         "name": "browser_await_signin",
-        "description": "Ask the USER to sign in, on whatever surface this browser has, and wait until they have. Use this the moment a site needs authentication — you cannot and must not type someone's credentials, but the person can complete the flow (SSO, MFA, a device prompt) themselves: on a Mac with the CAR app running this opens a browser window for it that sites do not refuse as automated (\"Sign in with Google\"); otherwise in the CAR app's browser drawer when the app is running, or in the browser window if one is open. TELL THE USER what to sign into before calling this, and say to look for a browser window, or in the CAR app if they do not see one; it blocks while they do it. You keep browsing in that same browser afterwards. The session persists in the browser profile, so this is a one-time cost per site rather than per run."
+        "description": "Ask the USER to sign in, on whatever surface this browser has, and wait until they have. Use this the moment a site needs authentication — you cannot and must not type someone's credentials, but the person can complete the flow (SSO, MFA, a device prompt) themselves: on a Mac with the CAR app running this opens a browser window for it that sites do not refuse as automated (\"Sign in with Google\"); otherwise in the CAR app's browser drawer when the app is running, or in the browser window if one is open. TELL THE USER what to sign into before calling this, and say to look for a browser window, or in the CAR app if they do not see one; it blocks while they do it. You keep browsing in that same browser afterwards. A successful sign-in lasts for the lifetime of the browser profile."
+      },
+      {
+        "name": "browser_handoff",
+        "description": "Hand the page you filled to the person, to check and finish themselves (for example, review an application and press Submit). It goes to the surface they have: the browser window when one is open, otherwise the CAR app's browser drawer. TELL THE USER what to check and where to look before calling this. While the person has the page you cannot use the browser: every browser call waits until they hand back control or close the page. Refused when no surface is available, and while a fill step you made has failed and was not fixed. Returns {outcome, url}: outcome is handed_back, closed (they closed the last tab), url_reached (the page reached until_url_contains; they still have it), timeout (they still have it), or pending when wait is false."
       },
       {
         "name": "browser_record_start",
@@ -2235,6 +2374,10 @@
       {
         "name": "browser_record_stop",
         "description": "Stop the recording started by browser_record_start and write an MP4 under the working directory. Returns the path plus the real duration. Requires ffmpeg."
+      },
+      {
+        "name": "browser_show_window",
+        "description": "Open a real browser window on the person's screen for the browsing that follows, before you fill a form you will hand to them. Sites do not flag this window as automated, and browser_handoff then gives the person this window. It reopens the current page but loses anything typed into it, so it is refused when the page holds entered data unless `force` is true. Returns {surface: \"window\"}, or an error when no window can be opened (for example, no display)."
       },
       {
         "name": "calculate",
@@ -2431,6 +2574,10 @@
         "description": "Ask the human user a question and wait for their reply. Use ONLY when you genuinely cannot proceed without a decision or missing fact the user alone can supply (an ambiguous requirement, a destructive choice, a missing credential). Do not use it for things you can determine by reading the repo or running commands. The call blocks until the user answers or a timeout elapses; on timeout you receive an error and should proceed with your best judgment."
       },
       {
+        "name": "browse_check",
+        "description": "Check or uncheck a checkbox, or choose a radio button. Clicks only when the state differs; a radio is unchecked by choosing another in its group."
+      },
+      {
         "name": "browse_click",
         "description": "Click on a UI element by accessibility node ID"
       },
@@ -2447,8 +2594,20 @@
         "description": "Observe the current browser state: take screenshot, extract accessibility tree, produce UiMap"
       },
       {
+        "name": "browse_read_form",
+        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. Password values are always null."
+      },
+      {
         "name": "browse_scroll",
         "description": "Scroll the browser page"
+      },
+      {
+        "name": "browse_select",
+        "description": "Choose options of a <select> dropdown by value or visible label, firing input and change. Give exactly one of value, label, values or labels; on a multi-select, values or labels replace the whole selection. An unknown option fails and lists the options."
+      },
+      {
+        "name": "browse_set_files",
+        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path inside your working folder, with no symbolic link in it; a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
       },
       {
         "name": "browse_type",
@@ -2464,7 +2623,11 @@
       },
       {
         "name": "browser_await_signin",
-        "description": "Ask the USER to sign in, on whatever surface this browser has, and wait until they have. Use this the moment a site needs authentication — you cannot and must not type someone's credentials, but the person can complete the flow (SSO, MFA, a device prompt) themselves: on a Mac with the CAR app running this opens a browser window for it that sites do not refuse as automated (\"Sign in with Google\"); otherwise in the CAR app's browser drawer when the app is running, or in the browser window if one is open. TELL THE USER what to sign into before calling this, and say to look for a browser window, or in the CAR app if they do not see one; it blocks while they do it. You keep browsing in that same browser afterwards. The session persists in the browser profile, so this is a one-time cost per site rather than per run."
+        "description": "Ask the USER to sign in, on whatever surface this browser has, and wait until they have. Use this the moment a site needs authentication — you cannot and must not type someone's credentials, but the person can complete the flow (SSO, MFA, a device prompt) themselves: on a Mac with the CAR app running this opens a browser window for it that sites do not refuse as automated (\"Sign in with Google\"); otherwise in the CAR app's browser drawer when the app is running, or in the browser window if one is open. TELL THE USER what to sign into before calling this, and say to look for a browser window, or in the CAR app if they do not see one; it blocks while they do it. You keep browsing in that same browser afterwards. A successful sign-in lasts for the lifetime of the browser profile."
+      },
+      {
+        "name": "browser_handoff",
+        "description": "Hand the page you filled to the person, to check and finish themselves (for example, review an application and press Submit). It goes to the surface they have: the browser window when one is open, otherwise the CAR app's browser drawer. TELL THE USER what to check and where to look before calling this. While the person has the page you cannot use the browser: every browser call waits until they hand back control or close the page. Refused when no surface is available, and while a fill step you made has failed and was not fixed. Returns {outcome, url}: outcome is handed_back, closed (they closed the last tab), url_reached (the page reached until_url_contains; they still have it), timeout (they still have it), or pending when wait is false."
       },
       {
         "name": "browser_record_start",
@@ -2473,6 +2636,10 @@
       {
         "name": "browser_record_stop",
         "description": "Stop the recording started by browser_record_start and write an MP4 under the working directory. Returns the path plus the real duration. Requires ffmpeg."
+      },
+      {
+        "name": "browser_show_window",
+        "description": "Open a real browser window on the person's screen for the browsing that follows, before you fill a form you will hand to them. Sites do not flag this window as automated, and browser_handoff then gives the person this window. It reopens the current page but loses anything typed into it, so it is refused when the page holds entered data unless `force` is true. Returns {surface: \"window\"}, or an error when no window can be opened (for example, no display)."
       },
       {
         "name": "edit_file",
@@ -2550,7 +2717,7 @@
       },
       {
         "name": "memory_add_fact",
-        "description": "Ingest a fact into CAR's graph memory. Kind defaults to \"pattern\"; use \"constraint\" for hard rules. Optional tenant_id stores the fact as that tenant's; on the daemon endpoint an X-Car-Tenant-Id header binds it."
+        "description": "Ingest a fact into CAR's graph memory. Kind defaults to \"pattern\"; use \"constraint\" for hard rules. Optional tenant_id stores the fact as that tenant's; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
       },
       {
         "name": "memory_delete",
@@ -2570,7 +2737,7 @@
       },
       {
         "name": "memory_query",
-        "description": "Query CAR graph memory using spreading activation. Returns top-k nodes with activation scores: a direct match scores how well it matches the query (0-1), by words or, when the memory has an embedder, by meaning (the higher of the two), and a node that matches no query term, reached through graph edges, scores lower than the match it came from. Each row's path says which served the query: \"semantic\" or \"words\". Optional tenant_id returns only that tenant's facts; on the daemon endpoint an X-Car-Tenant-Id header binds it."
+        "description": "Query CAR graph memory using spreading activation. Returns top-k nodes with activation scores: a direct match scores how well it matches the query (0-1), by words or, when the memory has an embedder, by meaning (the higher of the two), and a node that matches no query term, reached through graph edges, scores lower than the match it came from. Each row's path says which served the query: \"semantic\" or \"words\". Optional tenant_id returns only that tenant's facts; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
       },
       {
         "name": "memory_save_knowledge",
@@ -2598,15 +2765,15 @@
       },
       {
         "name": "skill_find",
-        "description": "Find top-k skills matching a persona/url/task triple, ranked by activation. Optional tenant_id returns only that tenant's skills; on the daemon endpoint an X-Car-Tenant-Id header binds it."
+        "description": "Find top-k skills matching a persona/url/task triple, ranked by activation. Optional tenant_id returns only that tenant's skills; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
       },
       {
         "name": "skill_ingest",
-        "description": "Ingest a skill into CAR's graph memory. A skill is executable code associated with a trigger (persona + url pattern + task keywords) so skill_find can later retrieve it for matching tasks. Optional tenant_id stores the skill as that tenant's, and supersedes may then name only that tenant's skill; on the daemon endpoint an X-Car-Tenant-Id header binds it."
+        "description": "Ingest a skill into CAR's graph memory. A skill is executable code associated with a trigger (persona + url pattern + task keywords) so skill_find can later retrieve it for matching tasks. Optional tenant_id stores the skill as that tenant's, and supersedes may then name only that tenant's skill; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
       },
       {
         "name": "skill_list",
-        "description": "Enumerate all ingested skills. Optional domain filter returns only skills scoped Global or Domain(domain). Optional tenant_id returns only that tenant's skills. On the daemon endpoint an X-Car-Tenant-Id header binds the request: tenant_id defaults to it and may only restate it. Without the header it scopes the result and does not authenticate the caller."
+        "description": "Enumerate all ingested skills. Optional domain filter returns only skills scoped Global or Domain(domain). Optional tenant_id returns only that tenant's skills. On the daemon endpoint only a tenant credential binds the request: tenant_id defaults to its tenant, may only restate it, and is refused without one. Over stdio it scopes the result and does not authenticate the caller."
       },
       {
         "name": "verify",
@@ -3119,6 +3286,16 @@
           "role": "owner"
         },
         {
+          "method": "beads.enroll",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "beads.enrollment",
+          "documented": true,
+          "role": "owner"
+        },
+        {
           "method": "beads.events",
           "documented": true,
           "role": "owner"
@@ -3157,6 +3334,11 @@
           "method": "beads.touch",
           "documented": true,
           "role": "owner"
+        },
+        {
+          "method": "beads.unenroll",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
@@ -3279,7 +3461,17 @@
           "role": "operator"
         },
         {
+          "method": "browser.handoff",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
           "method": "browser.producer.register",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "browser.register_tools",
           "documented": true,
           "role": "operator"
         },
@@ -3431,6 +3623,31 @@
       ]
     },
     {
+      "namespace": "channels",
+      "methods": [
+        {
+          "method": "channels.event",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "channels.expect",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "channels.list",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "channels.retire",
+          "documented": true,
+          "role": "host"
+        }
+      ]
+    },
+    {
       "namespace": "coder",
       "methods": [
         {
@@ -3445,6 +3662,26 @@
         },
         {
           "method": "coder.confirm_contract",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "coder.conversation_purge",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "coder.conversation_redact",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "coder.conversation_report",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "coder.conversation_restore",
           "documented": true,
           "role": "operator"
         },
@@ -3574,6 +3811,11 @@
           "role": "host"
         },
         {
+          "method": "collab.answer_for_me",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "collab.contexts",
           "documented": true,
           "role": "agent"
@@ -3592,6 +3834,11 @@
           "method": "collab.decline",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "collab.end_session",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "collab.goal",
@@ -3694,6 +3941,11 @@
           "role": "operator"
         },
         {
+          "method": "collab.set_purpose",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "collab.start",
           "documented": true,
           "role": "operator"
@@ -3717,6 +3969,11 @@
           "method": "collab.who",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "collab.withdraw_owned",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
@@ -3834,6 +4091,11 @@
           "role": "operator"
         },
         {
+          "method": "connectors.share_setup",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "connectors.tools",
           "documented": true,
           "role": "operator"
@@ -3929,6 +4191,11 @@
           "role": "operator"
         },
         {
+          "method": "declagents.grant_drive_item",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "declagents.invoke",
           "documented": true,
           "role": "operator"
@@ -3950,6 +4217,11 @@
         },
         {
           "method": "declagents.revert",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.revoke_drive_item",
           "documented": true,
           "role": "host"
         },
@@ -4396,6 +4668,26 @@
       ]
     },
     {
+      "namespace": "intake",
+      "methods": [
+        {
+          "method": "intake.await",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "intake.start",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "intake.status",
+          "documented": true,
+          "role": "host"
+        }
+      ]
+    },
+    {
       "namespace": "keychain",
       "methods": [
         {
@@ -4517,6 +4809,21 @@
           "method": "lattice.knocks",
           "documented": true,
           "role": "host"
+        },
+        {
+          "method": "lattice.lane_check_in",
+          "documented": true,
+          "role": "owner"
+        },
+        {
+          "method": "lattice.lane_claim",
+          "documented": true,
+          "role": "owner"
+        },
+        {
+          "method": "lattice.lane_release",
+          "documented": true,
+          "role": "owner"
         },
         {
           "method": "lattice.leave",
@@ -4672,6 +4979,11 @@
           "method": "ledger.rung_changes.list",
           "documented": true,
           "role": "host"
+        },
+        {
+          "method": "ledger.undo_report",
+          "documented": true,
+          "role": "agent"
         }
       ]
     },
@@ -4709,6 +5021,11 @@
           "role": "operator"
         },
         {
+          "method": "mail.categorize",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "mail.inbox",
           "documented": true,
           "role": "operator"
@@ -4725,6 +5042,11 @@
         },
         {
           "method": "mail.messages",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "mail.move",
           "documented": true,
           "role": "operator"
         },
@@ -4827,6 +5149,11 @@
           "method": "memory.query",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "memory.record_review",
+          "documented": true,
+          "role": "agent"
         },
         {
           "method": "memory.save_knowledge",
@@ -5319,6 +5646,11 @@
           "role": "operator"
         },
         {
+          "method": "parslee.inference_usage",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "parslee.m365.generate_document",
           "documented": true,
           "role": "operator"
@@ -5799,6 +6131,11 @@
           "role": "agent"
         },
         {
+          "method": "session.cancel",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "session.clear_halt",
           "documented": true,
           "role": "host"
@@ -6057,6 +6394,11 @@
           "method": "sync.assistant_checkpoint.put",
           "documented": true,
           "role": "agent"
+        },
+        {
+          "method": "sync.chat_model.set",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "sync.checkpoint",

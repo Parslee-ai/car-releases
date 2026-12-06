@@ -16,19 +16,21 @@ other: `car audit export`, which reads the files directly and works with the
 daemon down, and `audit.export`, which reads them through a running daemon.
 
 #### `audit.export`
-- **Params**: `{ since?: string, until?: string, agent?: string }`. The times
-  are RFC 3339; `since` is inclusive and `until` exclusive.
-- **Returns**: `{ generated_at, range: { since, until, agent }, sources,
-  journals: [{ path, events_read, chain: { status } }], actions, denials,
-  approvals, host_approvals, notes }`.
+- **Params**: `{ since?: string, until?: string, agent?: string, principal?: string, format?: "json" | "jsonl" | "csv" }`.
+  The times are RFC 3339; `since` is inclusive and `until` exclusive. `format`
+  defaults to `"json"`.
+- **Returns**:
+  - When `format` is omitted or `"json"`: `{ generated_at, range: { since, until, agent, principal }, sources, journals: [{ path, work_context?, events_read, chain: { status } }], actions, denials, approvals, host_approvals, records, export_chain: { algorithm, record_count, head_hash }, principals, notes }`.
+  - When `format` is `"jsonl"` or `"csv"`: `{ format, content, manifest }` where `content` holds the rendered JSONL lines or RFC 4180 CSV table and `manifest` is the companion export manifest (`schema_version`, `format`, `generated_at`, `artifact_file`, `artifact_sha256`, `artifact_bytes`, `range`, `counts`, `export_chain`, `sources`, `journals`, `principals`, `notes`).
   - `actions`: the proposals, action transitions and policy violations in the
-    per-client journals, with run content redacted. `denials`: the rejected
+    per-client journals, with run content redacted and derived `principal` / `transport` / `work_context` fields. `denials`: the rejected
     actions and policy violations only, with the kind, the subject and the
     reason, and no parameters or output.
   - `approvals`: every `permission.*` decision in append order (the ledger keeps
-    only the last per fingerprint), each with its `resolver`, time,
+    only the last per fingerprint), each with its `resolver`, derived `principal` / `transport`, time,
     `fingerprint` and the `actions_admitted` it matched. `host_approvals`: the
     host approvals with their `resolver` (`principal`, `transport`).
+  - `records`: unified chronologically ordered rows across all four categories, each linked by an export-level SHA-256 hash chain (`seq`, `prev_hash`, `hash`) verifiable offline via `car audit verify <file>`. Verification is complete only when something trusted names the last record: the companion manifest, or `--expect-records <n>` / `--expect-head <hash>` taken from a copy you trust. With `--no-manifest` and neither of those, the records present are checked as a prefix only, since records removed from the end would leave a valid chain: the report says `verified: false`, `chain_intact: true`, `tail_check: "unverified"` and the command exits non-zero. A verified report carries `tail_check: "manifest"` or `"expected"`.
   - `sources` reports, for `journals`, `approvals` and `host_approvals` each on
     its own: `earliest_record` (the oldest record that source could read, or
     null with `holds_no_records: true`), `range_starts_before_earliest_record`
@@ -43,7 +45,8 @@ daemon down, and `audit.export`, which reads them through a running daemon.
     `rows_skipped` counts a torn or malformed line that was read past, so it is
     never dropped without a word.
   - `chain.status` is `verified`, `broken` (with the loader's reason),
-    `not_chained` or `unreadable`. The export never switches hash chaining on.
+    `not_chained` or `unreadable`. New daemon session journals turn hash
+    chaining on by default; the export itself never mutates existing journals.
     - With `agent`, only what belongs to that agent is returned. An event's agent
     is read from the run CAR stamped on it (`run_id`): the run's file sits
     under its agent's folder in `runs/`. An event whose run file is gone (run
@@ -53,13 +56,12 @@ daemon down, and `audit.export`, which reads them through a running daemon.
     fingerprint of an exported action, gate decision or denial. The gate
     decisions (`admission_gate_decision`, `approval_recorded`,
     `permission_decision`) are exported with the actions.
-  - A plain WebSocket client is a connection id: the daemon cannot tell CarHost
-    from `car-host` or iOS when each holds the host token.
+  - With `principal`, only records attributed to that caller principal (such as `dashboard:<key>`, `credential:<id>`, `conn:<client>`, or `agent:<id>`) are returned. A plain WebSocket client without a dashboard key or outside credential remains a connection id: the daemon cannot tell CarHost from `car-host` or iOS when each holds the host token. The caller principal and transport are stamped by the runtime from the session's authenticated identity and always replace a `principal` or `transport` the event's own data carried. A differing label the event supplied is kept, unauthenticated, as `supplied_principal` / `supplied_transport` in the journal, and attribution and the `principal` filter never read it.
 - **Authorization**: the host-management session only. A session bound to an
   agent is refused, and a daemon with no host token installed refuses every
   caller with the single-principal notice (a host gate there would admit every
   authenticated client). A dashboard session is refused.
-- Errors: `audit.export takes { since?, until?, agent? }` for params of another
+- Errors: `audit.export takes { since?, until?, agent?, principal?, format? }` for params of another
   shape, and `audit.export `since` is not an RFC 3339 time` for a time that does
   not parse.
 

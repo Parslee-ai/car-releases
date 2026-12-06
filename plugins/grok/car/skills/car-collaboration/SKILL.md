@@ -1,4 +1,3 @@
-{% raw %}
 ---
 name: car-collaboration
 description: Coordinate an authorized task with other CAR agents or coding-assistant sessions, including peer findings, task delegation, and multiplayer Git handoffs. Use for collaboration through CAR in Claude Code, Codex, Antigravity, Grok or Kiro.
@@ -98,5 +97,3 @@ Keep existing task identity pinned when a UI selects a different organization.
 Give delegated workers only the task's needed artifacts, capabilities, budget,
 and explicitly selected skills. Do not send the parent's entire memory bank,
 credentials, private repair history, or unrelated organization context.
-
-{% endraw %}

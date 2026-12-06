@@ -77,13 +77,26 @@ device-local store for that agent in that context:
 - `credential_sync` is null before any provider-key sync pass. It then reports
   `{state: "ready"}` when this device has caught up, `{state: "pending", keys}`
   while selected keys are waiting for a device copy, or `{state: "held", reason}`
-  when CAR cannot verify the enrolled devices or apply a copy. It never
-  returns credential values.
+  when CAR cannot verify the enrolled devices or apply a copy. Ready and
+  pending responses also include `devices: [{key_id, label, state, pending_keys}]`
+  for active registered CARs. Device state is `awaiting_enrollment` before
+  credential sync enrollment, `awaiting_application` until the device signs
+  a receipt after applying each selected key's current revision, and
+  `ready` after all current receipts arrive. It never returns credential values.
+  A pending response can also carry `conflicts` (keys this CAR already held
+  with a different value when the first synced copy arrived: CAR keeps its own
+  key and applies nothing until the person sets the key they want here with
+  `car secrets put`), `shared_by_removed_device` (keys whose current version
+  was shared by a CAR since removed, so it can't be verified: setting the key
+  again on any CAR resumes syncing it), and a `sentence` that says both.
+- `connector_setup_sync: true` identifies an active personal journal that supports sharing connector setup. `shared_connectors` lists the current `{id, name, url}` entries.
 - `portable_preferences: true` identifies a daemon that supports syncing
   assistant preferences and selected provider keys.
+- `portable_chat_model: true` identifies an active personal journal that supports a shared remote Chat model. The `chat_model` field contains the shared ID, an empty string for an explicit reset, or null before a choice has been shared.
 - The device roster, this device's journal frontier (per-device max seq), the relay's stable frontier, and the divergence-invariant fold `state_hash` two synced devices must agree on. FFI: `syncStatus` (NAPI) / `sync_status` (PyO3).
 - `truncation_gaps` lists each other device whose ops below `dropped_below` the relay no longer holds and no usable checkpoint covers, so this device will never see them (car#5426). It is empty on a device that never met such a chain, and it survives a daemon restart (the record lives beside the journal). See `sync.pump`.
 - `mode` is `"parslee"` when the journal syncs through Parslee and `"local"` otherwise; `local_reason` then says why and what to do. A journal whose own history is encrypted under the local key (history recorded on this machine only, such as one written before Parslee sync existed) stays local even with a sync passphrase and a Parslee login, and its `local_reason` names `car sync enable` (see `sync.enable_remote`). A journal with no history yet, or one already written under the Parslee key, opens Parslee sync; every successful Parslee open records itself as a `parslee-sync-enabled` file in the sync root. A missing `device-id` is not read as consent: a sync root that lost it but still holds another device id's history under the local key (its oplog folder, or its ops already in the journal) stays local with the same `local_reason`. A journal with history from before encryption keeps its own `local_reason`, which names its remedy.
+- `can_enable_remote` is true when the host can ask the owner to start a synced journal despite existing local-only history. CarHost offers this in Settings → Sync and calls `sync.enable_remote` after confirmation.
 
 #### `sync.enable_remote`
 - **Params**: `{}`
@@ -95,6 +108,10 @@ device-local store for that agent in that context:
 - **Returns**: `{ op_id, seq, hlc }`
 - Record an op on any surface — the generic domain tee for wiring knowledge/registry/routing state into the oplog. FFI: `syncAppend` / `sync_append`.
 - `payload` is opaque to the daemon, but each surface has a shape its readers expect. For `"knowledge"` — the assistant's synced `remember` facts — that shape is `{ subject: string, body: string, kind: "fact" | "preference" | "procedure" }`. There is no explicit id: the op is **content-addressed by the whole payload**, so on the grow-only Knowledge tier an edit appends a new entity (both survive the fold) while an identical re-remember dedups. `kind` is part of that address, which matters on upgrade: a fact synced before `kind` existed and then re-remembered folds as a second entity rather than deduping. That is harmless because readers reduce newest-per-subject first (see `sync.knowledge`), so only the newer, kinded entity is ever seen. A payload with no `kind`, or one this device does not recognize, reads as `"fact"`.
+
+#### `sync.chat_model.set`
+- **Params** `{model: string}`. A host sets a registered remote API route, or sends an empty string to reset the shared override.
+- **Returns** `{model: string}`. Local model preferences stay on the selecting device.
 
 #### `sync.assistant_checkpoint.put` / `sync.assistant_checkpoint.get`
 - **Put params**: `{ checkpoint: AssistantCheckpoint }`; **returns** the oplog append receipt `{ op_id, seq, hlc }`.

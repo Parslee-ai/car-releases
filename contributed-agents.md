@@ -279,9 +279,17 @@ std::fs::write("manifest.toml", manifest.to_toml_string()?)?;
 verify_signature(&manifest)?;
 ```
 
-A `car publish` CLI command that wraps this is the next slice of
-work; for now `cargo run --example sign-manifest` or a
-hand-rolled script does the job.
+`verify_signature` shows only that the manifest is unchanged since the
+holder of `publisher.key_id` signed it: the key travels inside the
+manifest, so any key passes. Who that publisher is comes from a list of
+trusted keys. `car_bundle::assess_signature_trust(&manifest, &trusted)`
+checks both, and the registry gate (`car registry validate
+--trusted-keys`, below) refuses a public row whose key is not on its
+list.
+
+`car publish <agent-dir> --audience public` wraps this: it signs the
+manifest with the ed25519 key at `$CAR_PUBLISH_KEY_PATH` (and aborts
+before writing anything when that key is missing or malformed).
 
 **What the signature covers + doesn't:**
 
@@ -359,14 +367,25 @@ car registry digest agents/parslee/<id>/manifest.toml
 # Validate a registry directory — the exact gate CI runs on every PR.
 # Checks index.json against the schema, that each row's sha256 matches
 # its manifest, that row id == manifest [agent].id == dir name, and for
-# audience:public rows the signature + absence of internal-infra strings
+# audience:public rows the signature, that the signing key is one of the
+# trusted publisher keys, the absence of internal-infra strings
 # (/Users/ paths, internal *.parslee.ai hosts, localhost, private IPs,
 # file:// URLs) + no baked-in transport.token.
-car registry validate .
+car registry validate . --trusted-keys "$TRUSTED_PUBLISHER_KEYS"
 
 # Regenerate the registry's schema copy from this binary.
 car registry schema > schema/index.schema.json
 ```
+
+`--trusted-keys` takes base64 ed25519 public keys (the `[publisher].key_id`
+form), comma-separated or repeated. A public row signed by any other key is
+refused as an unknown publisher, and with no trusted keys every public row is
+refused; internal rows need no key. The list must come from outside the tree
+being validated (the registry's CI passes it from a repository variable), or a
+pull request could trust its own key. A publisher is onboarded by sending
+their key id to a registry maintainer, who adds it to that list. `car publish`
+checks its staged tree trusting only the publisher's own key, so it gives the
+CI verdict once that key is on the list.
 
 ### Contribute by PR
 
@@ -378,12 +397,16 @@ README catalog row, run `car registry validate .` until it prints
 `validated N agents, all checks passed`, and open a PR. The full
 step-by-step lives in the registry's
 its `CONTRIBUTING.md`.
-A `car publish` command (signs + writes the row + opens the PR in one
-step) is the intended primary flow and ships in a later phase.
+`car publish <agent-dir>` does all of this in one step: it signs a
+public manifest, lays it down at the versioned path, updates
+`index.json` and the README catalog, runs the same
+`car registry validate` gate CI runs, and opens the PR only when that
+passes. `--audience` (`internal` or `public`), `--category`,
+`--registry-repo` and `--registry-dir` (stage into an existing local
+clone) adjust it.
 
 ## What's NOT shipped yet
 
-- **`car publish` CLI** that signs + uploads in one step.
 - **Registry refs** — `car install <namespace>/<name>` resolution
   against the hosted `car-agent-registry`.
   The catalog (`index.json` + signed/digest-pinned manifests) exists

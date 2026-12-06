@@ -62,9 +62,23 @@ on separate daemons. Git merges and cross-device ownership arbitration remain
 outside this surface. A multi-file subtree handoff is not crash-atomic; an I/O failure can require reconciling those files before rebuild.
 
 #### `beads.index`
-- **Params**: `{ repos: [{project, path}], root_agent }`. Paths must be git worktree roots with their own `.car/`; discovery never crosses a worktree boundary.
+- **Params**: `{ repos: [{project, path}], root_agent }`. Paths must be git worktree roots with their own `.car/`; discovery never crosses a worktree boundary. Replaces this device's entire enrollment and `root_agent`; a `root_agent` that is already a bound factory is refused and logged, so one identity never holds both roles; use `beads.enroll` / `beads.unenroll` to add or remove a single repository and `beads.enrollment` to read the current enrollment.
 - **Role**: host; host authority required to enroll or replace repositories.
 - **Returns**: `{entries: {<id>: entry}, skipped?: [{file, reason}]}`, sorted by id, after reading all repositories.
+
+#### `beads.enrollment`
+- **Params**: `{}`
+- **Returns**: `{ repos: [{project, path}], root_agent }`. Reads this device's current enrollment without scanning repositories or mutating state. Before any enrollment, returns `{ repos: [], root_agent: null }`.
+
+#### `beads.enroll`
+- **Params**: `{ project, path, root_agent? }`. Adds one repository to this device's enrollment without replacing other enrolled repositories; keeps the existing `root_agent` unless `root_agent` is provided (required on initial enrollment). A `root_agent` that is already a bound factory, whether supplied or kept, is refused and logged without mutating state. Re-enrolling the same `(project, path)` is idempotent; conflicting project ids or paths are refused without mutating state.
+- **Role**: host; host authority required.
+- **Returns**: `{entries: {<id>: entry}, skipped?: [{file, reason}]}`, sorted by id, after scanning all enrolled repositories.
+
+#### `beads.unenroll`
+- **Params**: `{ project }`. Removes one enrolled repository by project id without touching other enrolled repositories or `root_agent`. Source bead files on disk are left untouched; unknown projects are refused.
+- **Role**: host; host authority required.
+- **Returns**: `{entries: {<id>: entry}, skipped?: [{file, reason}]}`, sorted by id, after scanning the remaining enrolled repositories.
 
 #### `beads.rebuild`
 - **Params**: `{}`
@@ -113,7 +127,7 @@ outside this surface. A multi-file subtree handoff is not crash-atomic; an I/O f
 - **Params**: `{}`
 - **Returns**: refusal and scan-skipped events ordered by `(at_ms, id)` for ledger readers.
 
-CLI: `car beads <index|rebuild|list|get|create-root|create-child|accept|touch|handoff|bind-factory|stale|events>` prints JSON and exits nonzero on refusal.
+CLI: `car beads <index|enrollment|enroll|unenroll|rebuild|list|get|create-root|create-child|accept|touch|handoff|bind-factory|stale|events>` prints JSON and exits nonzero on refusal.
 Node/Python expose generated JSON-params wrappers on `CarRuntime`, for example
 `beadsList('{}')` / `beads_list('{}')`; all methods retain daemon authorization. Host-only enrollment, rebuild and factory binding wrappers live on `HostClient`; other generated wrappers preserve the attached agent credential on `CarRuntime`.
 

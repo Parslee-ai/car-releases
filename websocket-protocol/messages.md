@@ -41,16 +41,27 @@
   - A script send declared through `run_applescript`'s `imessage_send`
     ([automation](automation.md#automationrun_applescript)) is the other kind
     of daemon-recorded send. Its declaration holds `id`, `db`, `to`, `tagged`
-    (the body plus a 64-character tag of U+200B/U+200C), `after_rowid` and
-    `declared_at_ns`. After each read's query, the earliest received row above
-    `after_rowid` whose decoded text equals `tagged` exactly is saved as a
+    (the body plus a 64-character tag of U+200B/U+200C), `after_rowid`,
+    `after_anchor` and `declared_at_ns`. After each read's query, the earliest
+    received row whose decoded text equals `tagged` exactly is saved as a
     positive judgment, and the declaration closes. No time window or chat check
     applies: the tag is the identity. A copy of the tagged text pasted back
-    before the echo arrives is marked instead; a later copy is not. A
-    declaration is never compacted. It closes unmatched on the first read at
-    least 24 hours after it was declared, after recognition has looked at every
-    newer row. At most 500 may be open. `declared.matched`, `declared.unmatched`
+    before the echo arrives is marked instead, and the declaration closes on it;
+    the agent's own echo that arrives after such a copy is **not** marked and
+    reaches consumers as an ordinary received row. A later copy is not marked
+    either. A declaration is never compacted. It closes unmatched on the first
+    read at least 24 hours after it was declared, after recognition has looked at
+    every newer row. A declaration that closed unmatched is kept in `closed` until
+    one more read whose query started after the close, so an echo Messages
+    inserted while that close was being written is still marked and counted as
+    matched. At most 500 may be open. `declared.matched`, `declared.unmatched`
     and `declared.open` in the log count them.
+  - ROWIDs are not assumed to only grow. Each send, declaration and database
+    cursor keeps an anchor: the ROWID of the newest row when it was taken and a
+    one-way hash of that row's GUID (never the GUID or text). When the row at an
+    anchor is gone or has a different GUID, the newest rows were deleted and
+    their ROWIDs may have been reused, so that read scans from the start of the
+    table once and takes a new anchor.
   - Each send record matches at most one received row, persisted by ROWID.
     A persisted ROWID cursor per database advances only over new rows, in
     chats with open reservations (a chat counts when an open entry's recipient
@@ -64,8 +75,10 @@
     `messages-send-log.lock`. Entry fields are `id`, `recipient`, `text`,
     `sent_at_ns`, `after_rowid`, `sent_row`, `echo_row`, `confirmed`, `matched_at_ns`; identities
     contain `rowid`, `guid`, `chat`. `next_id` allocates reservation IDs and
-    `databases` stores each path's `last_rowid`, `last_join_rowid`, `observed_at_ns` and bounded
-    pending twin rows.
+    `databases` stores each path's `last_rowid`, `last_anchor`, `last_join_rowid`, `observed_at_ns` and bounded
+    pending twin rows. The log, the lock file and each mark file are 0600, and
+    the mark folders are 0700; looser modes left by older versions are
+    tightened on first use.
     Startup and subsequent reads/writes keep **unmatched entries for 24 hours
     after send time**, including uncertain transport outcomes. Matched entries
     expire after the delay plus **60 seconds after matching** (65 seconds by
@@ -87,7 +100,11 @@
     bounded pending context, and only with a matching open send entry; history
     reads do not re-judge the entire history or turn unrelated false rows true.
   - `CAR_IMESSAGE_OWN_ECHO_DELAY_MS` sets the positive inclusive delay after
-    the recorded send time. Unset, zero, malformed or overflowing values use
+    the send. The sent row is searched for within that delay plus 60 seconds of
+    the recorded send time, so a sent row Messages writes late (a cold start)
+    is still found, and the echo's delay is measured from that sent row's own
+    date. When identical texts in one chat are echoed in a different order than
+    they were sent, each echo is paired with the send nearest before it in time. Unset, zero, malformed or overflowing values use
     5,000 ms. The repo's 2026-06-23 on-device probe establishes the twin shape,
     without a latency distribution. The default covers the 2 s fixture; it is
     not a measured device upper bound. Echoes beyond the delay stay unmarked.
@@ -117,6 +134,10 @@
 > The governed agent path is the **`messaging.send` tool** — one character
 > apart. Rules written in `.car/policies` against the `messaging.send` tool do
 > **not** constrain this RPC. Agents should use the tool.
+>
+> While iMessage messaging is on, `messages.send` (and `car messages send`)
+> refuses the paired owner, however the handle is spelled. The owner's
+> conversation is written only through `messaging.send`.
 
 
 {% endraw %}

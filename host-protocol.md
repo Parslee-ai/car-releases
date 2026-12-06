@@ -355,9 +355,12 @@ echoes it; the daemon forwards it unchanged.
   object with the six always-present nullable software stages
   `local_verification`, `remote_main`, `ci_cd`, `deployment`, `health`,
   `production_browser_proof`. An ordinary turn may also carry
-  `file_readback: string | null`, the redacted filename after a successful
-  write and full read of the same path. The daemon compares paths before
-  redaction. This field attests to the two operations, not byte equality.
+  `file_readbacks: string[]`, the redacted filenames after a full read of
+  each path following its latest direct write (up to twelve files). The
+  array is empty when the runtime cannot attest to the full set. Older
+  hosts can still use `file_readback: string | null` for a single filename.
+  The daemon compares paths before redaction. The fields attest to the
+  operations, not byte equality.
   `ungrounded_claims?: string[]` is absent
   on the goal-turn shape. A host lists the recorded software stages
   beside the desktop actions (a turn can carry both), and shows
@@ -630,6 +633,53 @@ twice.
 The **standing session** never emits: it is reachable only through
 `browser.view.*` user input, never through an agent's tools, so no agent
 sign-in wait can arise on it.
+
+## Browser hand-off attention (`browser.handoff_needed` / `browser.handoff_resolved`)
+
+Two `host.event` kinds that say **an agent handed its page to the person**
+(`browser_handoff`, for example to check an application and press Submit),
+and then that the hand-off ended. They are the hand-off twins of the sign-in
+kinds above: same envelope, same payload, same transition rule, same two
+producers, same per-key reconnect reconciliation. They are separate kinds, not
+a field on the sign-in kinds, so a host that predates hand-offs ignores them
+instead of telling the person to sign in.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "host.event",
+  "params": {
+    "id": "event-...",
+    "sequence": 1051,
+    "timestamp": "2026-12-02T13:00:00Z",
+    "kind": "browser.handoff_needed",
+    "agent_id": null,
+    "message": "Check the application and press Submit",
+    "payload": {
+      "conversation_id": "chat-6f2c...",
+      "standing_session": false,
+      "message": "Check the application and press Submit"
+    }
+  }
+}
+```
+
+`browser.handoff_resolved` carries the summary message `"The browser hand-off
+ended"` and the payload `{ "conversation_id", "standing_session" }`.
+
+- `message` — the agent's own words to the person, from `browser_handoff`'s
+  `message`. A host shows it in the drawer; like the sign-in prompt, it can
+  repeat text from a chat, so keep it out of a system notification.
+- A hand-off ends only when the person hands back or closes the last tab. The
+  agent's call returning `url_reached` or `timeout` does not end it: the
+  person still holds the page, so no `resolved` is sent then.
+- `resolved` is also sent when the view that reported the hand-off retires,
+  and as the first half of a wait moving between a supervised process's views,
+  exactly as for a sign-in.
+
+`host.subscribe` returns `pending_handoffs` beside `pending_signins`, the same
+row shape (`{ conversation_id, standing_session, message }`) at the same
+`event_sequence`, reconciled the same way per key.
 
 ## Built-In Eventing
 

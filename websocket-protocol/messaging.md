@@ -39,6 +39,16 @@ after acceptance keeps the topic and returns its receipt. If the transport outco
 is unknown, the floor retains the send reservation to avoid duplicate delivery;
 `delivered:false` does not authorize a blind resend of an unknown outcome.
 
+**Quiet hours.** When the owner has set quiet hours (`messaging.config.set`
+`quiet_hours`), only `emergency` messages reach the owner at once inside the
+window. Every other owner message raised then is held: questions, approval
+prompts, `notice`, `standup`, `draft_to_send` and `back_online`. Its receipt
+reports `delivered:false`, `queued:true` and `reason:"quiet_hours"`. Held notices
+are saved with the floor and survive a daemon restart. On the first floor tick at
+or after the window ends, every held notice is sent and the current question is
+presented; further questions keep the one-question-at-a-time rule. A held notice
+whose send outcome is unknown is reported and not sent again.
+
 Without an `idempotency_key`, identical question text and message kind from the
 same asker reuse an unexpired open, waiting, or parked topic. After a
 `delivered:false` receipt, poll `conversation.get` instead of sending again; a
@@ -69,13 +79,14 @@ allowlist, and pairing code; both channels default disabled (opt-in). An unknown
 
 #### `messaging.config.get`
 - **Params**: `{ channel?: "imessage" | "slack" }` (default `"imessage"`)
-- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean }`. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
+- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean, quiet_hours?: { start: string, end: string, zone: string } }`. `quiet_hours` appears on the iMessage view when the owner has set it. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
 - Rejected (`-32603`) for a non-host caller when a host token is configured.
 
 #### `messaging.config.set`
-- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
+- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string, quiet_hours?: { start: string, end: string, zone: string }, clear_quiet_hours?: boolean }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
 - **Slack token provisioning** (`channel: "slack"` only): supplying BOTH `bot_token` (`xoxb-`) and `app_token` (`xapp-`) writes the bearer tokens to the OS keychain (MC-9) and persists ONLY a keychain *reference* into the config — the bearer values never land in `messaging.json` nor echo back in the response view. Provisioning runs AFTER the host-authority gate (host-only; an inbound message can never reach this surface). Supplying only one token, or `channel: "imessage"`, is ignored for provisioning (the enable/allowlist mutation still applies). This is the path the macOS host UI's "Save Slack tokens" action drives.
 - **Slack post-channel** (`channel: "slack"` only): `slack_channel` is the conversation/channel id (`C0123…` / `D024…`) the outbound approval prompt posts into. Unlike the tokens it is CONFIGURATION, not a secret — the daemon persists it IN `messaging.json` (host-gated), never the keychain. The boot path reads it from config to construct the Slack adapter with the channel to post into; without it outbound Slack posts to `channel:""` → `channel_not_found` → zero prompts. Set on the same `messaging.config.set` call as the tokens (the host UI's "Save Slack tokens" action sends all three).
+- **Quiet hours** (`channel: "imessage"` only): `quiet_hours` sets the owner's daily quiet window, `start` and `end` as `HH:MM` wall-clock times in the IANA `zone` (for example `{ "start": "23:00", "end": "06:00", "zone": "America/New_York" }`). A `start` later than `end` crosses midnight, and daylight saving time follows the zone. An unknown zone, a time that is not `HH:MM`, or `start == end` is refused. `clear_quiet_hours: true` removes the window; sending both is refused. See the quiet-hours rules above.
 - **Returns**: the updated `MessagingConfigView` (with its `channel` key). Never carries a bearer token.
 - **Spawn-on-enable**: an OFF→ON `enabled` transition spawns that channel's watcher loop IMMEDIATELY — no daemon/app restart. (Before this, a runtime enable did nothing until car-server restarted, because the watcher was only spawned at boot.) Idempotent: enabling an already-running channel is a no-op. Disabling leaves the loop running (every tick already gates on the enabled flag, so a disabled channel does zero work). If the watcher cannot start (e.g. an unprovisioned Slack channel), the call returns an error AND persists the flag, so the host UI learns the watcher could not start.
 - The ONLY allowlist/config-mutation path. Host/local-auth gated.
@@ -125,5 +136,31 @@ Owner assistants must ignore rows marked `own_echo: true`. CAR's floor drops
 marked echoes before parsing; its closed approval grammar remains a second
 wall for unmarked prompt echoes. Unknown senders are still dropped before
 host publication. The persisted watermark advances over marked rows too.
+
+#### Reactions on daemon sends (server → client notification)
+
+A reaction the paired owner puts on an iMessage this daemon sent (a tapback
+such as Like, or an emoji reaction) is published as `host.event` kind
+`message.reaction` on the poller's next tick (every two seconds). The payload is
+`{ channel, send_id, reaction_id, reaction, emoji, removed, from, at }`:
+
+- `send_id` is the `message_id` the `messaging.send` receipt returned for the
+  reacted message: the `idempotency_key` when the send had one, the topic id
+  for an owner question, and a CAR-minted `message:<uuid>` otherwise. Every
+  accepted iMessage send now returns one.
+- `reaction` is one of `love`, `like`, `dislike`, `laugh`, `emphasize`,
+  `question`, `emoji`, `sticker`, `unknown`; `emoji` is the emoji shown, or
+  `null` for a sticker or an unknown code. `removed: true` means the owner took
+  that reaction back.
+- `from` is the reacting handle; `at` is the reaction time on the device, in
+  Unix milliseconds.
+- `reaction_id` names the reaction itself. Two identical reactions are two
+  events with different ids; a consumer that must apply a reaction once keys on
+  `reaction_id`.
+
+A reaction row is never published as `messaging.inbound` text and never
+answers an open question. Reactions from handles that are not paired, and
+reactions on messages the daemon did not send or sent more than seven days
+earlier, publish nothing. Only iMessage reactions are published today.
 
 {% endraw %}

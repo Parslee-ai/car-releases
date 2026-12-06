@@ -21,6 +21,20 @@ reaches CAR. A credential can be bound only to such an agent: a reserved id
 for are refused. The chat kind, scoped to one full label set, arrives with
 live chat from outside apps.
 
+**The `tenant` kind names one memory tenant.** It is the per-tenant token from
+the 2026-11-30 decision on car#5037: the daemon derives the caller's tenant
+from this token only, never from an `X-Car-Tenant-Id` header or `tenant_id`
+parameter the caller states: those are refused (`tenant_requires_credential`)
+on any connection that did not authenticate with a tenant credential. Present it on WebSocket `session.auth { token }`
+or as `Authorization: Bearer car_oc_…` on the HTTP `/mcp` endpoint (the public
+door still refuses `tenant` credentials). A live tenant credential binds the
+session or MCP request to the record's `tenant_id`, refuses any differing
+`tenant_id` parameter or `X-Car-Tenant-Id` header, restricts WebSocket calls
+to the closed `TENANT_METHODS` memory/skill/state list (closing the socket on
+revocation or expiry), and restricts HTTP `/mcp` calls to tenant-scoped
+built-in memory and skill tools/resources. Revoked or expired tenant tokens
+are refused on both transports.
+
 **What an orchestrator credential may call**, and nothing else, on every
 platform: `server.handshake`, `server.schema`, `workers.start`, `agents.list`,
 `agents.health`, `agents.stop`, `agents.wait` and `agents.remove` (its own
@@ -98,23 +112,24 @@ upgrade and skip `session.auth`.
 
 **Errors.** `credentials.*` refusals use `-32017` with `data.reason`:
 `unknown_agent`, `not_outside_agent`, `reserved_agent`, `invalid_scope`,
-`invalid_selector`, `unknown_credential`, `expires_in_past`, `name_in_use`.
+`invalid_selector`, `invalid_tenant`, `unknown_credential`, `expires_in_past`, `name_in_use`.
 Every `credentials.*` method is host-only: it needs `session.auth
 { host_token }` and refuses every other session, an agent-bound one included.
 
 #### `credentials.issue`
-- **Params**: `{ name: string, kind: "orchestrator", agent_id: string, label_selector?: { <key>: <value> }, expires_at?: string }`.
+- **Params**: `{ name: string, kind: "orchestrator" | "tenant", agent_id?: string, label_selector?: { <key>: <value> }, tenant_id?: string, expires_at?: string }`.
   - `name`: 1 to 64 of `[A-Za-z0-9._-]`, unique among credentials that are not revoked (`name_in_use`).
-  - `kind`: `orchestrator`. `chat` is refused (`invalid_scope`) until live chat from outside apps exists, as are its `scope` and `max_chats` fields.
-  - `agent_id`: an installed agent with `[transport] kind = "outside"` (`unknown_agent`, `not_outside_agent`, `reserved_agent`).
+  - `kind`: `orchestrator` or `tenant`. `chat` is refused (`invalid_scope`) until live chat from outside apps exists, as are its `scope` and `max_chats` fields.
+  - `agent_id`: required for `orchestrator`. An installed agent with `[transport] kind = "outside"` (`unknown_agent`, `not_outside_agent`, `reserved_agent`). Refused on `tenant` (`invalid_scope`), as is `label_selector`.
+  - `tenant_id`: required for `tenant`, refused on `orchestrator` (`invalid_scope`). Not empty and no `:` (`invalid_tenant`).
   - `label_selector`: at most 8 pairs, each key `[a-z][a-z0-9_-]{0,31}` and value `[A-Za-z0-9._-]{1,64}` (`invalid_selector`).
   - `expires_at`: an RFC 3339 time in the future (`expires_in_past`).
   - Unknown fields are refused.
-- **Returns**: `{ credential_id: "cr_<32 hex>", token: "car_oc_<43 base64url>", name, kind, access: "orchestrator", agent_id, label_selector, created_at, expires_at }`. The token appears here once and nowhere else.
+- **Returns**: `{ credential_id: "cr_<32 hex>", token: "car_oc_<43 base64url>", name, kind, access: "orchestrator" | "tenant", agent_id, label_selector, tenant_id, created_at, expires_at }`. `agent_id` is empty and `tenant_id` set on a tenant credential; `tenant_id` is null on an orchestrator one. The token appears here once and nowhere else.
 
 #### `credentials.list`
 - **Params**: `{}`.
-- **Returns**: `{ credentials: [ { credential_id, name, kind, access, agent_id, label_selector, created_at, last_used_at, expires_at, state: "live" | "revoked" | "expired", open_connections, revoked_at, revoked_by, refused_last_day } ], public_door: { state: "not_configured" | "open" | "refused" | "failed", bind?, reason?, error? } }`. No token and no hash.
+- **Returns**: `{ credentials: [ { credential_id, name, kind, access, agent_id, label_selector, tenant_id, created_at, last_used_at, expires_at, state: "live" | "revoked" | "expired", open_connections, revoked_at, revoked_by, refused_last_day } ], public_door: { state: "not_configured" | "open" | "refused" | "failed", bind?, reason?, error? } }`. No token and no hash.
 
 #### `credentials.revoke`
 - **Params**: `{ credential_id: string }`.

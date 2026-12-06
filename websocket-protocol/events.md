@@ -20,6 +20,8 @@ journal that is older than 30 days or falls beyond the 1,024 newest. That
 limit is fixed; it is not a setting, and `events.retention` does not change
 it.
 
+A managed inference `inference_metered` event may include `parslee_settlement`. Its state is `debited` with `pool_tokens` and `usage_estimated`, `no_debit` with `usage_estimated`, `unconfirmed` without an amount, or `not_reported` when CAR received a completion without usable settlement evidence. `no_debit` means an explicit zero. Missing fields on older receipts leave settlement unavailable. The report follows the existing run and principal scope.
+
 #### `events.count`
 - **Params**: `null`
 - **Returns**: `u64` — per-session event log size
@@ -63,6 +65,15 @@ it.
     (see [spend](spend.md#spend)), with the other filters applied as usual.
     Later price corrections are folded into the original settled call before
     filtering, so each call still appears once and keeps its original timestamp.
+    When recorded, `provider_reported_usd` carries the latest nonnegative
+    provider figure, including zero. A later negative provider figure
+    withdraws it: the row then has no `provider_reported_usd`, and the
+    monthly receipt costs count the call as unattributed. `catalog_estimate_usd` carries the
+    priced estimate. `cost_usd` remains the amount the budget meter counted,
+    which can be higher after a provider reports a lower charge.
+    `verified_free_openrouter: true` means the call succeeded using a reviewed
+    route on the official OpenRouter endpoint with current zero-price evidence
+    and the ledger still counts a zero charge. Older or unverified rows omit it.
     Each row also carries `attempt_id` when the request that made the call
     named one on `infer`, `infer_stream` or `classify`; `data_matches:
     { attempt_id }` then returns exactly that request's rows, one

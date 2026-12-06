@@ -4,7 +4,7 @@
 
 ### state
 
-All `state.*` methods accept an optional `tenant_id: string` sibling field (Parslee-ai/car#187 phase 3-E). When set and non-empty, the operation routes through `StateStore::scoped(tenant_id)` so distinct tenants can't see each other's keys over the WS surface. When omitted or empty, the legacy unscoped namespace applies — same strict-isolation contract as `Runtime::execute_scoped`: scoped tenants don't see unscoped keys, and unscoped callers don't see scoped keys (`state.keys` / `state.snapshot` filter accordingly).
+A session authenticated with a `tenant` credential ([credentials](credentials.md#credentials)) routes every `state.*` call through `StateStore::scoped(<its tenant>)` (Parslee-ai/car#187 phase 3-E, car#5037), so distinct tenants can't see each other's keys over the WS surface. The optional `tenant_id: string` sibling field may only repeat that tenant; a different one is refused, and on any other session a `tenant_id` is refused with `tenant_requires_credential`. When omitted or empty, the legacy unscoped namespace applies — same strict-isolation contract as `Runtime::execute_scoped`: scoped tenants don't see unscoped keys, and unscoped callers don't see scoped keys (`state.keys` / `state.snapshot` filter accordingly).
 
 #### `state.get`
 - **Params**: `{ key: string, tenant_id?: string }`

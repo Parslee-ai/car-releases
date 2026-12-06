@@ -10,6 +10,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 - **Params**: `{}`
 - **Returns**: `{ subscribed: boolean, agents: HostAgent[], devices: HostDevice[], approvals: HostApproval[], events: HostEvent[], pending_signins: { conversation_id: string, standing_session: boolean, message: string }[], event_sequence: number, identity?: HostIdentity }`
 - Registers the connection to receive `host.event` notifications. Returns the current snapshot.
+- A host connection may receive `chat_model` with the shared remote Chat model ID. An empty string clears the cached shared choice. Changes also arrive as `sync.chat_model.changed` with payload `{model: string}`.
 - **Handshake first.** The connection must have completed `server.handshake` (`{"protocol_version":N}`) with a success reply before `host.subscribe`; until then the call is refused with error code `-32005` and a message that starts `protocol handshake required:` and names `server.handshake`.
 - **Who sees which records (#3419).** A session bound to a supervised agent (`session.auth { agent_id, token }`, or an outside credential acting as one) is subscribed to its own records only: the snapshot's `agents`, `approvals` and `events` hold only what is attributed to that agent (`approvals` also keeps a row its own connection raised), and the later `host.event` broadcasts it receives are only those whose `agent_id` is its own, plus the `approval.resolve_requested` fan-out for an approval its connection owns. `devices`, `pending_signins` and `identity` are unchanged. On macOS and Windows, an agent the host granted the watcher view (`agent_permissions.set_observer`) gets every record, as host sessions, the daemon-token operator and the CLI always do; its snapshot `agents` holds every registered agent too. Granting or withdrawing through `agent_permissions.set_observer` re-scopes a subscription that is already open; the snapshot already returned is not re-sent, so call `host.subscribe` again for it. A grant changed by another process (a hand edit of `agent-permissions.json`) applies to an open subscription only when it subscribes again. On Linux a walled agent cannot call this method at all, so for a walled agent the grant changes nothing there (CAR's own assistant runs unwalled and is scoped like any agent).
 - **`identity` (added 2026-05)**: daemon-identifying metadata so hosts that connect to multiple daemons (e.g. one supervised by CarHost.app plus an ad-hoc `cargo run -p car-server` dev/eval daemon on a different port) can tell which one they're on and whether it's the supervisor lock owner.
@@ -113,9 +114,23 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   before.
 - **The person's pending asks (`pending: true`).** Every ask waiting on the
   person signed in here, oldest first:
-  `{ count, asks: [PendingAsk], unavailable?: [{ source, org, sentence, parslee_sign_in? }] }`.
-  `count` is the length of `asks`. Each `PendingAsk` is
-  `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote? }`:
+  `{ count, attention_count, asks: [PendingAsk], unavailable?: [{ source, org, sentence, parslee_sign_in? }] }`.
+  `count` is the length of `asks`. `attention_count` counts the rows that can
+  raise an attention badge. Ledger approvals include `presented` in their row.
+  A false value keeps the approval listed and answerable. Other asks and older
+  rows default to presented. A pending ledger approval whose requesting coding
+  session has ended carries `asker_ended: true`: the session that filed it
+  (as the daemon recorded the filer, never an `agent_id` the caller only
+  claimed) is no longer running, the session-end sweep has noted it, and no
+  session continuing it is running in the approval's collaboration (the same
+  seat by car#7302 lineage, whose rooms move with it; a new session that took
+  the seat without lineage is not in the room). It stays listed and answerable
+  like any pending approval, and is never resolved for the person, but it is
+  not in `attention_count`, the
+  `collab.list` and `collab.wait` `asks` counts or `asked_by`. The mark is
+  worked out on every read, so it goes away when a continuing session runs. The
+  unfiltered list carries the same `asker_ended: true` on that ledger row. Each `PendingAsk` is
+  `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended? }`:
   - `id` is what `host.resolve_approval` takes as `approval_id`. A ledger
     row keeps its own id (`approval-…`); the other kinds use
     `ask:<org>:<collaboration>:<message_id>`, `direct:<org>:<conversation>:<message_id>`,
@@ -154,13 +169,26 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     takes it off every one of their lists and counts. Who took it, and what
     they answered, is on the question's `ask` mark in `collab.read` and
     `collab.conversation`.
+  - When an enrolled device owns an approval, its row also carries the device
+    name (`device`), `details` and optional `a2ui` for the approval preview,
+    `as_of_ms` (when that device made the snapshot), and `answerable` and
+    `stale` flags. A recent sealed relay snapshot can supply the current
+    view when the devices cannot connect directly. Older and last-known
+    direct rows are marked stale and stay visible with their device name.
+    A verified relay route may still accept a decision for the originating
+    device to validate. Stale rows do not add to the confirmed attention count.
+    While the device roster is busy, CAR reports the device source as
+    unavailable and shows cached approvals as stale and non-answerable. A
+    later refresh can confirm their state when the roster can be read again.
   - With `collaboration` (a handle from `collab.list`), only that
     collaboration's asks. A plain @-mention is never an ask, and a question
     asking someone else, a resolved approval or an answered question is not
     listed.
-  - `unavailable` names a source that could not be read just now (an
-    organization's shared work board, or `lattice`, with no `org`, for the
-    Lattice request ledger); its asks are missing from `asks`, not answered.
+  - `unavailable` names a source that could not be read just now, such as
+    an organization's shared work board, the Lattice request ledger, or an
+    enrolled device (`source: "device"`). A device's last-known rows can
+    remain visible with `stale: true`. A missing row from an unavailable
+    source is not evidence of an answer.
     A row whose source failed because the Parslee sign-in has to be redone
     also carries `parslee_sign_in` (`signed_out` or `expired`).
   - Only the person's own two surfaces read it: the host client and the
@@ -209,6 +237,18 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   with a sentence saying to post a question in the collaboration instead. It
   is always raised system-level, whatever `system_level` says, because the
   person answers it, never the session that raised it.
+- An agent bound to a work context (an org or account context from
+  `agents.upsert`'s `work_context`) may call this method only when the
+  context's account, the agent's owner, is this CAR's operator: the Parslee
+  account active on this CAR (`car auth accounts`). The approval then goes to
+  the operator like any other. When the owner is someone else, or nobody is
+  signed in, the call is refused as a structured error (code `-32003`) with a
+  sentence naming the owner's account and org, `data.reason:
+  "not_the_agents_owner"`, `data.owner` (the context's account) and
+  `data.route: ["collab.message", "collab.wait"]`, and no row is raised: an
+  approval here would reach the operator, not the person the agent works for.
+  Ask the owner in a collaboration with `collab.message` (`ask` set to the
+  owner) and wait for the answer with `collab.wait`.
 - Every accepted row carries `presented: boolean`: `false` for `present:false`,
   `true` otherwise. It travels in the request reply, `host.approvals`, the
   `host.subscribe.approvals` snapshot, durable approval records, and full-row
@@ -238,7 +278,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   until settled or expired, although no transport sends them.
 - `capabilities.list` advertises `present` and `only_if_floor_clear` in the
   `features` array of this method's own entry. Check that entry before sending
-  these fields to an older daemon, which could ignore unknown fields.
+  these fields to an older daemon, which could ignore unknown fields. The same
+  array carries `assistant_asks` on a daemon that routes an ask from an agent
+  other than the bound owner assistant to that assistant (CAR-608, below)
+  instead of refusing it with `not_owner_assistant`.
 - `subscribed` is literal: whether the requesting session is subscribed to host
   events (the same meaning as `host.subscribe`'s `subscribed`). An unsubscribed
   session receives neither `approval.resolve_requested` nor
@@ -359,11 +402,31 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   once (`approve`) or Decline (`deny`) answers it. The other ids
   go to the mechanism that owns the ask, and only the host client and the
   signed-in dashboard may answer them:
+  - `remote-approval:`: the originating device resolves the durable approval
+    row. Send one of the displayed `options` as `resolution`. A repeated
+    identical decision returns the recorded resolution. A different
+    decision after settlement is refused. The relay accepting a packet
+    alone does not confirm a decision.
   - `ask:` (a question in a collaboration): every answer is an ordinary
     post in the thread, a reply to the question that the asker and every
     member read (CAR-1006). `resolution` is one of its `options`, or
     `decline`, which posts the answer "declined"; `text` is a typed answer.
-    Returns `{ id, status: "answered", private: false, resolution?, answer?, post }`.
+    Returns `{ id, status: "answered", private: false, resolution?, answer?, post }`
+    only after the room is durably accounted for through the stored reply's
+    sequence. A queued/unconfirmed reply, or a stored reply with earlier room
+    sequences still unread, returns `-32003` with `data.reason: "answer_pending"`,
+    `data.approval_id` and `data.post` (the saved send receipt). It is not a
+    settled answer: keep syncing and refresh the ask instead of sending a new
+    choice. `post.status: "delivered"` confirms server storage, not settlement.
+    A withdrawal or competing reply received during the send returns
+    `withdrawn` or `already_resolved` with that same `data.post`; for both
+    single-person and team asks, a different reply from another device of the
+    same account is also a competing reply. CarHost keeps answer controls
+    disabled while confirmation is pending—even when `host.approvals` omits a
+    queued reply—until the daemon reports a terminal outcome (answered,
+    withdrawn, or reopened after refusal).
+    An unsent reply remains queued and retries as an ordinary discussion post;
+    it cannot settle an ask withdrawn or taken earlier in room sequence order.
     A question asking one person settles only by that person's own answer:
     this call, or a `collab.message` from the host client with
     `in_reply_to` the question. A reply from an agent session of the same
@@ -408,6 +471,8 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   - Refusals are JSON-RPC errors carrying `data.reason`: `unknown_approval`
     (no pending ask has that id), `already_resolved`, `not_your_ask` (the ask
     names someone else, or the caller is not the person's own surface),
+    `withdrawn` (the member who asked withdrew it with `collab.message
+    { withdraws: true }`),
     `invalid_resolution` (not one of the ask's options, or a choice where it
     offers none), `no_private_route` (the asker cannot be reached privately
     from here: another person's registered agent, or a question from the
@@ -500,9 +565,13 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   method outright (`agent_default_deny`), for every row, as is a Mac's
   orchestrator (a worker session is answered by the worker gate first), and
   that refusal is recorded as the same event
-  with `reason: "walled_agent_default_deny"`. Host sessions, the daemon-token
-  operator, the `car-host` CLI and the paired approval transports resolve these
-  rows as before.
+  with `reason: "walled_agent_default_deny"`. One agent is let through that
+  outright refusal: the owner assistant bound on the conversation floor
+  (`conversation.assistant.bind`, or `agents.install` with `owner_assistant`),
+  so on Linux it resolves the same rows as on macOS: any other system-level
+  row, under the two refusals above and the host-only rows below (car#7362).
+  Every other walled agent is still refused the method. Host sessions, the daemon-token operator, the `car-host`
+  CLI and the paired approval transports resolve these rows as before.
 
   Only system-level approvals, gate rows among them, are the human gate. A
   **session-owned** approval (raised with `system_level: false`) is the
@@ -557,7 +626,7 @@ Broadcast to subscribers after `host.subscribe`.
   }
 }
 ```
-`kind` values: `agent.registered`, `agent.unregistered`, `agent.status_changed`, `approval.requested`, `approval.resolved`, `approval.resolve_requested`, `approval.self_resolved`, `approval.resolve_refused`, `host.notification`, `device.registered`, `device.updated`, `browser.signin_needed`, `browser.signin_resolved`, `spend.changed` (a principal entered or left "at budget" on its spend caps; payload in [spend](spend.md#spend)), `agent.scheduled_run_refused` (a declarative agent's scheduled run was refused for want of host authority, as on a daemon with no host token; payload `{ scheduled_for, reason }` — see [declagents](declagents.md)), `memory.shared_graph.replaced` (a deliberate `memory.load { replace: true }` replaced the daemon-wide shared memory graph; `agent_id` is null, payload `{ path, records, client_id, host, operator }` — see [memory](memory.md)).
+`kind` values: `agent.registered`, `agent.unregistered`, `agent.status_changed`, `approval.requested`, `approval.resolved`, `approval.resolve_requested`, `approval.self_resolved`, `approval.resolve_refused`, `host.notification`, `device.registered`, `device.updated`, `browser.signin_needed`, `browser.signin_resolved`, `browser.handoff_needed`, `browser.handoff_resolved`, `spend.changed` (a principal entered or left "at budget" on its spend caps; payload in [spend](spend.md#spend)), `agent.scheduled_run_refused` (a declarative agent's scheduled run was refused for want of host authority, as on a daemon with no host token; payload `{ scheduled_for, reason }` — see [declagents](declagents.md)), `ledger.graded` (an accepted `ledger.grade`, addressed to the entry's owning agent; payload in [ledger](ledger.md#ledgergrade)), `ledger.undo_requested` (an accepted Undo handed to the entry's owning agent; payload in [ledger](ledger.md#ledgergrade)), `memory.shared_graph.replaced` (a deliberate `memory.load { replace: true }` replaced the daemon-wide shared memory graph; `agent_id` is null, payload `{ path, records, client_id, host, operator }` — see [memory](memory.md)).
 
 `approval.self_resolved` fires when the agent an approval was raised for is the
 one that resolved it — the requester approving its own request. Payload:
@@ -695,6 +764,27 @@ method exists for this, and exactly one of the two paths applies to a given
 view, so a sign-in is never announced twice. The standing session never emits:
 no agent tool can run against it.
 
+#### `browser.handoff_needed` / `browser.handoff_resolved`
+
+An agent handed its page to the person (`browser_handoff`, for example to
+check an application and press Submit), and then that hand-off ended. The
+hand-off twins of the sign-in kinds above: the same envelope and payload
+(`conversation_id`, `standing_session`, and `message` on `needed`), the same
+transition rule, the same two producers. `payload.message` is the agent's own
+words to the person; keep it out of a system notification. The summary message
+on `resolved` is `"The browser hand-off ended"`.
+
+They are separate kinds rather than a field on the sign-in kinds, so a client
+that predates hand-offs ignores them instead of asking the person to sign in.
+A hand-off ends only when the person hands back or closes the last tab; the
+agent's call returning `url_reached` or `timeout` leaves the page with the
+person and sends no `resolved`. `resolved` also follows when the reporting
+view retires, and as the first half of a wait moving between views.
+
+`host.subscribe.pending_handoffs` is the authoritative snapshot of active
+hand-offs, in `pending_signins`' row shape and at the same `event_sequence`;
+reconcile it per key exactly as above.
+
 
 #### `host.withdraw_approval`
 
@@ -717,8 +807,35 @@ or binds an existing installation with `conversation.assistant.bind`.
 Before the first binding, any authenticated caller may raise an approval.
 The binding is durably recorded in the floor journal and activates the gate:
 the gate applies to agent-originated `host.request_approval` and accepts only
-that authenticated assistant. Other agents are refused, including a forged
-advisory `agent_id`, and the refusal is durably recorded on the floor.
+that authenticated assistant onto the owner's floor. An ask from any other
+authenticated agent (a mind, a factory seat, a session holding an agent
+credential) is not refused: it lands as an approval record routed to the
+assistant (CAR-608; `capabilities.list` advertises `assistant_asks` among
+`host.request_approval`'s `features`). The daemon makes that row `system_level` and
+`presented: false`, ignores `present` and `only_if_floor_clear`, and never
+mirrors it to the floor, so it never reaches the owner's phone. A forged
+advisory `agent_id` changes nothing, because `agent_id` is stamped from the
+session. The bound assistant sees these rows in `host.approvals` and the
+`host.subscribe` snapshot beside its own, and answers one with
+`host.resolve_approval`, which the asker sees as `approval.resolved` or by
+listing its own rows. What the assistant cannot answer it escalates by raising
+its own approval, which the floor sends to the owner one topic at a time, and
+then resolves the asker's row with the owner's answer. The row survives a
+daemon restart like any system-level row. An unbound non-host session is still
+refused while an assistant is bound, and `messaging.send` for the owner's
+handles is still the assistant's alone. On Linux a walled agent cannot call
+`host.resolve_approval` or `host.approvals`, which includes a supervised
+assistant (car#7362).
+
+`car needs open --title <t> --option <a> --option <b> [--detail <d>]
+[--default <a>] [--if-no-answer <text>] [--deadline-secs <n>] [--wait] [--json]`
+raises one of these rows from any process: with `CAR_AGENT_ID` and
+`CAR_AGENT_TOKEN` set it asks as that agent, otherwise with the operator's host
+credential. Its `details` are `{kind: "need", detail, default, if_no_answer}`.
+`--wait` polls the row until it is answered, reconnecting across a daemon
+restart, and never past the deadline: at the deadline it withdraws the row and
+prints the `--default` marked `via: default`, or exits 4 when there is none.
+`car needs show <id>` and `car needs list [--pending]` read the same rows.
 Daemon-raised rows (including spend warnings, heal, and Lattice approvals with
 no agent id) and owner-raised rows pass both this gate and the phone mirror.
 The opener may still withdraw its own question; withdrawal grants no authority.

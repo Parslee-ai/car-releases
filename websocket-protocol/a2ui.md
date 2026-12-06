@@ -53,6 +53,10 @@ components): `Text`, `Row`, `Column`, `List`, `Card`, `Divider`, `Button`,
   `routeAuth` supports `{ "type": "bearer", "token": "..." }` or
   `{ "type": "header", "name": "...", "value": "..." }` and is stored only on
   the server.
+- The remote-delivery opt-in and `routeAuth` follow the surface's owner. Only
+  an ingest that names an owner or endpoint, or a delete, sets or clears them;
+  an update that names no owner (any `a2ui.apply`, or an `a2ui.ingest` with no
+  owner) keeps both, so later actions still reach the approved owner.
 
 #### `a2ui.reap`
 - **Params**: `{}`

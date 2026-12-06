@@ -50,23 +50,21 @@ reconfiguration, history rewrite, privilege escalation, credential-file reads,
 broad staging (`git add .`, `git add -A`, `git commit -a`), and repository-scope
 escapes are unconditional denials.
 
-On macOS and Linux, every local assistant shell child also runs under CAR's OS
-secret sandbox. The daemon `auth-token` and `host-token` files can be neither
-read nor written, after path resolution, so a glob, symlink, `/dev/fd`,
-subshell, or encoder cannot turn either file into tool output. CAR also checks
-the protected files' inode link counts before spawning; a pre-existing hard-link
-alias refuses the command rather than leaving a second readable name. If the OS
-wrapper cannot be applied on those platforms, the local command is refused.
-Exact token value redaction remains in the output path as a second layer.
-The shell also loses the user-session services that would run a process for it
-outside the sandbox, such as `systemd-run --user`; the car-server-core README's
-"The assistant shell's OS sandbox" section lists what it loses and keeps.
-
-Windows keeps the existing approval boundary and output redaction: approved
-local shell commands still run without an OS file-read sandbox. Redaction
-removes exact token values but cannot remove every encoded or split form. The
-Windows OS boundary is tracked in car-96vm; until it lands, approval is the
-boundary for that residual risk.
+On macOS, Linux, and Windows, every local assistant shell child also runs under
+CAR's OS secret sandbox (Seatbelt on macOS, namespaces/Landlock on Linux, and
+an AppContainer lowbox token with explicit deny ACLs inside a kill-on-close Job
+Object on Windows). The daemon `auth-token` and `host-token` files can be
+neither read nor written, after path, symlink, and junction resolution, so a
+glob, symlink, junction, `/dev/fd`, subshell, descendant process, or encoder
+cannot turn either file into tool output. CAR also checks the protected files'
+link counts before spawning; a pre-existing hard-link alias refuses the command
+rather than leaving a second readable name. If the OS wrapper cannot be applied,
+the local command is refused (fail closed). Exact token value redaction remains
+in the output path as a second layer.
+On macOS and Linux, the shell also loses the user-session services that would
+run a process for it outside the sandbox, such as `systemd-run --user`; the
+car-server-core README's "The assistant shell's OS sandbox" section lists what
+it loses and keeps.
 
 ## Mandatory project gates
 
