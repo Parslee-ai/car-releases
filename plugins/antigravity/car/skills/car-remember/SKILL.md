@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-remember
 description: Save a durable fact to CAR's graph memory
@@ -16,3 +17,5 @@ being asked. A fact surfaces only when a query matches it. Choosing wrong is the
 difference between a rule that always applies and one that sometimes does.
 
 Confirm what was saved and which kind it was.
+
+{% endraw %}

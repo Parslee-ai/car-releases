@@ -1,3 +1,4 @@
+{% raw %}
 # CAR for Grok
 
 Native Grok plugin for CAR's memory, policy gate, work board, and collaboration.
@@ -79,3 +80,5 @@ Worktree pool hooks stay on Claude Code. In Grok, use `car worktree acquire` dir
 from the installed CAR CLI when you need a pooled checkout. This package includes
 `car-collaboration`, `car-team-admin` and `car-work-board` skills, not a
 `car-worktree` skill.
+
+{% endraw %}

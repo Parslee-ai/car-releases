@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-team-admin
 description: Configure CAR collaboration membership, device trust, worker sharing, and shared-skill publication within the user's authorized administrative scope. Use for enrollment or grants, rather than ordinary peer messaging.
@@ -70,3 +71,5 @@ user-authorized personal import remains a personal operation and cannot establis
 organization adoption or execution authority. Authored `SKILL.md` files remain reusable
 across organizations; tenant-specific data belongs in authorized runtime context,
 not copied into the reusable instruction package.
+
+{% endraw %}

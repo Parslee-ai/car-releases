@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-work-board
 description: Read and keep the shared CAR work board — what every coding session has in flight, who is driving it, what it waits on, and what was decided. Use at the start of a session, before starting a ticket, branch or PR, whenever your work changes state, when main breaks, when a named person must act, or when you find a defect nobody owns. Works in Claude Code, Codex, Antigravity, Grok and Kiro through the board_* tools.
@@ -96,3 +97,5 @@ command. There an item is also held by whoever claimed it, and writes are
 rate-limited: read `references/claims.md` before `board_claim`, the other claim tools or a run of writes.
 
 People read it with `car board items` (and `car board history <id>`).
+
+{% endraw %}

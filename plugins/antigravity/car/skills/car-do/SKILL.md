@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-do
 description: Delegate a task to CAR's sandboxed autonomous agent
@@ -11,3 +12,5 @@ check on whether the prose is backed by them.
 
 Follow the subagent's reporting contract exactly — in particular, surface every
 `ungrounded_claims` entry and say where the run actually executed.
+
+{% endraw %}

@@ -1,3 +1,4 @@
+{% raw %}
 # CAR hooks for Cursor
 
 Cursor's native hooks are not Claude's. This file is a Cursor `hooks.json`
@@ -26,3 +27,5 @@ hook do not need a session: they run against the workspace and the daemon.
 
 `stop` is not wired. Cursor's stop hook does not document a block decision,
 so a Claude `decision: block` would not hold the turn.
+
+{% endraw %}

@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-capabilities
 description: >-
@@ -129,3 +130,5 @@ For authorized peer coordination and bounded task/Git handoffs, read
 publication, read `car-team-admin`. These workflow skills do not grant runtime
 authority; discover the deployed context and capability contracts before routing
 organization work.
+
+{% endraw %}
