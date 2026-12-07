@@ -7,7 +7,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**95 namespaces, 645 methods.**
+**95 namespaces, 648 methods.**
 
 ## a2a (7)
 
@@ -528,12 +528,15 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`ledger.rung_changes.list`](websocket-protocol/ledger.md#ledgerrung_changeslist)
 - [`ledger.undo_report`](websocket-protocol/ledger.md#ledgerundo_report) — not an agent session: Undo report refused: only the...
 
-## machine (4)
+## machine (7)
 
 - [`machine.capacity`](websocket-protocol/machine.md#machinecapacity) — Local only: peers see the rating in the fleet...
 - [`machine.leftovers`](websocket-protocol/machine.md#machineleftovers) — Refused with no recorded coding session when...
 - [`machine.leftovers.remove`](websocket-protocol/machine.md#machineleftoversremove) — Host-only: the one method that changes Docker, on...
 - [`machine.resources`](websocket-protocol/machine.md#machineresources) — Reads /system/df and each running container's...
+- [`machine.session_turn_diff`](websocket-protocol/machine.md#machinesession_turn_diff) — Host-only. Refused when no finished turn of the...
+- [`machine.session_turns`](websocket-protocol/machine.md#machinesession_turns) — Host-only: it reads the session's checkout.
+- [`machine.sessions`](websocket-protocol/machine.md#machinesessions) — Notification machine.session_changed { session:...
 
 ## mail (8)
 

@@ -1,4 +1,3 @@
-{% raw %}
 ---
 name: car-reason
 description: >-
@@ -32,5 +31,3 @@ it is rather than rounding it up in prose, and attribute plainly: "CAR's
 reasoning engine found…" versus your own reading of the code. If the command
 fails or is not installed, say so and stop rather than substituting your own
 analysis under CAR's name.
-
-{% endraw %}

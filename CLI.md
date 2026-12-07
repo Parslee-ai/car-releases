@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.68.0 (2026-12-06). Every subcommand the installed binary reports is
+> 0.69.0 (2026-12-07). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 101 top-level commands, 250 nested subcommands
+> 105 top-level commands, 255 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 101 subcommands spanning several different jobs:
+`car` is one binary with 105 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -200,6 +200,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car sync`](#car-sync) | Multi-device sync through Parslee |
 | [`car heal`](#car-heal) | See and run the daemon's heal: it watches CAR for defects, repairs them in CAR's source, merges the fix within a daily budget, and checks the defect is gone on the build that contains it |
 | [`car audit`](#car-audit) | Export the owner's record of what each agent did and who approved it |
+| [`car backup`](#car-backup) | Create, verify, and restore encrypted backups of CAR state |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car daemon`](#car-daemon) | Start the daemon server (delegates to car-server binary) |
@@ -229,8 +230,11 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car board-hook`](#car-board-hook) | Brief a coding-assistant session from the shared work board. Wired by the CAR plugin as a Claude Code hook: at session start it adds the briefing (at most 30 lines), and on each prompt a line when items on the current branch changed. Prints nothing without a daemon, and always exits 0 |
 | [`car collab-goal-hook`](#car-collab-goal-hook) | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
 | [`car session-end-hook`](#car-session-end-hook) | Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0 |
+| [`car session-signal-hook`](#car-session-signal-hook) | Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0 |
+| [`car session-permission-hook`](#car-session-permission-hook) | Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise |
 | [`car subagent-seat-hook`](#car-subagent-seat-hook) | Give each subagent of a coding-assistant session its own CAR identity. Wired by the CAR plugin as a Claude Code hook: before a collaboration tool call it records, under the call's id, who is making it (the session or one of its subagents), which tool and which arguments, and the collaboration server serves the call only on that record; a call it did not vouch for is refused there. When a subagent stops it removes that subagent's identity. Prints nothing on stdout. Exits 2, which blocks the call, when it cannot read the event it was handed; otherwise exits 0 |
 | [`car worktree`](#car-worktree) | Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true` |
+| [`car acp`](#car-acp) | Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests |
 | [`car project`](#car-project) | Manage CAR-managed projects (a named, git-backed workspace CAR creates for you — no repo to pick) |
 | [`car parslee`](#car-parslee) | Parslee platform capabilities for the signed-in account (requires `car auth login`) |
 | [`car agent`](#car-agent) | Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install |
@@ -1581,6 +1585,96 @@ Options:
       --format <FORMAT>
           Explicit export format (inferred from manifest or file extension when omitted) [possible
           values: json, jsonl, csv]
+  -h, --help
+          Print help
+```
+
+### car backup
+
+```text
+Create, verify, and restore encrypted backups of CAR state
+
+Usage: car backup <COMMAND>
+
+Commands:
+  create   Create an encrypted backup archive of `<CAR_HOME>` state and keychain secrets
+  verify   Decrypt, authenticate, and verify a backup archive without modifying disk state
+  restore  Verify and atomically restore a backup archive into `<CAR_HOME>`
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car backup create
+
+```text
+Create an encrypted backup archive of `<CAR_HOME>` state and keychain secrets
+
+Usage: car backup create [OPTIONS] --output <OUTPUT>
+
+Options:
+      --output <OUTPUT>
+          Output archive path (written atomically with owner-only permissions)
+      --passphrase-file <PASSPHRASE_FILE>
+          Read passphrase from a regular file (trims one trailing newline)
+      --passphrase-env <PASSPHRASE_ENV>
+          Read passphrase from the named environment variable (defaults to CAR_BACKUP_PASSPHRASE if
+          set)
+      --no-keychain-secrets
+          Skip reading and bundling OS keychain secrets
+      --json
+          Output machine-readable JSON
+  -h, --help
+          Print help
+```
+
+#### car backup verify
+
+```text
+Decrypt, authenticate, and verify a backup archive without modifying disk state
+
+Usage: car backup verify [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  Encrypted backup archive path
+
+Options:
+      --passphrase-file <PASSPHRASE_FILE>
+          Read passphrase from a regular file (trims one trailing newline)
+      --passphrase-env <PASSPHRASE_ENV>
+          Read passphrase from the named environment variable (defaults to CAR_BACKUP_PASSPHRASE if
+          set)
+      --json
+          Output machine-readable JSON
+  -h, --help
+          Print help
+```
+
+#### car backup restore
+
+```text
+Verify and atomically restore a backup archive into `<CAR_HOME>`
+
+Usage: car backup restore [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  Encrypted backup archive path
+
+Options:
+      --target <TARGET>
+          Target state directory to restore into (defaults to active `<CAR_HOME>`)
+      --passphrase-file <PASSPHRASE_FILE>
+          Read passphrase from a regular file (trims one trailing newline)
+      --passphrase-env <PASSPHRASE_ENV>
+          Read passphrase from the named environment variable (defaults to CAR_BACKUP_PASSPHRASE if
+          set)
+      --force
+          Replace an existing non-empty target directory (moves prior state aside)
+      --no-keychain-secrets
+          Skip writing exported secrets back into the OS keychain
+      --json
+          Output machine-readable JSON
   -h, --help
           Print help
 ```
@@ -3380,6 +3474,34 @@ Options:
   -h, --help  Print help
 ```
 
+### car session-signal-hook
+
+```text
+Record that a coding-assistant session is waiting on its person: a permission prompt or a question.
+Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and
+`PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a
+tool name at most, prints nothing, decides nothing, and always exits 0
+
+Usage: car session-signal-hook
+
+Options:
+  -h, --help  Print help
+```
+
+### car session-permission-hook
+
+```text
+Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the
+CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the
+keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they
+answer through CAR, and nothing otherwise
+
+Usage: car session-permission-hook
+
+Options:
+  -h, --help  Print help
+```
+
 ### car subagent-seat-hook
 
 ```text
@@ -3822,6 +3944,105 @@ Exit codes:
   2  error or refusal (the reason is on stderr)
   3  every slot is leased (acquire): wait (--wait), reclaim, or ask a holder to
      release. Do not fall back to `git worktree add`.
+```
+
+### car acp
+
+```text
+Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their
+permission requests
+
+Usage: car acp <COMMAND>
+
+Commands:
+  run    Run a task through an ACP agent, with its permission requests decided by CAR's policy rules
+  and then by you at the terminal
+  serve  Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as
+  Zed and T3 Code
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car acp run
+
+```text
+Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then
+by you at the terminal.
+
+The agent command follows `--`, for example `car acp run "fix the failing test" -- grok agent stdio`
+or `car acp run "..." -- kiro-cli acp`. An agent configured to approve its own tool calls never
+asks; the result counts those calls as unasked. Grok's `always-approve` setting can be turned off
+for the session with `--before "/always-approve off"`.
+
+Usage: car acp run [OPTIONS] <TASK> -- <AGENT>...
+
+Arguments:
+  <TASK>
+          The task to send the agent
+
+  <AGENT>...
+          The ACP agent command and its arguments
+
+Options:
+      --cwd <DIR>
+          The working directory the agent's session runs in (default: the current directory)
+
+      --before <PROMPT>
+          A prompt sent in the same session before the task, such as an agent's own slash command.
+          Repeatable; sent in order
+
+      --timeout <SECS>
+          Stop the agent after this many seconds
+
+          [default: 900]
+
+      --json
+          Print the run's full record as JSON on stdout instead of the answer
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Every permission request is decided by CAR: a call the policy rules in .car/policies deny is
+refused, and any other call is shown at the terminal for you to approve once. With no terminal,
+every request is refused. CAR never selects an agent's "allow always" option. A call the policy
+rules deny cancels the turn even when the agent did not ask, though the call may already have run.
+
+Exit status: 0 when the agent ended its turn, 1 when it stopped for another reason (cancelled,
+refusal, max_tokens, max_turn_requests), 2 when the run could not start or failed.
+```
+
+#### car acp serve
+
+```text
+Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as Zed and T3
+Code.
+
+Each prompt runs one `car do` run in the session's working directory. A call `car do` would ask a
+person about is sent to the client as a permission request, and a cancel from the client stops the
+run. Stdout carries only ACP messages; everything else goes to stderr.
+
+Usage: car acp serve [OPTIONS]
+
+Options:
+      --local
+          Run on this machine instead of in the sandbox, as `car do --local` does
+
+      --model <MODEL>
+          The model each run uses, as `car do --model`
+
+      --max-turns <N>
+          The most model turns one prompt may take
+
+          [default: 50]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Point an ACP client at `car acp serve` as an agent command. Sessions must be started with an empty
+mcpServers list: car does not yet connect MCP servers a client offers, and refuses a session that
+offers them. Earlier turns of a session are carried into each new run as text.
 ```
 
 ### car project
@@ -5566,6 +5787,8 @@ Options:
       bare leaf name like "Travel". Defaults to INBOX
       --limit <LIMIT>            Number of rows to return (maximum 500) [default: 50]
       --since <SINCE>            Only messages received at or after this RFC3339 instant
+      --until <UNTIL>            Only messages received strictly before this RFC3339 instant
+      --cursor <CURSOR>          Opaque continuation token from an earlier page's `next_cursor`
       --include-body             Include each message's body inline (bounded per message)
       --all-mailboxes            Read every mailbox of the selected accounts, merged newest first
       and deduped by Message-ID. Mailboxes not read in time are listed under `unresolved`. Conflicts

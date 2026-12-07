@@ -230,6 +230,19 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   `skip`). Existing ownership and `answerable` rules still apply; use
   `system_level: true` for a row the owner answers. The presentation choice
   survives restart until the row is settled or pruned.
+- A row whose `details.method` is `coding_session.permission` is a coding
+  session's permission prompt, raised by the CAR plugin's
+  `car session-permission-hook` (car#8561). Its `details` are exactly
+  `{ method, params_preview: { folder?, branch?, tool, command? | url? } }`
+  and its options are `approve` and `deny`. Answering it with
+  `host.resolve_approval` from a host session (CarHost), the signed-in
+  dashboard, or a paired phone answers the prompt in the session's terminal.
+  An answer from an agent-bound session or a daemon-token connection does not:
+  the hook ignores it and raises a fresh row. CarHost shows the session,
+  folder, branch and the exact command or web address, and the
+  phone summary names the same fields. The hook raises it with `present: false`
+  after 8 seconds and again with `present: true` and `only_if_floor_clear: true`
+  after 60, and withdraws it when the prompt is answered at the keyboard.
 - A row whose `details.collaboration` names a collaboration is that
   collaboration's Approval ask (see `host.resolve_approval`). It offers
   exactly Allow once (`approve`) and Decline (`deny`): `options` must be those
@@ -791,7 +804,10 @@ reconcile it per key exactly as above.
 - **Params**: `{ id: string, reason: string }`.
 - **Returns**: `{ withdrawn: true, id: string }`.
 - Only the authenticated opener principal may withdraw its own pending question,
-  including a system-level row. Withdrawal is never an approval. It closes the
+  including a system-level row. An agent is its own opener. Every host session
+  (one that proved the host token, with no agent bound) is the same opener, the
+  operator, so a CLI that opens a question on one connection can withdraw it
+  from a later one; any other session is the opener only on its own connection. Withdrawal is never an approval. It closes the
   mirrored floor topic, removes the pending approval and durably records one
   withdrawal on the existing floor journal, then emits `approval.withdrawn`.
   A repeated withdrawal is refused. Opener identity is stamped independently

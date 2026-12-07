@@ -1190,9 +1190,11 @@ type; the rest is additive.
   "auth_wait_secs": 120 | null,       // set iff needs_you == "auth"
 
   // --- outcome + provenance ---
-  "failure_kind": "checks_red" | "already_satisfied" | "stalled" | "no_progress" | "cancelled" | "inference_unavailable" | "model_not_found" | "engine_fallback_then_failed" | "delivery_failed" | "interrupted" | "budget_exhausted" | "auth_required" | "configuration" | "infrastructure" | "verification" | "error" | null,
+  "failure_kind": "checks_red" | "already_satisfied" | "stalled" | "no_progress" | "cancelled" | "inference_unavailable" | "model_not_found" | "engine_fallback_then_failed" | "delivery_failed" | "interrupted" | "budget_exhausted" | "auth_required" | "configuration" | "infrastructure" | "verification" | "usage_limit" | "error" | null,
                                       // set for failed sessions and an
                                       // abandoned already-satisfied session
+  "quota_resets_at": 1900000000 | null, // Unix seconds; set iff failure_kind
+                                      // == "usage_limit" and the engine said
   "worktree": "/abs/path" | null,     // only when the directory still exists on disk
   "project": "slug" | null,
   "result_branch": "car/coder/ab12cd34" | null,
@@ -1263,7 +1265,7 @@ default adaptive-routing path — is the one case that emits `auth_required` and
 still ends `"infrastructure"`: it does not wait, so the strikes run out
 normally.
 
-Since the failure-reason change, every failed session carries a redacted plain-language reason in `error` and one of these kinds. `checks_red` names the checks still red on the last round and the round count; after `coder.refresh_review` it has no round count and reads `Review recheck failed: <checks> still red.`, naming only checks that ran and failed (a timeout counts as red), followed by `; could not run: <checks>` when other checks could not run. With red checks, a headless native session keeps iterating until it succeeds or ends through `NoProgress` (the idle-iteration guard or session no-progress turn guard), the silence watchdog, cancellation, or a genuine infrastructure, authentication, or configuration failure; a repeated-read trip ends only that attempt. A worker-reported execution error is `failure_kind: "error"`, and its reason keeps the worker's text followed by the final red-check summary. `already_satisfied` belongs to an `abandoned` session whose authored ordinary checks all passed after baseline repair; its error names every passing check and says nothing needs to change. `interrupted` is a daemon restart that adopted a mid-flight session (it replaces `infrastructure` there). `inference_unavailable` and `model_not_found` refine an inference-backend failure and name the model when known. `engine_fallback_then_failed` names the engine asked for and the one that ran. `delivery_failed` names the delivery step that failed after the checks passed. An external agent that could not be given its task (its MCP config could not be written, or its stdin or stdout could not be acquired) is `infrastructure`, with a reason beginning `external agent '<id>' failed:`; a contract the model proposed that cannot be executed stays `configuration`. `cancelled` is recorded on the snapshot of an abandoned session, though this summary field stays null for it. `error` is otherwise the residual. Scorers exclude `already_satisfied`, `infrastructure`, `auth_required`, `inference_unavailable`, `model_not_found`, `interrupted` and `delivery_failed`, because the work was not judged as an attempted change. A record written before this change has no reason, and listings show it as "not recorded".
+Since the failure-reason change, every failed session carries a redacted plain-language reason in `error` and one of these kinds. `checks_red` names the checks still red on the last round and the round count; after `coder.refresh_review` it has no round count and reads `Review recheck failed: <checks> still red.`, naming only checks that ran and failed (a timeout counts as red), followed by `; could not run: <checks>` when other checks could not run. With red checks, a headless native session keeps iterating until it succeeds or ends through `NoProgress` (the idle-iteration guard or session no-progress turn guard), the silence watchdog, cancellation, or a genuine infrastructure, authentication, or configuration failure; a repeated-read trip ends only that attempt. A worker-reported execution error is `failure_kind: "error"`, and its reason keeps the worker's text followed by the final red-check summary. `already_satisfied` belongs to an `abandoned` session whose authored ordinary checks all passed after baseline repair; its error names every passing check and says nothing needs to change. `interrupted` is a daemon restart that adopted a mid-flight session (it replaces `infrastructure` there). `inference_unavailable` and `model_not_found` refine an inference-backend failure and name the model when known. `engine_fallback_then_failed` names the engine asked for and the one that ran. `delivery_failed` names the delivery step that failed after the checks passed. An external agent that could not be given its task (its MCP config could not be written, or its stdin or stdout could not be acquired) is `infrastructure`, with a reason beginning `external agent '<id>' failed:`; a contract the model proposed that cannot be executed stays `configuration`. `cancelled` is recorded on the snapshot of an abandoned session, though this summary field stays null for it. `usage_limit` is a driven engine that stopped because its account reached a usage limit, read from the engine's own report: Claude Code's structured rate-limit event with status `rejected` (during the run, or a recent one CAR remembers before dispatch), or Codex's `turn.failed` usage-limit notice. The session's `quota_resets_at` carries the reset in Unix seconds when the engine gave one (Claude does; Codex does not), and its reason begins `external agent '<id>'`. A limit reported during a run ends it at once instead of retrying into the same limit; one known before dispatch still lets CAR fall back to another engine when none was named, and the session records the fallback's ending instead. Gemini and Antigravity limits are not recognised yet and stay `error`, and CAR's own native loop does not yet report a subscription limit as `usage_limit`. `error` is otherwise the residual. Scorers exclude `already_satisfied`, `infrastructure`, `usage_limit`, `auth_required`, `inference_unavailable`, `model_not_found`, `interrupted` and `delivery_failed`, because the work was not judged as an attempted change. A record written before this change has no reason, and listings show it as "not recorded".
 
 Read the **event**, not `failure_kind`, to decide whether to show a
 sign-in prompt.
@@ -1930,11 +1932,19 @@ main-based delivery behavior.
   checkpoint that replaces truncated ops, until `car-sync` conversation
   retention (`RetentionRule::LastN`) drops them. Earlier model checkpoint
   revisions likewise stay until a compaction folds them into the latest one.
-  The completed `purge` entry says so with
-  `retained_hidden: ["sync_oplog_visible_turns"]` (additive; omitted on
-  `purge_started`, `purge_failed` and every redact and restore entry, since
-  none of those has hidden anything yet). Removing the oplog bytes is open in
-  car#8270. Later `coder.conversation_restore` calls fail with an explicit
+  When original visible turns remain in the local `car-sync` oplog (or its
+  compaction checkpoint), the completed `purge` entry says so with
+  `retained_hidden: ["sync_oplog_visible_turns"]` (additive; omitted when no
+  visible turns remain, such as after retention dropped them or when none were
+  recorded, and omitted on `purge_started` and every redact and restore entry).
+  If purge fails after committing the `purged` tombstone (for example, removing
+  the local recovery archive fails), the RPC error reports that the purged
+  tombstone was committed and synced content is now hidden, and the
+  `purge_failed` entry records the actual `retained_hidden` stores
+  (`["sync_oplog_visible_turns"]` when turns remain, omitted otherwise);
+  failures before committing the tombstone omit `retained_hidden`. Removing the
+  oplog bytes is open in car#8270. Later `coder.conversation_restore` calls
+  fail with an explicit
   refusal. Relay ciphertext and supervised-action audit records remain
   untouched.
 - `coder.discuss.list` — **Params** `{ include_archived?: boolean }`. **Returns**

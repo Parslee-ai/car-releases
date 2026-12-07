@@ -1632,6 +1632,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `machine.resources` (operator_only). */
   machineResources(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `machine.sessions` (operator_only). */
+  machineSessions(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `meeting.get` (operator). */
   meetingGet(paramsJson: string): Promise<string>;
 
@@ -4669,9 +4672,13 @@ export class CarRuntime {
   /**
    * Read message rows, newest first. `queryJson` is a `MessageQuery`:
    * `{account_ids?: string[], mailbox?: string | null, limit?: number,
-   * since?: string, include_body?: boolean, all_mailboxes?: boolean,
-   * timeout_ms?: number, shared_mailbox?: string}`. `limit` may not exceed
-   * 500. `shared_mailbox` reads a Microsoft 365 shared mailbox by address
+   * since?: string, until?: string, cursor?: string, include_body?: boolean,
+   * all_mailboxes?: boolean, timeout_ms?: number, shared_mailbox?: string}`.
+   * `limit` may not exceed 500. `since` (inclusive) and `until` (exclusive)
+   * form the half-open window `[since, until)`; `until < since` is rejected.
+   * `cursor` accepts a prior page's `next_cursor` for the same query and
+   * rejects malformed or mismatched tokens. `shared_mailbox` reads a
+   * Microsoft 365 shared mailbox by address
    * (Windows and Linux; macOS throws), and its rows' ids reach that mailbox
    * again in `mailMessageBody`, `mailMove` and `mailCategorize`.
    * Every field defaults, and
@@ -4681,10 +4688,15 @@ export class CarRuntime {
    * "Newest first" is GLOBAL, not per account: rows from every matched
    * account are merged into one date-ordered list before `limit` applies, so
    * `limit: 1` across two accounts returns the newer message rather than
-   * whichever account the backend listed first.
+   * whichever account the backend listed first. Equal-timestamp rows break
+   * ties stably (Mail.app numeric message id descending, then `account_id`,
+   * `mailbox`, and `id` descending; dateless rows last).
    *
-   * Returns `{ available, backend, reason?, messages: MessageSummary[] }`;
-   * each row carries a stable opaque `id` accepted by `mailMessageBody`, and
+   * Returns `{ available, backend, reason?, messages: MessageSummary[],
+   * unresolved?: UnresolvedMailbox[], has_more: boolean, next_cursor?: string }`;
+   * `has_more` is `false` on the final page (including an exact-`limit` final
+   * page) and `true` with `next_cursor` when more matching rows remain.
+   * Each row carries a stable opaque `id` accepted by `mailMessageBody`, and
    * a `mailbox` holding the mailbox as the backend RESOLVED it (a query for
    * `"travel"` comes back stamped `"Travel/2026"`), so rows match
    * `mailMailboxes` output. Mail.app rows also carry `message_id`, the RFC
@@ -5393,6 +5405,12 @@ export class HostClient {
 
   /** Generated host wrapper for `machine.leftovers.remove`. */
   machineLeftoversRemove(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `machine.session_turn_diff`. */
+  machineSessionTurnDiff(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `machine.session_turns`. */
+  machineSessionTurns(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `memory.set_admission_table`. */
   memorySetAdmissionTable(paramsJson: string): Promise<string>;
@@ -7672,10 +7690,17 @@ export function agentsHealth(): Promise<string>;
  *                                      // optional; absent = unrestricted
  *   "secrets": ["ANTHROPIC_API_KEY"], // optional; names fetched from CAR's
  *                                      // secret store into the agent's env
- *   "delegate_for": ["human:matt"]    // optional; the people this agent may
+ *   "delegate_for": ["human:matt"],   // optional; the people this agent may
  *                                      // answer for on the Lattice (a human
  *                                      // delegate, car-releases#109). The
  *                                      // operator's grant: omit it to revoke
+ *   "models": ["provider/model-a"],   // optional; ordered registered model
+ *                                      // rows. With no models and no
+ *                                      // choose_model, the owner's set default
+ *                                      // model serves the agent; omitting
+ *                                      // either keeps the stored value
+ *   "choose_model": false             // optional; true asks CAR to choose
+ *                                      // (refused beside models)
  * }
  * ```
  *

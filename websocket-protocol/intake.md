@@ -27,25 +27,36 @@ feed the channel's next pass, deduplicated by the provider's item id:
 - the pass's own fetch reads the channel from its saved cursor when the kind
   has a reader (`mail`, `calendar`, `messages` on macOS) and no sweep holds
   the channel at that moment; the cursor moves only after the fetch
-  checkpoint is saved.
+  checkpoint is saved. Each pass records how that read ended in
+  `read_outcome`: `{ status: "read", items }` when the read succeeded (even
+  when `items` is `0`), `{ status: "failed", failure }` (carrying the
+  channel `SweepFailure`) when the read returned an error,
+  `{ status: "no_reader" }` when the channel's kind has no reader, or
+  `{ status: "busy" }` when the channel could not be claimed (for example, a
+  sweep held its lease, or the claim expired/was revoked before fetch could
+  checkpoint). `read_outcome` is `null` before fetch runs, on a pass that
+  stalled before fetch, or on records saved before this field existed.
 
 An item gets exactly one receipt per channel, one disposition and one ledger
 entry, however many paths delivered it.
 
 **What intake keeps.** Intake bounds its receipts, audits and stalls; the
 ledger is kept in full and still grows (#7758 tracks a cursor that would let
-old entries go). The window gate drops an item older than the channel's window
-and an item dated more than the longest channel window (an hour) ahead, and
-records each drop in the ledger; for `slack` items, the gate drops any
-syntactically valid Slack id naming an excluded or wrong conversation or any
-bare `<ts>` without `<channel_id>:` that reaches the gate, and checks both
-`at_ms` and the creation time syntactically encoded in `ts` (even after a scope
-change) so an edited or timestamp-less replay of an old message cannot pass the
-window. Slack items currently arrive only from external callers via
-`channels.event` (no in-tree Slack reader yet); Slack IDs are canonicalized once
-at arrival and stored as `<conversation>:<ts>` (never rewritten after storage),
-and a bare `<ts>` is accepted only on arrival for a source scoped to one
-conversation. A Slack scope refusal (`WrongConversation`,
+old entries go). The window gate admits an item older than the channel's window
+as late — recording how many milliseconds past the window it arrived in
+`late_by_ms` on the disposed outcome — instead of dropping mail or messages
+that arrived while the daemon or machine was off. It still drops an item dated
+more than the longest channel window (an hour) ahead and records that drop in
+the ledger; for `slack` items, the gate drops any syntactically valid Slack id
+naming an excluded or wrong conversation or any bare `<ts>` without
+`<channel_id>:` that reaches the gate, and checks both `at_ms` and the creation
+time syntactically encoded in `ts` (even after a scope change) so an edited or
+timestamp-less replay of an old message uses its earliest timestamp for
+lateness and future-dated checks. Slack items currently arrive only from
+external callers via `channels.event` (no in-tree Slack reader yet); Slack IDs
+are canonicalized once at arrival and stored as `<conversation>:<ts>` (never
+rewritten after storage), and a bare `<ts>` is accepted only on arrival for a
+source scoped to one conversation. A Slack scope refusal (`WrongConversation`,
 `ExcludedConversation`, or `MissingConversation`) binds its drop receipt to the
 channel generation that refused it, so same-generation replays stay suppressed
 while retargeting or un-excluding that source allows the item to be
@@ -62,36 +73,95 @@ its item was read or recorded under that same naming of the channel. Any change
 to a channel's target or kind starts a new naming, so a receipt from before the
 change is kept whichever way it is renamed afterwards. When a pass closes, such
 receipts are dropped once both the item's time and the time it was settled are
-more than twice the longest window of any channel kind (two hours) in the past,
-so renaming a source to another kind cannot readmit an item whose receipt is
-gone. For those kinds, an item read again after its receipt is dropped is older
-than any channel's window, so the gate drops it and records that drop; it is
-not disposed a second time, provided whoever delivers it passes its original
-time (and for canonical Slack items, even an edited or timestamp-less replay is
-gated by `ts`). An item sent with `channels.event` and no `at_ms` gets the
-current time and keeps its receipt on the conservative path. Slack items with
-missing, unparseable, synthetic/mismatched, unscoped, or excluded-conversation
-identities keep their receipts in full, as does every other external kind
-(`teams`, `bee`, `granola`, `wiki`), plus `mail` (#7802) and `calendar` (#7803)
-where the gate cannot tell a repeat from a new item. A receipt stays while a
-pass still holds it. A channel that is no longer named keeps its receipts.
-Each time a pass closes or stalls, audits and stalls are kept for the newest
-200 passes of its channel; `mismatches` still counts every mismatch ever
-recorded. Pass ids count up per channel. The ledger's `seq` keeps counting up
-from the last entry.
+more than twice the longest window of any channel kind (two hours) in the past.
+Identity suppression checks both live receipts and `Outcome::Disposed` entries
+in the retained ledger (using the canonical item id), so a disposed item is
+never disposed a second time across retargets, upgrades, or entry-point
+orderings, while genuinely unseen older items are admitted late with
+`late_by_ms` and ranked strictly after fresh items. Ledger `Dropped` entries
+never suppress on their own (so un-excluding a conversation still recovers its
+items). As a decided conservative tradeoff for stores upgraded from before
+canonical Slack ids (`09b4bbfc85`), a bare legacy Slack `Outcome::Disposed`
+ledger entry `<ts>` suppresses any `<conv>:<ts>` on that same `source_id`
+(even after a retarget), because historical conversation scope is not recorded
+in pre-`09b4bbfc85` entries and avoiding double-disposal is strictly safer than
+risking a duplicate on a cross-conversation same-`ts` collision; current
+canonical `<conv1>:<ts>` entries never suppress `<conv2>:<ts>`. An
+item sent with `channels.event` and no `at_ms` gets the current time and keeps
+its receipt on the conservative path. Slack items with missing, unparseable,
+synthetic/mismatched, unscoped, or excluded-conversation identities keep their
+receipts in full, as does every other external kind (`teams`, `bee`, `granola`,
+`wiki`), plus `mail` (#7802) and `calendar` (#7803) where the gate cannot tell
+a repeat from a new item. A receipt stays while a pass still holds it.
+Retiring a channel — whether by `channels.retire` or automatically when its
+`ends_at_ms` passes — durably purges that channel's intake state: its
+enrollment, any open pass (releasing its intake lease), queued inbox offers,
+receipts, ledger entries, audits, stalls, and pass metadata are removed while
+other channels stay untouched and `ledger_seq` remains monotonic. Pending
+purges are persisted alongside the retirement in `channels.json` and cleared
+only after `intake.json` is saved, so a crash or save failure between the two
+files recovers on startup or on the next channel/intake RPC (including before
+re-naming the retired id). Re-naming
+the same id later starts a fresh watch with no leftover intake state, and
+in-flight sweeps or intake pass drivers from before retirement are discarded
+rather than resurrecting the source. Each time a pass closes or
+stalls, audits and stalls are kept for the newest 200 passes of its channel;
+`mismatches` still counts every mismatch ever recorded. Pass ids count up per
+channel. The ledger's `seq` keeps counting up from the last entry (and from
+the persisted high-water mark after a source purge).
 
-**Gate and rank.** The gate drops an item that arrived more than the
-channel's window before the pass opened (`reason: "older than the channel's
-window"`) and admits the rest. Rank puts the newest admitted item first.
+**Gate and rank.** The gate admits an item that arrived more than the channel's
+window before the pass opened as late (`late_by_ms` is the milliseconds by
+which `opened_at_ms` exceeds `oldest_at_ms + window_ms`), drops items dated
+more than the longest channel window ahead (and Slack scope refusals), and
+admits the rest as fresh (`late_by_ms` omitted). Rank puts every fresh item
+strictly ahead of every late item so a late backlog cannot starve fresh items
+in the same pass, and orders items newest-first (highest score first, then
+timestamp, then item id) within each group.
 
-**Leases and the fence.** A pass holds the daemon's execution lease
-`intake:<source_id>` (the lease `lease.*` reads) for one sweep interval and
-renews it at every phase. A second `intake.start` while the lease is held
-elsewhere is refused (`intake lease for <id> is held by <holder> ...`); each
-channel has its own lease, so one channel held open delays no other. Dispose
-runs only after `sync.fence_check` on `intake:<source_id>`, with the pass id
-as `run_id` and the pass's epoch, returns `may_dispatch: true`; otherwise the
-pass stays open at dispose and nothing is written.
+**Leases, the fence, and what leaves the machine per sync mode.** A pass holds
+the execution lease `intake:<source_id>` for one sweep interval and renews it
+at every phase. A second `intake.start` while the lease is held elsewhere is
+refused (`intake lease for <id> is held by <holder> ...`); each channel has
+its own lease, so one channel held open delays no other. Dispose runs only
+after the dispatch fence on `intake:<source_id>`, with the pass id as `run_id`
+and the pass's epoch, returns `may_dispatch: true`; otherwise the pass stays
+open at dispose and nothing is written. Intake never writes ops to the
+`car-sync` oplog (its state stays on local disk in `<CAR_HOME>/intake.json`).
+What leaves the machine during an intake pass depends on the daemon's sync
+mode (`sync.status` `mode`) and the source's `lease_scope`:
+
+- **`local` sync mode** (no `PARSLEE_SYNC_PASSPHRASE`, no Parslee login yet,
+  local-only encrypted history, or local fallback): the lease coordinator is
+  an in-process `InMemoryLeaseCoordinator` and the relay is local filesystem
+  storage (`FsRelay`). An intake pass sends **nothing off the machine** to any
+  sync relay.
+- **`parslee` sync mode with default `lease_scope: "sync"`**: the lease
+  coordinator is `NetworkLeaseCoordinator` over `ParsleeSyncTransport`, scoped
+  to the signed-in user (`user:<account_id>`). Opening, renewing, fencing
+  (`current`), and releasing a pass sends authenticated HTTPS requests to
+  `{base}/{seg(scope)}/leases/{seg("intake:<source_id>")}[/acquire|/renew|/release]`
+  carrying:
+  - the lease key `intake:<source_id>` in the URL path in cleartext, with
+    characters outside `[A-Za-z0-9_-]` replaced by `_` (so `source_id` is
+    readable from the request path; `account`, `container`, and `conversation`
+    are not sent as separate fields, but anything embedded in `source_id` is
+    readable from the sanitized key);
+  - `device_id` (the holder), `epoch`, and `ttl_ms` (the channel's
+    `sweep_interval_ms`) in the JSON body;
+  - the sync `scope` in the URL path and the Parslee bearer token in request
+    headers.
+  No channel items, cursors, or `pass_id` values are sent to the sync relay.
+- **`lease_scope: "local"` (in any sync mode, including `parslee`)**: both the
+  channel sweep lease and the intake pass lease (`acquire`, `renew`, fence
+  `current`, `release`, watchdog stall release, and retire-purge release) run
+  on strictly local in-process lease coordinators. **Nothing about the
+  channel's leases or intake passes is sent to the sync relay.** Because the
+  lease stays in-process, it is separate from the remote `lease.*` register in
+  `parslee` mode and does not coordinate across devices. Switching an existing
+  source's `lease_scope` via `channels.expect` is refused while an intake pass
+  is open for that source, so no pass continues using a stale lease scope after
+  a scope change is acknowledged.
 
 **Watchdog and audit.** A pass still open at its deadline (opened plus one
 sweep interval) is closed as `stalled`: its lease is released, the stall is
@@ -115,20 +185,25 @@ should have run against those that ran; a skipped or out-of-order phase is a
 - **Params**: `{ pass_id: string, timeout_ms?: number }`. `timeout_ms`
   defaults to 60000 and is capped at 300000.
 - **Returns**: once the pass has ended, `{ pass_id, source_id, state: "closed"
-  | "stalled", audit, stall, ledger }`, where `audit` is `{ pass_id,
-  source_id, end, should_have_run: string[], ran: string[], missing:
-  string[], divergence: { position, expected, ran } | null, mismatch:
-  boolean }`, `stall` is null or `{ pass_id, source_id, phase, opened_at_ms,
-  deadline_ms, detected_at_ms, resume_cursor, carried, lease_released }`, and
-  `ledger` is the pass's entries `{ seq, pass_id, source_id, item_id,
-  outcome: { outcome: "disposed", rank, score } | { outcome: "dropped",
-  reason }, at_ms }`. If the pass is still open at the timeout, `{ pass_id,
-  source_id, state: "open", next_phase, ran, opened_at_ms, deadline_ms, epoch,
-  holder, cursor, driving: boolean, error: string|null }`; `error` is the
-  last phase failure (the daemon retries within 30 seconds). A pass that
-  ended but whose record was pruned is refused with `intake pass <pass_id>
-  finished; its record was pruned to keep the newest 200 passes on its
-  channel`. An unknown `pass_id` is refused with `no intake pass <pass_id>`.
+  | "stalled", read_outcome: ReadOutcome | null, audit, stall, ledger }`,
+  where `audit` is `{ pass_id, source_id, end, should_have_run: string[], ran:
+  string[], missing: string[], divergence: { position, expected, ran } | null,
+  mismatch: boolean, read_outcome: ReadOutcome | null }`, `ReadOutcome` is
+  `{ status: "read", items: number } | { status: "failed", failure:
+  SweepFailure } | { status: "no_reader" } | { status: "busy" }`, `stall` is
+  null or `{ pass_id, source_id, phase, opened_at_ms, deadline_ms,
+  detected_at_ms, resume_cursor, carried, lease_released }`, and `ledger` is
+  the pass's entries `{ seq, pass_id, source_id, item_id, outcome: { outcome:
+  "disposed", rank, score, late_by_ms? } | { outcome: "dropped", reason },
+  at_ms }` (`late_by_ms` is present only when the item was admitted older than
+  the channel's window). If the pass is still open at the timeout, `{ pass_id,
+  source_id, state: "open", next_phase, ran, read_outcome: ReadOutcome | null,
+  opened_at_ms, deadline_ms, epoch, holder, cursor, driving: boolean, error:
+  string|null }`; `error` is the last phase failure (the daemon retries within
+  30 seconds). A pass that ended but whose record was pruned is refused with
+  `intake pass <pass_id> finished; its record was pruned to keep the newest
+  200 passes on its channel`. An unknown `pass_id` is refused with `no intake
+  pass <pass_id>`.
 
 #### `intake.status`
 - **Params**: `{ source_id?: string, after_seq?: number, limit?: number }`.

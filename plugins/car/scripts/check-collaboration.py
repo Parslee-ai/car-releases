@@ -50,7 +50,7 @@ SCHEMAS = {
     "collab_leave": ({"collaboration":"string"}, ["collaboration"]),
     "collab_rename": ({"collaboration":"string", "member":"string", "name":"string"}, ["collaboration", "member", "name"]),
     "collab_remove": ({"collaboration":"string", "member":"string"}, ["collaboration", "member"]),
-    "collab_summary": ({"collaboration":"string", "period_ms":"integer"}, ["collaboration"]),
+    "collab_summary": ({"collaboration":"string", "cursor":"string", "period_ms":"integer"}, ["collaboration"]),
     "collab_portfolio": ({"period_ms":"integer"}, []),
     "collab_summary_wait": ({"collaboration":"string", "revision":"string", "period_ms":"integer", "timeout_ms":"integer"}, []),
     "collab_goal": ({"collaboration":"string"}, ["collaboration"]),

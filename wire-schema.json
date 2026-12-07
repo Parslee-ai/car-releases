@@ -437,7 +437,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 691,
+      "total": 694,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -773,6 +773,9 @@
           "machine.leftovers",
           "machine.leftovers.remove",
           "machine.resources",
+          "machine.session_turn_diff",
+          "machine.session_turns",
+          "machine.sessions",
           "meeting.start",
           "memory.add_fact",
           "memory.admission_table",
@@ -962,7 +965,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 691,
+      "total": 694,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1371,6 +1374,9 @@
         "machine.leftovers",
         "machine.leftovers.remove",
         "machine.resources",
+        "machine.session_turn_diff",
+        "machine.session_turns",
+        "machine.sessions",
         "meeting.get",
         "meeting.list",
         "meeting.start",
@@ -1815,6 +1821,10 @@
               },
               "type": "array"
             },
+            "choose_model": {
+              "description": "The definition asks CAR to choose a model. Absent when false: with no `inference` either, the agent uses the owner's set default model.",
+              "type": "boolean"
+            },
             "collaborates": {
               "type": "boolean"
             },
@@ -2076,6 +2086,10 @@
               },
               "type": "array"
             },
+            "choose_model": {
+              "description": "The definition asks CAR to choose a model. Absent when false.",
+              "type": "boolean"
+            },
             "collaborates": {
               "type": "boolean"
             },
@@ -2155,7 +2169,7 @@
               ]
             },
             "models": {
-              "description": "The model rows the agent's `infer` calls are served from, in order: the first is the primary and each later one is used only when the one before it fails. Absent when the agent declares none and takes the owner's default routing.",
+              "description": "The model rows the agent's `infer` calls are served from, in order: the first is the primary and each later one is used only when the one before it fails. Absent when the agent declares none, which, unless `choose_model` is set, means the owner's set default model.",
               "items": {
                 "type": "string"
               },
@@ -5663,6 +5677,13 @@
           "description": "Read every mailbox of the selected accounts instead of one, merged newest first inside the backend so the order is global, and deduped by `Message-ID` within each account (a Gmail message in INBOX and under a label is one row; the same message in two accounts is two). [`Self::mailbox`] must be unset: the JSON surfaces reject both together, and a direct Rust caller that sets both gets the all-mailbox read, `mailbox` ignored. Mailboxes that could not be read in time are listed in [`MessageListing::unresolved`] rather than silently left out (Parslee-ai/car-releases#93).",
           "type": "boolean"
         },
+        "cursor": {
+          "description": "Opaque continuation token returned by [`MessageListing::next_cursor`] from an earlier page of the same query. Resumes strictly after that page in canonical order without skipping or duplicating equal-timestamp rows. Malformed tokens or tokens from a different query are rejected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "include_body": {
           "type": "boolean"
         },
@@ -5699,6 +5720,14 @@
           "minimum": 0.0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "until": {
+          "description": "Exclusive upper bound on `date_received`: drop messages received at or after this instant (and messages with no `date_received`). Applied *before* `limit`, paired with [`Self::since`] as the half-open window `[since, until)`. Rejected as invalid when `until < since`.",
+          "format": "date-time",
+          "type": [
+            "string",
             "null"
           ]
         }
@@ -5846,11 +5875,22 @@
           "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
           "type": "string"
         },
+        "has_more": {
+          "description": "Whether more matching messages exist after this page. `false` on an exhausted listing — including when the page happens to contain exact `limit` rows and no further rows match. `true` whenever at least one additional matching row exists beyond this page, paired with [`Self::next_cursor`].",
+          "type": "boolean"
+        },
         "messages": {
           "items": {
             "$ref": "#/definitions/MessageSummary"
           },
           "type": "array"
+        },
+        "next_cursor": {
+          "description": "Opaque continuation token to pass as [`MessageQuery::cursor`] for the next page of the same query. Present when [`Self::has_more`] is `true`, omitted on the final page and on unavailable listings.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "reason": {
           "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
@@ -5871,7 +5911,8 @@
         "available",
         "backend",
         "reason",
-        "messages"
+        "messages",
+        "has_more"
       ],
       "title": "MessageListing",
       "type": "object"

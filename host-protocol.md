@@ -225,6 +225,9 @@ echoes it; the daemon forwards it unchanged.
   The repeats exist so an idle watchdog that renews on any frame does not
   give up on a slow call; a host that shows one waiting line per call
   ignores a frame that carries `waiting_ms`.
+  Declarative-agent chat emits the start of each inference turn even when it
+  buffers the reply until completion. `model: "Automatic"` means routing
+  has yet to select a model.
 - `inference_retry` — a transient remote failure will be retried.
   `model: string`, `attempt: number`, `reason: "http_status" | "transport"`,
   `backoff_ms: number`. The reason is generic; provider response bodies are not
@@ -243,6 +246,11 @@ echoes it; the daemon forwards it unchanged.
   routing entry on `done`; further events for this `session_id` are
   silently discarded.
 - `error` — agent-side error. `error: string`. Also terminal. The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
+- Declarative runs inside the daemon can include `result.model_served` and
+  `result.execution_route` on `done` or `error`. The route comes from the
+  request’s settled usage receipts and can be `local`, `subscription`,
+  `metered`, `verified_free_openrouter`, `mixed`, or `unknown`. An absent
+  route gives the host no evidence about where the run executed.
 - `tool_call` — agent invoking a tool that the host may want to
   render. `tool: string`, `params?: object`. Non-terminal. The macOS
   host renders a structured tool-call row (name + collapsible args).
@@ -317,6 +325,32 @@ echoes it; the daemon forwards it unchanged.
   it is the EMPTY string for a `web_search` gate; a host that shows the
   target should fall back through `params.url`, `params.command`,
   `params.query`, `params.path` rather than render a blank one.
+  A shell approval from the built-in assistant may carry `effect`
+  `{ writes: "scratch", network: false }` (car#8384): the limits the
+  daemon holds the run to if the person approves it. The command runs in
+  the OS sandbox with writes allowed only in a scratch folder the daemon
+  makes for the run and deletes after it (`TMPDIR` points there; the
+  working folder stays read-only) and no network at all, on top of the
+  usual secret-file denials. On macOS it also reaches no system service
+  but the user-directory lookup (`ls -l` and `id` still name users) and
+  cannot write preferences, so it cannot change anything through a
+  service either. Here-documents still work: the shell's own `sh-thd-N`
+  spool in `/tmp` may be created and removed, never an existing file. A host may state those limits in plain words
+  ("Can read your files. Can't change or delete anything. Can't send
+  anything off this Mac.") and let the person approve without reading the
+  whole command, which it should keep one click away. `effect` is present
+  only where the daemon enforces it: a local session on macOS or Linux
+  with the sandbox working (never Windows, a Docker or VM substrate, or
+  the Landlock-only Linux fallback). A frame without it, a frame whose
+  `effect` a host cannot state, and any other agent's frame (the daemon
+  removes `effect` from those) keep the card that shows the whole command.
+  The approval decision needs nothing extra: approving the card approves
+  the bounded run, the daemon records `effect` with the decision, and a
+  run replayed after a restart keeps it. The model asks for an unconfined
+  run with the shell tool's `access: "full"`, typically after a bounded
+  run failed for lack of a write or the network (its result then carries
+  `effect_note` saying so); that request gets no `effect`. A bounded
+  approval never offers remembered choices.
 - `approval_resolved` — authoritative resolution of the preceding chat
   gate. Carries the same `approval_id` and `resolution: "approve" | "deny" |
   "timeout" | "cancelled"` (`"cancelled"` is what an agent emits after a

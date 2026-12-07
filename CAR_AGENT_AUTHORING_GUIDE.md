@@ -485,8 +485,13 @@ overwrite it — fix or move the file" and leaves it untouched.
 
 #### Pinning inference for one agent
 
-Leave `inference` absent to keep adaptive routing. To make every Work, routed,
-chat, or direct invocation use one backend, persist the selection on the agent:
+Leave `inference` absent and leave `choose_model` unset to use the owner's set
+default model and nothing else: CarHost's saved default (`defaultModelId` in
+`<CAR_HOME>/host-state.json`, else the account-synced `syncedRemoteChatModel`).
+When the owner has set no default, CAR chooses a model adaptively. Set `"choose_model": true` to
+let CAR choose a model adaptively; it is refused together with `inference`.
+To make every Work, routed, chat, or direct invocation use one backend, persist
+the selection on the agent:
 
 ```jsonc
 {
@@ -551,8 +556,9 @@ A model picked in the Agent Builder to build with is saved as the agent's
 `inference` pin, and the build's scenarios run on it: the provider is the id's
 prefix, and an effort variant's `:<effort>` suffix sets the reasoning effort
 (`minimal` and `low` save `low`, `high`, `xhigh` and `max` save `high`, anything
-else `medium`). Building on Automatic saves no pin for a new agent, which keeps
-adaptive routing. When you edit an agent whose spec saves an `inference` pin,
+else `medium`). Building on Automatic saves no pin for a new agent and sets
+`choose_model`, so CAR still chooses for it; saving a pin clears `choose_model`,
+and a rebuild with no model choice keeps the replaced spec's value. When you edit an agent whose spec saves an `inference` pin,
 the Builder opens on that model, and the review says the agent runs on it. A
 rebuild keeps every field you set on the registered spec that the build model
 never writes: the `inference` pin, a `self` context policy, the `cadence`

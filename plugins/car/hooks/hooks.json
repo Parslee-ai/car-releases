@@ -40,6 +40,16 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-signal-hook; exit 0",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -145,6 +155,38 @@
             "type": "command",
             "command": "car session-end-hook >/dev/null 2>&1; exit 0",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-signal-hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-permission-hook 2>/dev/null; exit 0",
+            "timeout": 7260
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "elicitation_dialog|elicitation_url_dialog|agent_needs_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-signal-hook; exit 0",
+            "timeout": 5
           }
         ]
       }

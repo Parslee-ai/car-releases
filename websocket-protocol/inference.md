@@ -60,9 +60,28 @@ routes. An explicit pin can still ask OpenRouter to admit the request.
 selectors whose matching published endpoints all name the exact model and
 advertise zero rates. This is public pricing evidence. Accounts with their
 own provider credentials can incur separate provider charges.
-When a reviewed free route has comparable graded task quality and measured
-latency, automatic text routing can prefer it or preserve its quota with a
-comparable on-device or subscription route.
+Automatic text routing compares the routes it can reach right now: on-device
+models, a direct OpenRouter key, a Parslee session, and other configured
+providers. A route counts as comparable when its graded quality for the task
+is within 0.08 of the top-scored route and its measured latency is at most
+twice that route's (1.25 times, and at most 4,000 ms, for latency-sensitive
+work). CAR picks an on-device model first, then
+an included subscription, then a $0 list-price route, then a reviewed free
+OpenRouter route, because that route uses up the daily allowance. When no
+no-charge route is comparable, CAR picks the comparable paid route with the
+lowest estimated cost for the request. A route with no price is never
+counted as the cheapest. When a paid route omits a cache-read or cache-write
+rate, comparison prices those cached tokens at the route's input rate instead
+of $0. Without a direct OpenRouter key, the free
+OpenRouter routes are unreachable, so a Parslee `parslee/openrouter/*` route
+is billed by Parslee and is never treated as free.
+A route whose catalog or `models.json` row prices input and output at exactly
+$0, with no nonzero cache or prompt-size rate, gets the same preference even
+when its id has no `:free` suffix. A missing price is unknown, not $0, so a
+route without a price never qualifies. CAR sends an OpenRouter route of this
+kind with a zero `max_price` provider limit, so OpenRouter refuses the request
+instead of serving it at a price. For any other provider, the $0 is the
+catalog's statement and nothing on the provider side enforces it.
 For simple text prompts with sparse live evidence, CAR can use two distinct
 basic text benchmark cases run against the exact model within the past seven
 days. The benchmark can still qualify the route after live grades arrive
@@ -195,7 +214,7 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
   (NAPI/PyO3) returns this same JSON as a string and takes an optional
   `intentJson` / `intent_json` carrying the same `IntentHint`.
 - `routing_exclusions` reports the same bounded availability evidence as `infer` with `explain_route`. Each row contains the skipped catalog lane, the reason, and the reset or cooldown end in Unix seconds when known. Reviewed OpenRouter free lanes can be skipped for a missing credential, an unverified endpoint, unavailable quota evidence, or exhaustion. Automatic preferred free lanes use the same quota checks. A preview does not reserve a request or initiate a provider quota read.
-- `price_preview` describes the selected route from the same catalog snapshot. Its `kind` is `on_device`, `subscription`, `open_router_free`, `catalog`, `provider_reports`, or `unknown`. An exact reviewed OpenRouter free route includes its observed automatic-routing `quota` state. Catalog pricing includes base token rates and any prompt-size tiers. The preview does not grant dispatch authorization. `car models route --json` includes the full decision and the preview source. Text output shows the first five fallback IDs.
+- `price_preview` describes the selected route from the same catalog snapshot. Its `kind` is `on_device`, `subscription`, `open_router_free`, `catalog`, `provider_reports`, or `unknown`. An exact reviewed OpenRouter free route includes its observed automatic-routing `quota` state. Catalog pricing includes base token rates and any prompt-size tiers. For a direct `openrouter/*` route, the rates come from OpenRouter's public `/models` list when CAR fetched it in the last five minutes, and `openrouter_as_of` gives the fetch time. Without a current fetch, or for a row whose listed price is missing or malformed, the rates are CAR's catalog rates and `openrouter_as_of` is omitted. A fetch never prices a route at $0 unless OpenRouter lists every charge for it as zero. The reviewed `:free` routes keep their separate per-provider check. The preview does not grant dispatch authorization. `car models route --json` includes the full decision and the preview source. Text output shows the first five fallback IDs.
 - **Where `reliability` and `score` come from.** `reliability` is a quality
   estimate in `[0, 1]`: a per-model *prior* from the catalog, shrunk toward
   the model's observed quality EMA as graded evidence accumulates.
@@ -207,16 +226,35 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
      benchmark's best-in-class score lands near the top of the measured band
      `[0.40, 0.92]`. A local's self-measured score on a suite no frontier
      model anchors maps into the local band `[0.30, 0.60]` instead.
-  2. **Unmeasured curated remote rows**, any provider: a reviewed `frontier`
+  2. **A prediction from the Artificial Analysis intelligence index**, for a
+     row with no `car-judged` score. OpenRouter's `/models` list, fetched
+     with the price check described above, carries the index for many
+     models. Each fetch fits a straight line from the index to `car-judged`
+     on the builtin catalog rows that have both. Local rows join on their
+     Hugging Face repository with the quantization suffix removed. Remote
+     rows join on their id, with `4-5` read as `4.5`, `openai-codex/` as
+     `openai/`, and a date suffix dropped. The line is used only when it
+     covers at least five distinct models, its Pearson r is at least `0.5`,
+     and the 2.5th percentile of a fixed-seed bootstrap of r is above zero.
+     The 2026-12-06 list gives 8 models, r = 0.84 and
+     `car-judged ≈ 0.537 + 0.00803 × index`. The predicted score then goes
+     through the same normalization as a measured `car-judged` score, so the
+     reviewed free Gemma route (index 4, predicted 0.57) gets a prior of
+     about `0.70`. A row whose index is null, a fit that does not pass, or no
+     fetch in the last five minutes (for example, no OpenRouter key) leaves
+     the next rule in place. `car infer --explain` names the index, the
+     fit's n and r, and the list's fetch time. When the fit does not pass,
+     it shows the index as evidence only.
+  3. **Unmeasured curated remote rows**, any provider: a reviewed `frontier`
      tag gives `0.85`, a `balanced` tag `0.72`, an untagged row `0.60`. These
      are tier claims made when the row was curated, not measurements, and
      they stay below the measured ceiling, so a benchmarked frontier model
      still outranks them. Before car-releases#105 the tag priors applied to
      OpenRouter rows only, and every native frontier row (for example
      `openai/gpt-5.6-sol:latest`) sat at `0.60`.
-  3. **Community rows** (auto-discovered, unreviewed): `0.48`. A discovered
+  4. **Community rows** (auto-discovered, unreviewed): `0.48`. A discovered
      row inherits its template's tags, so it never takes a tag prior.
-  4. **Local models without a benchmark**: a size proxy from `0.30` (0.6B) to
+  5. **Local models without a benchmark**: a size proxy from `0.30` (0.6B) to
      `0.60` (30B+), capped below the measured band.
 
   The EMA is the model's quality average that graded outcomes move, kept

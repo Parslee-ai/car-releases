@@ -50,6 +50,18 @@ inventory is the operator's. Removal is host-only.
 - Reads `/system/df` and each running container's one-shot stats, so it can take seconds. Records the listing it reads.
 - CLI `car machine resources [--json]`; `car doctor` prints the findings without the daemon.
 
+#### `machine.sessions`
+- **Params**: none.
+- **Returns**: `{ sessions: [{ host, host_name?, session_id, cwd?, branch?, state, tool?, since_ms, last_ms, turns, agent_id? }], kept_ms }`: what each coding session on this machine is doing now, folded from the CAR plugin's hook signals (the `work-patterns/hook-signals.jsonl` log `car sessions status` also reads), for every session with a signal in the last `kept_ms` (6 hours).
+  - `state`: `working` (a turn is in flight with no tool call open), `in_tool` (a tool call is open; `tool` names it), `needs_approval` (a permission prompt for `tool` waits on the person, from Claude Code's `PermissionRequest` hook or a CAR policy `ask`), `needs_input` (the session asked its person a question: `AskUserQuestion` or an elicitation), `idle` (no turn in flight), `ended` (the harness reported the session ended; `/clear` and `/resume` do not end it).
+  - `since_ms` is when the session entered this state and tool; `last_ms` is its latest signal; `turns` counts the prompts submitted while the daemon watched.
+  - `agent_id` is the CAR agent enrolled for the session's conversation (`CAR_SESSION_CONVERSATION`), the id `collab.who`'s own rows carry as `agent`; absent when none is.
+  - Claude Code reports no hook when its person answers a prompt at the keyboard, so the plugin's hook starts a detached watcher that records the answer: the call's result appearing in the session's transcript ends the wait (`idle`: refused, or answered and finished), and for `Bash` the approved command's process starting under the harness moves it to `in_tool`. An approved call the watcher cannot see running (an MCP tool, for one) shows `needs_approval` until its result.
+  - Every state comes from a signal the harness sent or the watcher observed, never from a timer: a session whose hooks go quiet keeps its last state. Whether it still runs is `collab.who`'s `running`, not this. A session started without the CAR plugin, or by a harness with no such hooks, has no row or fewer states (Codex sends no permission or question signal).
+  - Rows name a tool at most, never a command, a prompt or a file body: the hooks do not record them.
+- **Notification** `machine.session_changed` `{ session: <row> }`, sent to host subscribers (`host.subscribe`) within about half a second of the hook signal that changed a row. It is addressed to the row's `agent_id`, so an agent-scoped subscriber receives only its own session's rows and the operator's host receives every row. It is not kept in the host event ring and does not advance `event_sequence`: a client that missed one reads `machine.sessions`.
+- Refused for a connection bound to an agent: what every session is doing is the operator's.
+
 #### `machine.leftovers`
 - **Params**: `{ session?: string }`: one recorded session, ended or not. Without it, every ended session that left something.
 - **Returns**: `{ docker, sessions: [{ session, cwd, started_ms, ended_ms, items, total_bytes, removable_bytes }], note }`. `items[]`: `{ kind: "container" | "volume", id, detail, size_bytes, removable, kept_because }`. Offered for removal (`removable: true`): a stopped container, or an anonymous volume no container uses, of an ended session. Never offered: running containers, named volumes (reported only), anything of a live session.
@@ -69,6 +81,21 @@ inventory is the operator's. Removal is host-only.
 - The offer is recomputed from a fresh listing. An id not on offer now refuses the **whole** request and nothing is removed: not a running container, not a named volume, not anything of a live session, not an object of no session. Build cache is never attributed, so never offered.
 - Each item is read again immediately before a single `DELETE /containers/{id}` or `DELETE /volumes/{name}` with no `force` and no `v`: one that started running, or that a container took up, is `skipped`; Docker refusing (409) is `refused`. No prune endpoint is used.
 - CLI `car machine leftovers --remove [--session <id>] [--yes]` lists exactly what it will remove and asks first.
+
+#### `machine.session_turns`
+- **Params**: `{ session_id: string, limit?: number }`. `limit` defaults to 20 and is at most 200.
+- **Returns**: `{ session_id, checkout, in_progress_since_ms, unreadable_turns, turns: [{ started_ms, ended_ms, ended_by_next_prompt, files: [{ path, status: "added" | "modified" | "deleted" | "type_changed", added, removed }], also_changed_by_git, brought_in_by_git, head_move_untraced, skipped_untracked, skipped_untracked_count, other_sessions_in_checkout }] }`, newest turn first. `added` and `removed` are line counts, `null` for a binary file.
+- **Host-only**: it reads the session's checkout.
+- Recorded for Claude Code and Codex sessions, the two whose CAR hooks report both a turn's start and its stop. When a turn starts and when it stops (not a stop CAR holds), the hook writes a snapshot of the checkout's working tree (tracked files and untracked files git does not ignore) as a commit on `refs/car/turns/<session_id>/<checkout>` in that repository (one ref per session and worktree, so a session that moves between worktrees never pairs their snapshots), built in a copy of the index so the user's index and files are untouched. Each git command it runs is cut off after 3 seconds; a folder outside git, a repository with no commit, or a failing git records nothing. Refs not updated for 14 days are deleted when a session's turns are next read. Untracked files in a snapshot stay as git objects in the repository while a ref keeps them, so a `git push --mirror` would send them.
+- An interrupted turn gets no stop; the next prompt ends it, with `ended_by_next_prompt: true`, so edits made between the interruption and that prompt count as its own. A turn whose snapshots can no longer be read is left out and counted in `unreadable_turns`. An untracked file over 1 MiB, or every untracked file when there are more than 2,000, is left out and named in `skipped_untracked` (at most 20; `skipped_untracked_count` counts them all).
+- A turn's `files` are the difference between its two snapshots, less what git itself brought in during the turn, read from HEAD's reflog: a pull, merge, rebase, checkout, reset or cherry-pick. A path only such a move changed is counted in `brought_in_by_git` and left out. A path a move changed that a commit of the turn also touched, or that had uncommitted edits at either end, is in `also_changed_by_git` instead of `files`. When the reflog no longer covers a move of HEAD, `head_move_untraced` is true and every path the move touched is in `also_changed_by_git`.
+- `other_sessions_in_checkout` names the other sessions whose hooks reported from inside the same checkout during the turn. A snapshot cannot tell their edits from this session's, so a turn with any may include their changes.
+- Refused with `no recorded coding session` when the hook log has no folder for the session, or `is not in a git checkout`.
+
+#### `machine.session_turn_diff`
+- **Params**: `{ session_id: string, started_ms: number, path: string }`. `started_ms` names the turn, as `machine.session_turns` gives it; `path` is one of its files.
+- **Returns**: `{ diff, truncated, binary }`: the unified diff of that file between the turn's two snapshots, at most 256 KiB (`truncated` when cut), run with no external diff driver and no text conversion. `binary` is true when git reports the file as binary, and `diff` then holds only that line.
+- **Host-only**. Refused when no finished turn of the session started at `started_ms`.
 
 `machine.capacity` answers a different question: how much room this machine has right now. The daemon samples its own load every
 30 seconds — load average per core, the OS memory-pressure verdict, bytes

@@ -1451,6 +1451,9 @@ class CarRuntime:
     def machine_resources(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.resources` (operator_only).
 
+    def machine_sessions(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `machine.sessions` (operator_only).
+
     def meeting_get(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `meeting.get` (operator).
 
@@ -4590,15 +4593,24 @@ class CarRuntime:
         """Message rows, newest first.
 
         ``query_json`` is a ``MessageQuery``: ``{account_ids?, mailbox?,
-        limit?, since?, include_body?, all_mailboxes?, timeout_ms?}``.
-        ``limit`` may not exceed 500. Every
-        field defaults and ``mailbox: null`` means INBOX, so ``"{}"``
+        limit?, since?, until?, cursor?, include_body?, all_mailboxes?,
+        timeout_ms?, shared_mailbox?}``.
+        ``limit`` may not exceed 500. ``since`` (inclusive) and ``until``
+        (exclusive) form the half-open window ``[since, until)``; ``until <
+        since`` and malformed or mismatched ``cursor`` tokens are rejected.
+        Every field defaults and ``mailbox: null`` means INBOX, so ``"{}"``
         reproduces the pre-existing INBOX-only read.
 
         "Newest first" is GLOBAL, not per account: rows from every matched
         account are merged into one date-ordered list before ``limit`` applies,
         so ``limit: 1`` across two accounts returns the newer message rather
-        than whichever account the backend listed first.
+        than whichever account the backend listed first. Equal-timestamp rows
+        break ties stably (Mail.app numeric message id descending, then
+        ``account_id``, ``mailbox``, and ``id`` descending; dateless rows last).
+        The JSON result carries ``has_more: bool`` (``false`` on an exhausted
+        listing, including an exact-``limit`` final page) and ``next_cursor``
+        (present only when ``has_more`` is ``true``) so callers can walk a
+        source completely without drops or duplicates.
 
         Each row carries a stable opaque ``id`` accepted by
         :meth:`mail_message_body`, :meth:`mail_move` and
@@ -5220,6 +5232,12 @@ class HostClient:
 
     def machine_leftovers_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.leftovers.remove`.
+
+    def machine_session_turn_diff(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.session_turn_diff`.
+
+    def machine_session_turns(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.session_turns`.
 
     def memory_set_admission_table(self, params_json: str) -> str: ...
     # Generated host wrapper for `memory.set_admission_table`.
@@ -7102,6 +7120,12 @@ def agents_upsert(spec_json: str) -> str:
             # optional; the people this agent may answer for on the
             # Lattice (a human delegate, car-releases#109). The
             # operator's grant: omit it to revoke
+            "models": ["provider/model-a"],
+            # optional; ordered registered model rows. With no models and
+            # no choose_model, the owner's set default model serves the
+            # agent; omitting either keeps the stored value
+            "choose_model": False,
+            # optional; True asks CAR to choose (refused beside models)
         }
 
     Returns JSON ``ManagedAgent``.

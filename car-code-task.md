@@ -990,6 +990,12 @@ treat that as proof of no writes, and CPU use alone keeps the check alive for
 that window. A check that keeps printing or keeps writing is outside this rule
 and still runs until it ends, times out, or is cancelled.
 
+A contract check whose command exits while a process it started still holds
+its output open, such as a background server or a process that left its
+process group, fails even when the command exits 0. CAR waits 2 seconds for
+that output, then kills the remaining processes, and the check's output says a
+descendant process still held its output open.
+
 ## Exit codes
 
 | Code | Meaning | What an orchestrator should do |

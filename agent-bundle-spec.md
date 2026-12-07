@@ -193,8 +193,11 @@ An agent's author names the model rows the agent's calls are served from, in
 order (car#3401). The first entry is the primary; each later one is used only
 when the one before it fails, and every use is recorded as a `model_fallback`
 event. When the list is exhausted the call fails with an error naming every
-row tried; it is never routed anywhere else. An agent with no list takes the
-owner's default routing.
+row tried; it is never routed anywhere else. An agent with no list and
+without `choose_model` uses the owner's set default model as a strict pin, and
+CAR chooses a model when the owner has set none. `choose_model = true` asks CAR to choose, and is refused when
+`models` is not empty. The field is optional and defaults to false, so it needs
+no new bundle format version.
 
 ```toml
 [agent]
@@ -209,6 +212,7 @@ bundle_format_version = 4            # required for [agent] models
 | Field | Rule |
 |-------|------|
 | `models` | Exact model ids, distinct, with no surrounding whitespace. Each must be a model row registered with the installing CAR (`models.list_unified`); `agents.install` refuses an entry that is not, naming it. A bundle names ids only and cannot add an endpoint. |
+| `choose_model` | Optional bool, default false. True asks CAR to choose a model. Refused when `models` is not empty ("agent `<id>`: choose_model cannot be combined with [agent] models"). |
 | `[runtime] bundle_format_version` | Must be `4` or newer when `models` is present. A CAR that understands only an older format refuses the bundle instead of serving the agent from the owner's default. A CAR older than the format-version check itself ignores the field. |
 
 Refused, nothing installed: "agent `<id>`: [agent] models needs [runtime]

@@ -1,4 +1,3 @@
-{% raw %}
 # CAR hooks for Gemini CLI
 
 Gemini CLI has hooks and no CAR plugin. There is no `car gemini` launcher:
@@ -40,5 +39,3 @@ Pi 0.99.0 or later documents built-in MCP setup; the inspected Pi 0.84.4
 predates it. Newer-version native acceptance and CAR enrollment were not tested
 here. CAR ships no Pi hook extension. See the
 [versioned setup and limits](https://car.parslee.ai/TOOL-INTEGRATIONS.md#pi-built-in-mcp-requires-0990-or-later).
-
-{% endraw %}

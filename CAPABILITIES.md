@@ -335,6 +335,9 @@ Hidden clap commands are excluded.
 | `car accounts open` | Open the native account-management UI |
 | `car accounts unbench` | Return an account to the future seat pool |
 | `car accounts usage` | Show subscription usage, headroom, resets and bench state from the daemon |
+| `car acp` | Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests |
+| `car acp run` | Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then by you at the terminal |
+| `car acp serve` | Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as Zed and T3 Code |
 | `car agent` | Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install |
 | `car agent create` | Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it |
 | `car agent external` | Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which binary each resolved to, and whether it can actually run |
@@ -367,6 +370,10 @@ Hidden clap commands are excluded.
 | `car auth switch-account` | Switch the active Parslee login by account id |
 | `car auth switch-org` | Switch the account's active organization by id (e.g. `org_parslee`) |
 | `car auth token` | Print the local daemon's token, for a raw HTTP or WebSocket client (`CAR_AUTH_TOKEN`, or a client's bearer field). The value is a full daemon credential: anything holding it acts as you. `car-mcp` and the SDKs read it themselves and need nothing. Refused inside a supervised agent, and when the daemon runs with `--no-auth` |
+| `car backup` | Create, verify, and restore encrypted backups of CAR state |
+| `car backup create` | Create an encrypted backup archive of `<CAR_HOME>` state and keychain secrets |
+| `car backup restore` | Verify and atomically restore a backup archive into `<CAR_HOME>` |
+| `car backup verify` | Decrypt, authenticate, and verify a backup archive without modifying disk state |
 | `car beads` | Git-backed work beads across enrolled repositories |
 | `car beads accept` | Take ownership, declaring the required touch cadence in milliseconds |
 | `car beads bind-factory` | Bind a factory to project-scoped ISA claims (host authority) |
@@ -673,6 +680,8 @@ Hidden clap commands are excluded.
 | `car secrets put` | Store a secret. Value is read from --value or piped stdin |
 | `car secrets status` | Check whether a secret exists, without returning the value |
 | `car session-end-hook` | Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0 |
+| `car session-permission-hook` | Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise |
+| `car session-signal-hook` | Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0 |
 | `car sessions` | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec |
 | `car sessions ack` | Acknowledge a hand off record and its SHA-256 hash from a live successor session so the predecessor's end guard can verify readiness |
 | `car sessions end` | End one of your running `car claude` or `car codex` sessions on this machine. CAR sends SIGTERM to the session's launcher, which ends the assistant and releases the session's seat as it does on any exit. Only your own CAR may do this, and only while the launcher is still the process CAR recorded when the session started. Exits 0 once the session has ended, 3 when it was asked to end but is still closing |
@@ -855,7 +864,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-690 string-literal dispatch methods across 101 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+693 string-literal dispatch methods across 101 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -1508,6 +1517,9 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `machine.leftovers` | `operator_only` | yes |
 | `machine.leftovers.remove` | `host` | yes |
 | `machine.resources` | `operator_only` | yes |
+| `machine.session_turn_diff` | `host` | yes |
+| `machine.session_turns` | `host` | yes |
+| `machine.sessions` | `operator_only` | yes |
 
 ### `mail`
 

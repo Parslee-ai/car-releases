@@ -34,12 +34,25 @@ highest database row read (`{"last_rowid": N}`); the first read starts at the
 newest row, and a database whose newest row is below the cursor (replaced or
 reset) starts again from its newest row.
 
-**Sweeps.** The daemon sweeps every named source at its interval. Each due
-source is claimed under a lease that lasts one interval and is read on its
-own, so one source whose provider never answers delays no other; when its
-lease runs out the source is claimed again and the late answer is discarded.
-`channels.expect` wakes the sweeper, so a newly named readable source is read
-within seconds (`health.state: "pending"` until then).
+**Sweeps and end times.** The daemon sweeps every named source at its interval.
+Each due source is claimed under an in-process lease that lasts one interval
+and is read on its own, so one source whose provider never answers delays no
+other; when its lease runs out the source is claimed again and the late answer
+is discarded. Channel sweeps never contact the sync relay in any sync mode
+(`local` or `parslee`); only the channel reader itself talks to its configured
+provider (`mail.*` or `calendar.*`; macOS `messages` reads the local Messages
+database). `channels.expect` wakes the sweeper, so a newly named readable
+source is read within seconds (`health.state: "pending"` until then). A source
+may set `ends_at_ms` (a Unix-millisecond timestamp above zero) to bound the
+watch. Once `now >= ends_at_ms`, the daemon stops sweeping the source and
+retires it automatically without any caller connected (on daemon startup, on
+the sweeper tick scheduled at the earliest `ends_at_ms`, and before serving
+channel or intake RPCs), recording `reason: "ended_by_limit"` on its `Retired`
+entry, closing any open outage approval, revoking its sweep lease, and purging
+its intake state. Naming a source whose `ends_at_ms` has already elapsed
+retires it immediately with `reason: "ended_by_limit"` without ever sweeping
+it, and an in-flight sweep that finishes at or after `ends_at_ms` is discarded
+without updating channel state or offering items to intake.
 
 **Kinds and windows.** `kind` is one of `mail`, `slack`, `teams`, `messages`,
 `calendar`, `bee`, `granola`, `wiki`. The window is how long an item may wait
@@ -71,14 +84,36 @@ counted), counts against it: `event_path.misses`, `last_miss_at_ms` and
 `event_source`, named or reported.
 
 **Outages and needs.** A source's outage is recorded (`outage`, with
-`since_ms` and the `failure`) the moment it is first seen failing. Once it has
-lasted one sweep interval, or at once when the sweep is overdue, the daemon
-raises exactly one need for it: a system-level approval with id
-`channel-outage:<id>:<since_ms>` and the option `acknowledge`. Repeated
-failures of the same outage raise nothing more. When the source is read again
-the approval is closed (`cancelled`), `outage` is cleared and
-`last_healed_outage` records `since_ms`, `healed_at_ms` and `need_id` (null
-when it healed inside one interval and no need was raised).
+`since_ms`, `failure`, `need_id`, `need_raised_at_ms`, and optional
+`need_open_pending`) the moment it is first seen failing. Unless the source
+sets `silent_outages: true`, once an outage has lasted one sweep interval, or
+at once when the sweep is overdue, the daemon raises exactly one need for it: a
+system-level approval with id `channel-outage:<id>:<since_ms>` (appending
+`:<N>` starting at `:2` if a clock rollback or collision repeats an earlier
+timestamp) and the option `acknowledge`. When `silent_outages: true` is set,
+failed and overdue sweeps still record `health`, `outage`,
+`last_healed_outage`, and `outage_history` in `channels.list`, but raise no
+owner approval (`need_id` and `need_raised_at_ms` stay `null`, and
+`need_open_pending` stays `false`); reconfiguring an already-failing source to
+`silent_outages: true` via `channels.expect` cancels any open or pending outage
+approval and clears `need_id` while keeping the active outage record. While approval
+creation is queued or retrying and not yet confirmed, `need_open_pending` is
+`true` and `need_raised_at_ms` is `null`; once approval creation succeeds,
+`need_raised_at_ms` records that confirmation timestamp and `need_open_pending`
+is cleared (omitted from JSON when `false`). Repeated failures of the same
+outage raise nothing more. When the source is read again the approval is closed
+(`cancelled`), `outage` is cleared, and the healed record (`since_ms`,
+`healed_at_ms`, `failure` — the latest observed failure of that outage —
+`need_id` and `need_raised_at_ms`, both `null` whenever no need was confirmed
+opened — if an in-flight approval creation succeeds after healing, it still
+records its `need_id` and `need_raised_at_ms` on the healed entry) is stored in
+`last_healed_outage` and appended to
+`outage_history`. Each channel retains at most 64 healed outages
+(`MAX_OUTAGE_HISTORY`) in chronological order (oldest first), evicting the
+oldest entries when the bound is exceeded. Pre-upgrade healed records loaded
+from disk keep `failure: null` and `need_raised_at_ms: null`; a pre-upgrade
+active outage whose need was already opened before upgrade preserves its
+`need_id` with `need_raised_at_ms: null` when it heals.
 
 **Who may change a source.** Each source records who named it: `named_by` is
 the agent id of the authenticated session that named it, and is absent when
@@ -111,7 +146,16 @@ State lives in `<CAR_HOME>/channels.json`, written atomically; an unreadable
 file is reported and left as it is.
 
 #### `channels.list`
-- **Params**: `{}`
+- **Params**: `{ outage_since_ms?: number, outage_until_ms?: number }`. Both
+  bounds are optional Unix-millisecond timestamps. When omitted (or `{}`),
+  `outage_history` returns the full bounded history (up to 64 entries, oldest
+  first). When either bound is set, `outage_history` returns healed outages
+  overlapping the inclusive period `[outage_since_ms, outage_until_ms]`:
+  `healed_at_ms >= outage_since_ms` (when `outage_since_ms` is set) and
+  `since_ms <= outage_until_ms` (when `outage_until_ms` is set). Passing
+  `outage_since_ms > outage_until_ms` is refused with
+  ``invalid params: `outage_since_ms`: ...``; unknown fields are refused.
+  `outage` and `last_healed_outage` are always returned unfiltered.
 - **Returns**: `{ channels: ChannelRow[], coverage_failures: number, retired: Retired[], excluded_kinds: string[], at_ms: number }`.
   A `ChannelRow` is `{ id, kind, account, container?, conversation?,
   exclude_conversations?: string[], named_by?: string, window_ms,
@@ -121,27 +165,51 @@ file is reported and left as it is.
   health, event_source?, event_path: { source: string|null, delivered, misses,
   last_event_at_ms: number|null, last_miss_at_ms: number|null,
   last_missed_item: string|null }, outage: { since_ms, failure, need_id:
-  string|null }|null, last_healed_outage: { since_ms, healed_at_ms, need_id:
-  string|null }|null }`. `connector` is `car-mail`, `car-calendar` or
+  string|null, need_raised_at_ms: number|null, need_open_pending?: boolean }|null,
+  last_healed_outage: HealedOutage|null, outage_history: HealedOutage[],
+  ends_at_ms?: number, silent_outages?: boolean, lease_scope?: "sync"|"local" }`, where
+  `HealedOutage` is `{ since_ms, healed_at_ms, failure: CoverageFailure|null,
+  need_id: string|null, need_raised_at_ms: number|null }` (`failure` is the
+  latest observed failure of that outage, `need_raised_at_ms` is when the need
+  was confirmed opened or `null` if none was confirmed opened or the need
+  opened before upgrade; chronological, oldest first, bounded to 64 entries per
+  channel). `connector` is `car-mail`, `car-calendar` or
   `car-messages` for a source a reader listed. `last_seen_at_ms` is the arrival time of the newest item the
   sweeps have seen. Rows are in `id` order. A `Retired` is `{ source:
-  ExpectedSource, named_at_ms, named_by?, retired_at_ms }`, the latest
-  retirement of each id that is no longer expected, in `id` order.
+  ExpectedSource, named_at_ms, named_by?, retired_at_ms, reason:
+  "caller"|"ended_by_limit" }`, the latest retirement of each id that is no
+  longer expected, in `id` order (`reason` defaults to `"caller"` for
+  pre-upgrade records loaded from disk).
 
 #### `channels.expect`
 - **Params**: `{ sources: ExpectedSource[] }`, where an `ExpectedSource` is
   `{ id: string, kind: string, account: string, container?: string,
   conversation?: string, sweep_interval_ms?: number, event_source?: string,
-  exclude_conversations?: string[] }`. `id` is the owner's
+  exclude_conversations?: string[], ends_at_ms?: number,
+  silent_outages?: boolean, lease_scope?: "sync"|"local" }`. `id` is the owner's
   stable name for the source (for example `slack:automata:C0123`); `container`
   is the workspace, tenant or folder; `conversation` the channel or DM inside
   it; `exclude_conversations` the conversations never read through it (none
-  may be empty or equal `conversation`). An unknown field is refused.
+  may be empty or equal `conversation`); `ends_at_ms` an optional Unix-ms end
+  time above zero after which the daemon stops sweeping and auto-retires the
+  source with `reason: "ended_by_limit"`; `silent_outages` (default `false`)
+  suppresses system-level owner approvals on failed sweeps while still
+  recording health and outage history; `lease_scope` (default `"sync"`) selects
+  `"local"` to run intake pass leases on a strictly local in-process
+  coordinator with zero sync-relay traffic (see `intake`). An unknown field is
+  refused.
 - **Returns**: the same shape as `channels.list`, after the sources are stored.
   Every source is checked before any is stored, so one refused source stores
   none. Naming a source again updates it and keeps its `named_at_ms`. A
   source another caller named is refused (see "Who may change a source").
-  Naming a retired id expects it again and drops its `retired` record.
+  Naming a retired id expects it again and drops its `retired` record (after
+  flushing any pending intake purge from a prior interrupted retirement).
+  Changing `lease_scope` on an existing source while an intake pass is open for
+  that source is refused (`invalid params: `sources[<n>].lease_scope`: cannot
+  change lease_scope for <id> while intake pass <pass_id> is open; wait for it
+  to finish or retire the source`) and stores nothing; once no pass is open,
+  switching `lease_scope` revokes any active sweep lease before saving so a
+  stale in-flight sweep under the prior scope cannot settle.
   Naming an existing source again with any field changed discards a sweep of
   it still running, so a read made under its old fields (another account,
   fewer exclusions) is never recorded, and the source is swept again at the
@@ -156,8 +224,13 @@ file is reported and left as it is.
   caller's source as in "Who may change a source". A retired source leaves
   `channels`, so it is no longer a coverage failure; its cursor and health are
   dropped, a sweep still running on it is discarded, an open outage need is
-  closed (`cancelled`), and `retired` records when and by whom it was named
-  and when it was retired. Connector state is untouched.
+  closed (`cancelled`), its intake state (enrollment, any open pass and its
+  lease, queued offers, receipts, ledger entries, audits, stalls, and pass
+  metadata) is durably purged even if it was never enrolled (the pending purge
+  is recorded atomically with the retirement in `channels.json` and flushed on
+  startup and before subsequent channel or intake operations if interrupted),
+  and `retired` records when and by whom it was named, when it was retired, and
+  `reason: "caller"`. Connector state is untouched.
 
 #### `channels.event`
 - **Params**: `{ source_id: string, event_source: string, item_id: string, at_ms?: number }`.

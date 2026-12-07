@@ -98,8 +98,9 @@
 #### `mail.messages`
 - **Params** (the params object *is* the `MessageQuery`; every field defaults):
   `{ account_ids?: string[], mailbox?: string | null, limit?: number (maximum
-  `500`), since?: string (RFC3339), include_body?: boolean, all_mailboxes?:
-  boolean, timeout_ms?: number, shared_mailbox?: string }`
+  `500`), since?: string (RFC3339), until?: string (RFC3339), cursor?: string,
+  include_body?: boolean, all_mailboxes?: boolean, timeout_ms?: number,
+  shared_mailbox?: string }`
 - **Shared mailboxes** (Microsoft Graph backend, Windows and Linux):
   `shared_mailbox` reads a mailbox the signed-in Microsoft 365 account has
   delegated access to, by its address, through `/users/{address}` instead of
@@ -113,14 +114,17 @@
   mailbox and what grants access. macOS refuses `shared_mailbox`: Mail sees a
   delegated mailbox only as another account, read by its account id.
 - **Returns**: `{ available, backend, reason?, messages: MessageSummary[],
-  unresolved?: UnresolvedMailbox[] }` where `MessageSummary` is `{ id,
-  message_id: string | null, account_id, mailbox, subject?, sender?,
-  recipients: string[], cc: string[], date_received?, read, preview?, body?,
-  body_unavailable?: string }` and `UnresolvedMailbox` is `{ account_id,
-  mailbox: string | null, reason, timed_out: boolean }`
+  unresolved?: UnresolvedMailbox[], has_more: boolean, next_cursor?: string }`
+  where `MessageSummary` is `{ id, message_id: string | null, account_id,
+  mailbox, subject?, sender?, recipients: string[], cc: string[],
+  date_received?, read, preview?, body?, body_unavailable?: string }` and
+  `UnresolvedMailbox` is `{ account_id, mailbox: string | null, reason,
+  timed_out: boolean }`
 - **Errors**: a Mail.app read that does not finish within its bound fails
   with error code `timeout` (not `backend`); passing both `mailbox` and
-  `all_mailboxes: true` is invalid params (`-32602`).
+  `all_mailboxes: true`, passing `until` earlier than `since`, or passing a
+  malformed, unsupported-version, wrong-backend, or mismatched-query `cursor`
+  is invalid params (`-32602`).
 - **Access**: requires the daemon auth token when daemon authentication is
   enabled. It is **not** in the default approval-transport gate. On macOS the
   Mail.app backend uses the daemon process's Mail Automation permission.
@@ -178,9 +182,28 @@
     account**: rows from every matched account are merged into one date-ordered
     list before `limit` is applied, so `limit: 1` across two accounts that both
     hold the mailbox returns the newer of the two messages rather than
-    whichever account the backend enumerated first. `since` is applied
-    **before** `limit`, so a narrow window still returns the newest `limit`
-    matches.
+    whichever account the backend enumerated first. Equal `date_received` rows
+    have a defined, stable tie-breaker order: Mail.app numeric message id
+    (Envelope Index `ROWID`) descending, then `account_id`, `mailbox`, and
+    opaque `id` descending; dateless rows sort last. `since` (inclusive lower
+    bound, `date_received >= since`) and `until` (exclusive upper bound,
+    `date_received < until`) form the half-open window `[since, until)` and
+    are applied **before** `limit`, so adjacent periods tile without
+    double-counting at the boundary and a narrow window still returns the
+    newest `limit` matches. Passing `until < since` is rejected before any
+    backend call.
+  - **Pagination and explicit completeness**: `has_more` is always present
+    (`false` when the listing is exhausted — including an exact-`limit` final
+    page — and `true` whenever at least one additional matching row exists
+    beyond this page). When `has_more` is `true`, `next_cursor` carries an
+    opaque, versioned continuation token bound to the query parameters
+    (`account_ids`, `mailbox`, `all_mailboxes`, `since`, `until`, and
+    `shared_mailbox`); pass it back as `cursor` with the same query to walk the
+    next page without dropping or duplicating rows across equal-timestamp
+    boundaries. On the final page (`has_more: false`) and on unavailable
+    listings, `next_cursor` is omitted. A malformed or oversized cursor, or one
+    issued for a different query or backend, fails closed (`-32602`) rather
+    than silently restarting from page 1.
   - On macOS, a mailbox read (INBOX, and since Parslee-ai/car-releases#93 any
     filed mailbox) comes from Mail's read-only local **Envelope
     Index** (the store `mail.mailboxes` reads counts from): the index query

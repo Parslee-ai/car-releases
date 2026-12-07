@@ -1,6 +1,6 @@
 {
   "name": "car",
-  "version": "0.68.0",
+  "version": "0.69.0",
   "description": "Common Agent Runtime — personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
   "author": {
     "name": "Parslee AI",

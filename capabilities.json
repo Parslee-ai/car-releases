@@ -773,6 +773,18 @@
       "description": "Show subscription usage, headroom, resets and bench state from the daemon"
     },
     {
+      "path": "acp",
+      "description": "Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests"
+    },
+    {
+      "path": "acp run",
+      "description": "Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then by you at the terminal"
+    },
+    {
+      "path": "acp serve",
+      "description": "Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as Zed and T3 Code"
+    },
+    {
       "path": "agent",
       "description": "Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install"
     },
@@ -899,6 +911,22 @@
     {
       "path": "auth token",
       "description": "Print the local daemon's token, for a raw HTTP or WebSocket client (`CAR_AUTH_TOKEN`, or a client's bearer field). The value is a full daemon credential: anything holding it acts as you. `car-mcp` and the SDKs read it themselves and need nothing. Refused inside a supervised agent, and when the daemon runs with `--no-auth`"
+    },
+    {
+      "path": "backup",
+      "description": "Create, verify, and restore encrypted backups of CAR state"
+    },
+    {
+      "path": "backup create",
+      "description": "Create an encrypted backup archive of `<CAR_HOME>` state and keychain secrets"
+    },
+    {
+      "path": "backup restore",
+      "description": "Verify and atomically restore a backup archive into `<CAR_HOME>`"
+    },
+    {
+      "path": "backup verify",
+      "description": "Decrypt, authenticate, and verify a backup archive without modifying disk state"
     },
     {
       "path": "beads",
@@ -2123,6 +2151,14 @@
     {
       "path": "session-end-hook",
       "description": "Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0"
+    },
+    {
+      "path": "session-permission-hook",
+      "description": "Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise"
+    },
+    {
+      "path": "session-signal-hook",
+      "description": "Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0"
     },
     {
       "path": "sessions",
@@ -5007,6 +5043,21 @@
         },
         {
           "method": "machine.resources",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "machine.session_turn_diff",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "machine.session_turns",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "machine.sessions",
           "documented": true,
           "role": "operator_only"
         }

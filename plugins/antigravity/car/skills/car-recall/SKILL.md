@@ -1,4 +1,3 @@
-{% raw %}
 ---
 name: car-recall
 description: Search CAR's durable graph memory
@@ -18,5 +17,3 @@ top hit as a weak match rather than relevant memory.
 
 If nothing comes back, say the memory is empty on that subject rather than
 implying the fact is false.
-
-{% endraw %}

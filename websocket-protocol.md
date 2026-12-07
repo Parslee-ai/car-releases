@@ -41,9 +41,11 @@ Default port `9100`. Each WebSocket connection is its own session — runtime st
 
 ## Protocol version
 
-The JSON-RPC surface carries a **wire protocol version** (`car-proto::PROTOCOL_VERSION`, currently `4`) that is **independent of the package semver** — it is bumped only on a backward-incompatible change to request/response shapes or method semantics, not on every release. Protocol v3 adds immutable model/catalog identity and capability-negotiated inference controls; the two identity capabilities are mandatory for bundled clients. Protocol v4 removed `selfheal.*` (any `selfheal.*` call is answered `-32601` `method removed; use heal.*`) and reshaped `heal.status`, merging the detector into [`heal.*`](websocket-protocol/heal.md#heal--the-self-healing-repair-loop); because the daemon no longer serves v3's methods, v3 left the range and `PROTOCOL_VERSION_MIN` rose to 4.
+The JSON-RPC surface carries a **wire protocol version** (`car-proto::PROTOCOL_VERSION`, currently `5`) that is **independent of the package semver** — it is bumped only on a backward-incompatible change to request/response shapes or method semantics, not on every release. Protocol v3 adds immutable model/catalog identity and capability-negotiated inference controls; the two identity capabilities are mandatory for bundled clients. Protocol v4 removed `selfheal.*` (any `selfheal.*` call is answered `-32601` `method removed; use heal.*`) and reshaped `heal.status`, merging the detector into [`heal.*`](websocket-protocol/heal.md#heal--the-self-healing-repair-loop); because the daemon no longer serves v3's methods, v3 left the range and `PROTOCOL_VERSION_MIN` rose to 4.
 
-Each side speaks a **range** of versions, `PROTOCOL_VERSION_MIN..=PROTOCOL_VERSION` (currently `4..=4`). Clients negotiate with `server.handshake`, run once after `session.auth` and before the main request loop. The client sends its newest version as `protocol_version` and, optionally, its oldest as `protocol_version_min`; the connection settles on the **highest version both ranges contain**, returned as the reply's `protocol_version`. A client that sends only `protocol_version` (every client before this rule, and the native hosts that ship inside CarHost) speaks exactly that one version, so it gets that version back or a refusal, as before. Only a range sharing no version with the daemon's is refused (`-32006`), and the refusal names both ranges and which side to update.
+Protocol v5 gives `collab.summary` a compact response and cursor pages (see [collaboration summaries](websocket-protocol/collab.md#collabsummary)). A connection negotiated to v4 retains the existing summary shape. The daemon and package clients continue to speak v4; upgraded native hosts require v5.
+
+Each side speaks a **range** of versions, `PROTOCOL_VERSION_MIN..=PROTOCOL_VERSION` (currently `4..=5`). Clients negotiate with `server.handshake`, run once after `session.auth` and before the main request loop. The client sends its newest version as `protocol_version` and, optionally, its oldest as `protocol_version_min`; the connection settles on the **highest version both ranges contain**, returned as the reply's `protocol_version`. A client that sends only `protocol_version` (every client before this rule, and the native hosts that ship inside CarHost) speaks exactly that one version, so it gets that version back or a refusal, as before. Only a range sharing no version with the daemon's is refused (`-32006`), and the refusal names both ranges and which side to update.
 
 ```json
 // → client request
@@ -1938,8 +1940,11 @@ headings added later are reachable from the namespace files and
 - <a id="fleetworkerset"></a>[`fleet.worker.set`](websocket-protocol/fleet.md#fleetworkerset)
 - <a id="machine"></a>[machine](websocket-protocol/machine.md#machine)
 - <a id="machineresources"></a>[`machine.resources`](websocket-protocol/machine.md#machineresources)
+- <a id="machinesessions"></a>[`machine.sessions`](websocket-protocol/machine.md#machinesessions)
 - <a id="machineleftovers"></a>[`machine.leftovers`](websocket-protocol/machine.md#machineleftovers)
 - <a id="machineleftoversremove"></a>[`machine.leftovers.remove`](websocket-protocol/machine.md#machineleftoversremove)
+- <a id="machinesession_turns"></a>[`machine.session_turns`](websocket-protocol/machine.md#machinesession_turns)
+- <a id="machinesession_turn_diff"></a>[`machine.session_turn_diff`](websocket-protocol/machine.md#machinesession_turn_diff)
 - <a id="machinecapacity"></a>[`machine.capacity`](websocket-protocol/machine.md#machinecapacity)
 - <a id="coder"></a>[coder](websocket-protocol/coder.md#coder)
 - <a id="coderstart"></a>[`coder.start`](websocket-protocol/coder.md#coderstart)

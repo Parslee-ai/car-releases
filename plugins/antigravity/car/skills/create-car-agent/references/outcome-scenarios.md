@@ -1,4 +1,3 @@
-{% raw %}
 # Outcome scenarios — how to write and grade them
 
 A scenario is a confirmable test of agent behavior, phrased as a goal plus an expected
@@ -93,5 +92,3 @@ Phrasing tests as outcomes (not "assert function X returns Y") keeps the test at
 CAR's `AgentOutcome` was built to express, and exactly what a human can judge when you
 show them the scenarios for confirmation in Step 2. The grading is deterministic, so the
 self-heal loop in Step 5 has an unambiguous signal.
-
-{% endraw %}

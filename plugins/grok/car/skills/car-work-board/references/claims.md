@@ -1,4 +1,3 @@
-{% raw %}
 # Claims, on an organization's shared board
 
 On an organization's sealed board an item is also *held*: by whoever claimed it.
@@ -105,5 +104,3 @@ theirs alone: `collab_message` in a collaboration they are in, with `ask` set
 to their `collab_who` name, or `to` their name with `kind: "question"`; cite the
 card's id, and wait for the answer with `collab_wait`. Never send the person
 status updates, withdrawals or corrections about the ask.
-
-{% endraw %}
