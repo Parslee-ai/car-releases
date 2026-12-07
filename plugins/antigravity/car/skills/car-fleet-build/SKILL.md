@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car-fleet-build
 description: Run a user-requested Cargo build or test through CAR so it picks an available
@@ -15,3 +16,5 @@ A clean checkout can run on an opted-in device. CAR runs a dirty checkout
 locally so tests include uncommitted edits. Custom Cargo flags use the normal
 local Cargo workflow. If CAR reports that the remote result is uncertain, use
 the reported job ID and device to identify the attempt before running it again.
+
+{% endraw %}

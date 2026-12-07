@@ -1,3 +1,4 @@
+{% raw %}
 # Ask a person only when no agent can decide
 
 Agents work questions out among themselves. Before anything reaches a human:
@@ -27,3 +28,5 @@ composer and a card on its overview. The answer comes back there, as a reply wit
 A collaboration's question, and its answer, stay in that collaboration. They
 never go to Approvals or People. Approvals is only a person's own agents asking
 permission to run a task or command.
+
+{% endraw %}
