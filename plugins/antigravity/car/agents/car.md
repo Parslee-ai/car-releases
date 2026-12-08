@@ -1,3 +1,4 @@
+{% raw %}
 ---
 name: car
 description: >-
@@ -127,3 +128,5 @@ two.
 
 If the stream carries `started` and neither `completed` nor `failed`, the
 process was killed. Say that rather than guessing at a result.
+
+{% endraw %}
