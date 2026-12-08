@@ -4,6 +4,18 @@
     <title>CAR Host Updates (Nightly)</title>
     <language>en</language>
             <item>
+                <title>Version 0.71.0-nightly.20261208.4</title>
+                <pubDate>Tue, 08 Dec 2026 17:19:51 +0000</pubDate>
+                <sparkle:version>20261208.4</sparkle:version>
+                <sparkle:shortVersionString>0.71.0-nightly.20261208.4</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>https://github.com/Parslee-ai/car-releases/releases/tag/v0.71.0-nightly.20261208.4</sparkle:releaseNotesLink>
+                <enclosure
+                    url="https://github.com/Parslee-ai/car-releases/releases/download/v0.71.0-nightly.20261208.4/CAR-Host-darwin-arm64.zip"
+                    type="application/octet-stream"
+                    sparkle:edSignature="pvqA095Fl4rqAtO3fQCOMWw1nOpKr7PVqZPar0KnfiuP21GXeRtr18niJMfKlurydAOK7pM0RFOJV2wzwlZEAg==" length="239110471" />
+            </item>
+            <item>
                 <title>Version 0.71.0-nightly.20261208.3</title>
                 <pubDate>Tue, 08 Dec 2026 15:26:22 +0000</pubDate>
                 <sparkle:version>20261208.3</sparkle:version>
