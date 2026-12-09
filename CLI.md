@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.69.0 (2026-12-07). Every subcommand the installed binary reports is
+> 0.71.0 (2026-12-09). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 105 top-level commands, 255 nested subcommands
+> 106 top-level commands, 265 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 105 subcommands spanning several different jobs:
+`car` is one binary with 106 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -37,9 +37,6 @@ without `CAR_BUILD_ID` keep the shorter `name version` form.
   plain-language descriptions; nothing extra to install.
 - [`car build`](#car-build) — build a runnable workflow from a
   natural-language goal.
-- [`car run-task`](#car-run-task) — headless entry point for external eval
-  harnesses: run a goal autonomously against stdio MCP tool servers, emitting
-  a JSONL transcript.
 
 ### Code
 
@@ -177,6 +174,7 @@ commands on a cadence via launchd / cron / schtasks).
 
 | Command | Description |
 |---|---|
+| [`car collab`](#car-collab) | Close your own collaboration asks by explicit act |
 | [`car beads`](#car-beads) | Git-backed work beads across enrolled repositories |
 | [`car info`](#car-info) | Show runtime and live machine state |
 | [`car conversation`](#car-conversation) | Inspect the owner's current question, waiting asks, and answer attributions |
@@ -188,7 +186,6 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car optimize`](#car-optimize) | Optimize a proposal (remove phantom dependencies) |
 | [`car replay`](#car-replay) | Replay an event journal and show reconstructed state |
 | [`car run-cancel`](#car-run-cancel) | Cancel one active CAR run and print its deterministic durable receipt |
-| [`car run-task`](#car-run-task) | Run a goal autonomously against stdio MCP tool servers, emitting a JSONL transcript. Headless entry point for external eval harnesses |
 | [`car tools`](#car-tools) | Invoke CAR's built-in runtime tools directly, in-process and without a daemon |
 | [`car code-task`](#car-code-task) | Run a coder session headlessly and IN THIS PROCESS: derive or accept an outcome contract, work in a git worktree until the runtime's own re-run of that contract is green, then deliver the result as a pull request |
 | [`car code-room`](#car-code-room) | Add a named native coder to one collaboration with a local model |
@@ -203,6 +200,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car backup`](#car-backup) | Create, verify, and restore encrypted backups of CAR state |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
+| [`car paid-inference`](#car-paid-inference) | Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task |
 | [`car daemon`](#car-daemon) | Start the daemon server (delegates to car-server binary) |
 | [`car concierge`](#car-concierge) | Your local models' concierge: what each model is doing, what it would change and what it did on its own. Without a subcommand, prints the facts (no model involved) |
 | [`car models`](#car-models) | Manage local inference models |
@@ -233,7 +231,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car session-signal-hook`](#car-session-signal-hook) | Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0 |
 | [`car session-permission-hook`](#car-session-permission-hook) | Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise |
 | [`car subagent-seat-hook`](#car-subagent-seat-hook) | Give each subagent of a coding-assistant session its own CAR identity. Wired by the CAR plugin as a Claude Code hook: before a collaboration tool call it records, under the call's id, who is making it (the session or one of its subagents), which tool and which arguments, and the collaboration server serves the call only on that record; a call it did not vouch for is refused there. When a subagent stops it removes that subagent's identity. Prints nothing on stdout. Exits 2, which blocks the call, when it cannot read the event it was handed; otherwise exits 0 |
-| [`car worktree`](#car-worktree) | Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true` |
+| [`car worktree`](#car-worktree) | Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, remove, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true` |
 | [`car acp`](#car-acp) | Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests |
 | [`car project`](#car-project) | Manage CAR-managed projects (a named, git-backed workspace CAR creates for you — no repo to pick) |
 | [`car parslee`](#car-parslee) | Parslee platform capabilities for the signed-in account (requires `car auth login`) |
@@ -288,6 +286,27 @@ commands on a cadence via launchd / cron / schtasks).
 ## Command reference
 
 Full `--help` output for every command, generated directly from the binary.
+
+### car collab
+
+```text
+```
+
+#### car collab close-asks
+
+```text
+Resolve or withdraw your own asks, returning one send receipt per entry
+
+Usage: car collab close-asks <--resolved <RESOLVED>...|--withdrawn <WITHDRAWN>...> <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --resolved <RESOLVED>...
+      --withdrawn <WITHDRAWN>...
+  -h, --help                      Print help
+```
 
 ### car beads
 
@@ -703,29 +722,6 @@ Options:
 
   -h, --help
           Print help
-```
-
-### car run-task
-
-```text
-Run a goal autonomously against stdio MCP tool servers, emitting a JSONL transcript. Headless entry
-point for external eval harnesses
-
-Usage: car run-task [OPTIONS] --goal-file <GOAL_FILE> --mcp-config <MCP_CONFIG> --transcript
-<TRANSCRIPT> --model <MODEL>
-
-Options:
-      --goal-file <GOAL_FILE>    File whose contents are the task instruction
-      --mcp-config <MCP_CONFIG>  JSON file listing the stdio MCP servers to expose as tools
-      --transcript <TRANSCRIPT>  Where to write the JSONL transcript
-      --eventlog <EVENTLOG>      Where to write the engine event journal (optional)
-      --max-turns <MAX_TURNS>    Hard cap on agent loop turns [default: 100]
-      --model <MODEL>            Inference model id (resolved by CAR's registry/router)
-      --resume                   Resume from a checkpoint next to the transcript if one exists
-      (survives a crash / SIGKILL / VM-host restart mid-run)
-      --gui-subagent             Route GUI (mcp_cua_*) tools through a delegate_gui sub-agent
-      instead of exposing them to the main model (also via CAR_RUNTASK_GUI_SUBAGENT=1)
-  -h, --help                     Print help
 ```
 
 ### car tools
@@ -1329,12 +1325,22 @@ Multi-device sync through Parslee
 Usage: car sync <COMMAND>
 
 Commands:
-  enable  Start syncing this machine through Parslee, end-to-end encrypted under your sync
+  enable   Start syncing this machine through Parslee, end-to-end encrypted under your sync
   passphrase, when its journal holds history recorded on this machine only (car#4209). That history
   stays on disk on this machine, but CAR no longer shows or syncs what is in it (knowledge,
   transcripts, coder conversations): Parslee sync starts this machine as a new device. Restart the
   daemon afterwards if it says so
-  help    Print this message or the help of the given subcommand(s)
+  join     Ask your other devices for your account's sync key and show this device's one-time code
+  (car#8766). Use it on a device signed in to Parslee that has no sync key yet, or one whose key the
+  others cannot read (an older sync passphrase). Type the code this prints on one of them with `car
+  sync approve`. Waits up to a minute and a half for the code
+  approve  Give this device's sync key to the device showing `code` (run `car sync join` there).
+  With no code, list the devices asking to join
+  decline  Drop a device's pending request to join your sync without answering it
+  devices  List the devices that sync your account
+  remove   Remove a device from your sync. Your other devices then move to a new sync key on their
+  own, so the removed device cannot read what they write next
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -1350,6 +1356,76 @@ conversations): Parslee sync starts this machine as a new device. Restart the da
 it says so
 
 Usage: car sync enable
+
+Options:
+  -h, --help  Print help
+```
+
+#### car sync join
+
+```text
+Ask your other devices for your account's sync key and show this device's one-time code (car#8766).
+Use it on a device signed in to Parslee that has no sync key yet, or one whose key the others cannot
+read (an older sync passphrase). Type the code this prints on one of them with `car sync approve`.
+Waits up to a minute and a half for the code
+
+Usage: car sync join
+
+Options:
+  -h, --help  Print help
+```
+
+#### car sync approve
+
+```text
+Give this device's sync key to the device showing `code` (run `car sync join` there). With no code,
+list the devices asking to join
+
+Usage: car sync approve [OPTIONS] [CODE]
+
+Arguments:
+  [CODE]  The six-digit code the joining device shows
+
+Options:
+      --device <DEVICE>  The asking device's id or key, when more than one device is asking
+  -h, --help             Print help
+```
+
+#### car sync decline
+
+```text
+Drop a device's pending request to join your sync without answering it
+
+Usage: car sync decline <DEVICE>
+
+Arguments:
+  <DEVICE>  The asking device's id or key, from `car sync approve`
+
+Options:
+  -h, --help  Print help
+```
+
+#### car sync devices
+
+```text
+List the devices that sync your account
+
+Usage: car sync devices
+
+Options:
+  -h, --help  Print help
+```
+
+#### car sync remove
+
+```text
+Remove a device from your sync. Your other devices then move to a new sync key on their own, so the
+removed device cannot read what they write next
+
+Usage: car sync remove <DEVICE>
+
+Arguments:
+  <DEVICE>  The device's name, key, or id from `car sync devices`
 
 Options:
   -h, --help  Print help
@@ -1799,6 +1875,58 @@ Options:
   -h, --help     Print help
 ```
 
+### car paid-inference
+
+```text
+Whether `car do` may use paid Parslee inference without asking a person first, when no local model,
+free route or subscription can run a task
+
+Usage: car paid-inference <COMMAND>
+
+Commands:
+  status  Say whether `car do` may use paid inference without asking
+  always  Let `car do` use paid Parslee inference without asking, whenever no free route can run a
+  task
+  ask     Make `car do` ask a person before every task that needs paid inference (the default)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car paid-inference status
+
+```text
+Say whether `car do` may use paid inference without asking
+
+Usage: car paid-inference status
+
+Options:
+  -h, --help  Print help
+```
+
+#### car paid-inference always
+
+```text
+Let `car do` use paid Parslee inference without asking, whenever no free route can run a task
+
+Usage: car paid-inference always
+
+Options:
+  -h, --help  Print help
+```
+
+#### car paid-inference ask
+
+```text
+Make `car do` ask a person before every task that needs paid inference (the default)
+
+Usage: car paid-inference ask
+
+Options:
+  -h, --help  Print help
+```
+
 ### car daemon
 
 ```text
@@ -1977,13 +2105,16 @@ Options:
 ```text
 Download a model
 
-Usage: car models pull <NAME>
+Usage: car models pull [OPTIONS] <NAME>
 
 Arguments:
   <NAME>  Model name (e.g., Qwen3-0.6B, Qwen3-1.7B)
 
 Options:
-  -h, --help  Print help
+      --with-runtime  For an image or video model, also install the pinned engine CAR runs it with
+      (CarHost's Set up button does the same). `car video` refuses an engine that is not the version
+      CAR expects
+  -h, --help          Print help
 ```
 
 #### car models resource-policy
@@ -3240,13 +3371,11 @@ Options:
           Working directory (default: current directory)
 
       --model <MODEL>
-          Inference model id. The default is `parslee/advisor`: the out-of-the-box agent runs on
-          Parslee inference through your Parslee account (`car auth login`), and that default is
-          never swapped for another model — signed out, a turn asks you to sign in instead of
-          quietly running somewhere else. Naming a model here (or setting CAR_DO_MODEL) is an
-          explicit choice and restores the adaptive behaviour for it, including the on-device last
-          resort — except when the Parslee account has no workspace yet, which ends the chain rather
-          than falling back, because no model on that account can serve
+          Inference model id, run exactly as named (CAR_DO_MODEL names one too). With none named,
+          car do takes the first route that works, in this order: a local tool-capable model that
+          fits this machine, a reviewed free OpenRouter route with quota left, a ChatGPT
+          subscription signed in here, and last paid Parslee inference, which runs only after a
+          person allows it (`car paid-inference`)
 
       --image <IMAGE>
           Docker image for the sandbox (default: python:3.11, which bundles git/gcc/curl). Ignored
@@ -3307,12 +3436,9 @@ Options:
           repaired too). Mutually exclusive with --response-format
 
       --strict-model
-          Use exactly the --model (or CAR_DO_MODEL) named, or fail. Without it `car do` substitutes
-          a usable tool-capable model when the named one is unavailable here (and says so); with it
-          a substitution is a startup error, and the inference layer will not fall back to an
-          on-device model on a remote failure either. Off by default: the substitution is the right
-          call for an interactive run. This flag only affects a model you name — the out-of-the-box
-          default is strict on its own and is never substituted
+          Make a model that cannot honor --response-format or --json-schema a startup error instead
+          of a warning. Every model car do runs is already pinned: a named model runs exactly as
+          named, and the default route never switches models mid-task
 
       --context-window <TOKENS>
           Bound the running conversation to this many tokens instead of the model's registry window
@@ -3522,8 +3648,8 @@ Options:
 
 ```text
 Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release,
-status, reclaim, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits
-.car/worktree-pool.toml with `enabled = true`
+status, reclaim, remove, clean, and `hook` for the CAR Claude Code plugin). Off until the repo
+commits .car/worktree-pool.toml with `enabled = true`
 
 Usage: car worktree <COMMAND>
 
@@ -3534,6 +3660,7 @@ Commands:
   status   Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is
   gone, since when), and this repo's other worktrees
   reclaim  Free leases whose holder process is gone (clean slots only, unless --archive-dirty)
+  remove   Delete one idle pool slot from disk, build output included
   clean    Find stale ad-hoc worktrees of this repo; archive, then remove them with --apply (dry run
   otherwise)
   hook     Claude Code's WorktreeCreate, WorktreeRemove and SubagentStop hook, wired by the CAR
@@ -3775,13 +3902,78 @@ Options:
       --repo <DIR>                   Any path inside the repository (default: the current directory)
       --archive-dirty                Also free dead holders' dirty slots: save the work first (tag
       `archive/wt/...` plus `<parent>/<repo>-archive/<name>/`), then reset the slot to a clean
-      detached base. A failed save leaves it as it is
+      detached base. A failed save leaves it as it is, and a slot with no lease is never touched
+      (see --archive-free)
       --archive-dirty-after <HOURS>  With --archive-dirty, save and free a dead holder's dirty slot
       only once nothing in it has changed for this many hours; a slot edited more recently stays
       leased. Without it, --archive-dirty acts at once
+      --archive-free <SLOT>          Save the work in this one slot that nobody leases (tag
+      `archive/wt/...` plus `<parent>/<repo>-archive/<name>/`), then reset it to a clean detached
+      base so acquire can use it again. Refused for a leased slot, one a process runs in, and any
+      folder that is not a slot of this pool; a failed save leaves it as it is. Nothing else is
+      reclaimed
       --base <REF>                   Reset archived slots to this ref (default: origin/HEAD's
       target, else origin/main; with no origin, the main checkout's branch or commit)
   -h, --help                         Print help
+
+Turn the pool on for a repo by committing .car/worktree-pool.toml with `enabled = true`.
+
+Environment:
+  WT_POOL_OWNER    who holds the lease (default: CLAUDE_CODE_SESSION_ID)
+  WT_POOL_PID      a process that lives as long as the work; the lease dies with it
+                   (default: CLAUDE_PID). Not the pid of a one-off shell.
+  WT_POOL_OFFLINE  1 = never fetch; use the refs already here (same as --offline)
+  WT_POOL_HOOK_WAIT
+                   minutes `hook` waits for a slot when the pool is full (default 10)
+
+Per-machine git config: wtpool.size (default 6; re-read while an acquire
+waits), wtpool.dir (default <parent>/<repo>-pool), wtpool.prepare (overrides
+the file's `prepare`), wtpool.idleMinutes (default 30; WT_POOL_IDLE_MINUTES
+overrides): how long a slot sits with no edit and no new lease before it can be
+freed while its holder lives. Acquiring your branch again renews its lease.
+
+A slot whose work is merged into the base, clean and idle that long is freed by
+any reclaim. When every slot is leased, an acquire also takes one slot, the
+longest idle first, whose work is clean, idle that long and pushed: every commit
+is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
+A slot with an unpushed commit, an uncommitted change, a stash from its branch
+or a process running in it is never taken. Nothing is lost: the branch and the
+slot's build output stay, apart from the paths the repo's release_clears lists,
+which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
+its
+holder's next acquire of it says what happened.
+
+Exit codes:
+  0  done
+  2  error or refusal (the reason is on stderr)
+  3  every slot is leased (acquire): wait (--wait), reclaim, or ask a holder to
+     release. Do not fall back to `git worktree add`.
+```
+
+#### car worktree remove
+
+```text
+Delete one idle pool slot from disk, build output included
+
+Refused for a slot that is leased (even to a holder that is gone: run reclaim first), one a process
+runs in, one with uncommitted, untracked or non-build ignored files or an unfinished operation, one
+on a branch with no configured upstream (a remote branch of the same name is not enough) or with a
+commit its upstream lacks, one whose detached HEAD holds a commit no remote branch has, a symbolic
+link, and any folder that is not a slot of this repository's pool or that git does not list as a
+worktree. Its branch and the pool size stay; an acquire recreates the slot when it needs one.
+
+Usage: car worktree remove [OPTIONS] <SLOT>
+
+Arguments:
+  <SLOT>
+          The slot to delete, for example `<parent>/<repo>-pool/slot-3`
+
+Options:
+      --repo <DIR>
+          Any path inside the repository (default: the current directory)
+
+  -h, --help
+          Print help (see a summary with '-h')
 
 Turn the pool on for a repo by committing .car/worktree-pool.toml with `enabled = true`.
 
@@ -3956,7 +4148,7 @@ Usage: car acp <COMMAND>
 
 Commands:
   run    Run a task through an ACP agent, with its permission requests decided by CAR's policy rules
-  and then by you at the terminal
+  and then by you, at the terminal or, with no terminal, in CarHost and on your phone
   serve  Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as
   Zed and T3 Code
   help   Print this message or the help of the given subcommand(s)
@@ -3969,7 +4161,7 @@ Options:
 
 ```text
 Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then
-by you at the terminal.
+by you, at the terminal or, with no terminal, in CarHost and on your phone.
 
 The agent command follows `--`, for example `car acp run "fix the failing test" -- grok agent stdio`
 or `car acp run "..." -- kiro-cli acp`. An agent configured to approve its own tool calls never
@@ -4006,8 +4198,11 @@ Options:
 
 Every permission request is decided by CAR: a call the policy rules in .car/policies deny is
 refused, and any other call is shown at the terminal for you to approve once. With no terminal,
-every request is refused. CAR never selects an agent's "allow always" option. A call the policy
-rules deny cancels the turn even when the agent did not ask, though the call may already have run.
+a command or a web address goes to the CAR daemon's approval queue: CarHost lists it and your
+phone is asked, with the agent, folder, branch and the exact command or address. Any other call,
+or a run with no daemon to ask, is refused. A request nobody answers before --timeout is refused.
+CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
+turn even when the agent did not ask, though the call may already have run.
 
 Exit status: 0 when the agent ended its turn, 1 when it stopped for another reason (cancelled,
 refusal, max_tokens, max_turn_requests), 2 when the run could not start or failed.
@@ -4152,7 +4347,9 @@ Commands:
   publish   Register your flagship assistant as your agent in Parslee, in every organization you
   belong to, and publish what it can do there
   create    Create a custom agent account in a Parslee organization and register an externally
-  generated Ed25519 public key for it
+  generated Ed25519 public key for it. When you already registered an active custom agent with this
+  name in this organization, the key is registered for that agent instead of creating another, so
+  rerunning a command whose key registration failed finishes it
   where     Show where a declarative or supervised agent's files live
   external  Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which
   binary each resolved to, and whether it can actually run
@@ -4244,7 +4441,9 @@ Options:
 
 ```text
 Create a custom agent account in a Parslee organization and register an externally generated Ed25519
-public key for it
+public key for it. When you already registered an active custom agent with this name in this
+organization, the key is registered for that agent instead of creating another, so rerunning a
+command whose key registration failed finishes it
 
 Usage: car agent create [OPTIONS] --org <ORG> --name <NAME> --public-key <PUBLIC_KEY>
 
@@ -4572,8 +4771,8 @@ Options:
       parslee-car]
       --callback-port <CALLBACK_PORT>  Local callback port. The backend must allow this exact
       redirect URI [default: 53682]
-      --provider <PROVIDER>            Provider (`openai-codex`) or Parslee hint (`microsoft` or
-      `google`)
+      --provider <PROVIDER>            Provider (`openai-codex` for ChatGPT, or an optional Parslee
+      OAuth provider slug such as `microsoft` or `google`; omit to use Parslee's provider chooser)
       --no-browser                     OpenAI Codex only: sign in with a device code on another
       device instead of opening a browser
       --add                            Add a second Parslee login alongside the current one (forces

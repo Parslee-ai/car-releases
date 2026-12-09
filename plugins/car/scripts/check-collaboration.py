@@ -25,7 +25,7 @@ SCHEMAS = {
     "lattice_lane_check_in": ({"project":"string", "lease":"object"}, ["project", "lease"]),
     "lattice_lane_release": ({"project":"string", "lease":"object"}, ["project", "lease"]),
     "lattice_wait": ({"message_id":"string", "timeout_secs":"integer", "answer_token":"string"}, ["message_id"]),
-    "board_list": ({"project":"string", "state":"string", "kind":"string", "mine":"boolean", "related_to":"string", "include_closed":"boolean", "ready":"boolean", "limit":"integer"}, []),
+    "board_list": ({"project":"string", "state":"string", "kind":"string", "mine":"boolean", "related_to":"string", "include_closed":"boolean", "ready":"boolean", "limit":"integer", "cursor":"string"}, []),
     "board_upsert": ({"id":"string", "project":"string", "title":"string", "kind":"string", "state":"string", "waiting_on":["string", "null"], "refs":"object", "note":["string", "null"], "description":["string", "null"], "labels":"array", "blocked_by":"array", "collaboration":"string"}, []),
     "board_transition": ({"id":"string", "state":"string", "note":["string", "null"], "waiting_on":["string", "null"]}, ["id", "state"]),
     "board_comment": ({"id":"string", "body":"string", "review":"object"}, ["id"]),
@@ -38,7 +38,8 @@ SCHEMAS = {
     "board_accept": ({"id":"string"}, ["id"]),
     "board_decline": ({"id":"string"}, ["id"]),
     "collab_who": ({}, []),
-    "collab_message": ({"to":"string", "collaboration":"string", "body":"string", "kind":"string", "options":"array", "in_reply_to":"string", "ask":"string", "client_id":"string", "attachment":"object", "surface":"array"}, []),
+    "collab_close_asks": ({"collaboration":"string", "close":"array"}, ["collaboration", "close"]),
+    "collab_message": ({"to":"string", "collaboration":"string", "body":"string", "kind":"string", "options":"array", "in_reply_to":"string", "ask":"string", "client_id":"string", "attachment":"object", "surface":"array", "terms":"object", "resolve_own_ask":"boolean"}, []),
     "collab_read": ({"with":"string", "collaboration":"string", "limit":"integer"}, []),
     "collab_ack": ({"receipt":"string", "ids":"array"}, ["receipt"]),
     "collab_wait": ({"with":"string", "collaboration":"string", "timeout_ms":"integer"}, []),
@@ -133,7 +134,7 @@ def validate_schema(tool: dict) -> None:
         raise ValueError("candidate board_upsert has an incompatible refs shape")
     if name.startswith("board_") and name not in {"board_list", "board_history"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
-    if name in {"collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round"} and tool["annotations"].get("readOnlyHint") is not False:
+    if name in {"collab_close_asks", "collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
     if name == "lattice_wait" and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError("candidate incorrectly declares reply consumption read-only")

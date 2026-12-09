@@ -37,6 +37,7 @@ Before you start a ticket, branch or PR, check it:
   those it created that nobody holds. Several of your own sessions
   may share one account: `last_writer_is_you` says whether the latest change
   was this session's, and `updated_by` names the session driving it.
+- A reply lists `count` of `total`; pass `next_cursor` back as `cursor` for more.
 
 **Finish incomplete, stale, or abandoned work first.** A `stale` item is one nobody has touched in a day whose session is gone, and any unowned (`free to take`) `waiting`, `in_progress`, or `review` item is work on the floor. Before starting any new ticket, branch, or feature, check `board_list ready=true` and aggressively claim (`board_claim`) and complete what is already incomplete, stale, or abandoned — finish unbuilt approved handoffs, run overdue verification, or verify against `main` and transition already-shipped items to `done` with commit/PR evidence. Do not start new work while old work sits abandoned on the floor.
 

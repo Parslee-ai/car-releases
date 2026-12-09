@@ -1,4 +1,3 @@
-{% raw %}
 # CAR for Antigravity
 
 Native Antigravity plugin packaging CAR's durable graph memory, policy guard,
@@ -69,5 +68,3 @@ agy plugin validate ./plugins/antigravity/car --strict
 Alternatively, `agy plugin install ./plugins/car` imports the Claude Code plugin
 bundle directly, though `PreInvocation` hooks are only active in the native
 `plugins/antigravity/car` package.
-
-{% endraw %}

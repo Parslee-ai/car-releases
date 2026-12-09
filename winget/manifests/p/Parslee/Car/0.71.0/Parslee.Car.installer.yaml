@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: Parslee.Car
+PackageVersion: 0.71.0
+InstallerType: zip
+NestedInstallerType: portable
+Commands:
+  - car
+  - car-server
+  - car-memgine-eval
+  - car-mcp
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Parslee-ai/car-releases/releases/download/v0.71.0/car-win32-x64-msvc.zip
+    InstallerSha256: A4D404CA3A62A1A15BEA64C3F1CCDDE6F088D1074848414F7EEF1A52D6FDBAB1
+    NestedInstallerFiles:
+      - RelativeFilePath: car.exe
+        PortableCommandAlias: car
+      - RelativeFilePath: car-server.exe
+        PortableCommandAlias: car-server
+      - RelativeFilePath: car-memgine-eval.exe
+        PortableCommandAlias: car-memgine-eval
+      - RelativeFilePath: car-mcp.exe
+        PortableCommandAlias: car-mcp
+ReleaseDate: 2026-12-08
+ManifestType: installer
+ManifestVersion: 1.6.0

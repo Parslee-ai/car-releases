@@ -36,23 +36,25 @@ only. Windows aarch64 is pending.
 
 ### What each nightly runs on Linux
 
-Every nightly runs these install tests against the files it published to this
-repository. The container tests start from a stock image and add only the
-ALSA and D-Bus libraries listed above.
+Every nightly that builds Linux runs these startup tests against the files it
+published to this repository, and marks the Linux files ready only when they
+pass. The container tests start from a stock image and add only the ALSA and
+D-Bus libraries listed above.
 
 | Test | Distribution | Architecture | What it runs |
 |------|--------------|--------------|--------------|
-| `smoke-install` (npm) | Ubuntu (`ubuntu-latest` runner, 24.04 today) | x64 | `npm install car-runtime`, which loads `car-runtime.linux-x64-gnu.node`, and `car-server --help` from `car-server-linux-x64-gnu` |
-| `smoke-install` (pip) | Ubuntu (`ubuntu-latest` runner, 24.04 today) | x64 | `pip install car-runtime` from the `manylinux_2_28_x86_64` wheel, then `import car_runtime` |
-| `smoke-install` (pip) | Ubuntu (`ubuntu-24.04-arm` runner) | arm64 | `pip install car-runtime` from the `manylinux_2_28_aarch64` wheel, then `import car_runtime` |
 | `smoke-linux-archives` | Ubuntu 24.04 (`ubuntu:24.04` container) | x64 | `car --version` and `car-server --version` from `car-linux-x64-gnu.tar.gz`, and `car-server-linux-x64-gnu --version` |
 | `smoke-linux-archives` | Ubuntu 24.04 (`ubuntu:24.04` container) | arm64, **emulated** | the same three commands for `car-linux-arm64-gnu.tar.gz` and `car-server-linux-arm64-gnu` |
 | `smoke-linux-archives` | Debian 13 (`node:22-trixie` container) | arm64, **emulated** | loads `car-runtime.linux-arm64-gnu.node` with `require()` and reads `clientVersion()` |
 
 `smoke-linux-archives` checks every reported version against the release tag
-and its build ID. It is a new test and gates nothing: a failure turns the
-nightly's run red, but does not hold back publication, a platform's catch-up
-or a stable promotion.
+and its build ID. A nightly whose Linux smoke fails is not promotable.
+
+After a stable release is published to PyPI and npm, an install check runs
+`pip install car-runtime` and `import car_runtime` on Ubuntu x64 and arm64,
+macOS and Windows, and `npm install car-runtime` plus `car-server --help` on
+all but Ubuntu arm64. It reports a registry problem; it does not hold back the
+release.
 
 The arm64 rows run under QEMU emulation on an x64 runner, not on arm hardware.
 They show that the files load and start on an arm64 Linux userland, not that
@@ -68,17 +70,15 @@ stable is covered by the nightly it came from.
 
 | Test | Runner | What it runs |
 |------|--------|--------------|
-| `smoke-install` (npm) | `windows-latest` | `npm install car-runtime`, which loads `car-runtime.win32-x64-msvc.node` |
-| `smoke-install` (pip) | `windows-latest` | `pip install car-runtime` from the `win_amd64` wheel, then `import car_runtime` |
 | `smoke-windows-archives` | `windows-latest` | `car.exe --version` and `car-server.exe --version` from `car-win32-x64-msvc.zip`, and `car-server-win32-x64-msvc.exe --version` |
 | `smoke-windows-installer` | `windows-latest` | installs `CAR-setup-x64.exe` silently, starts `car-tray.exe`, waits for the daemon on 9100, runs the CLI against it, and checks the Apps & Features version |
 
-`smoke-windows-archives` and `smoke-windows-installer` check every reported
-version against the release tag (and its build ID, for the binaries). Both are
-optional and gate nothing: a failure turns the nightly's run red, but does not
-hold back publication, Windows catch-up or a stable promotion. A promoted
-stable's installer is rebuilt with the stable version, and the promotion
-installs it and fails unless Apps & Features shows that version.
+Both check every reported version against the release tag (and its build ID,
+for the binaries), and the Windows files are marked ready only when both pass:
+a nightly whose Windows smoke fails is not promotable. A promoted stable's
+installer is rebuilt with the stable version, and the promotion installs it and
+fails unless Apps & Features shows that version. The stable install check above
+also covers pip and npm on Windows.
 
 ## Packages
 

@@ -24,6 +24,20 @@ missing API keys and transport failures do not request a Parslee sign-in based
 on their message text. This does not change routing, consumer grants or the
 JSON-RPC error shape.
 
+**Borrowed from your other Mac.** When a buffered `infer` names a local model
+(`model` or `model_id`) that this device's admission refuses for lack of
+memory, CAR asks the owner's other devices instead of failing: one that has
+the model's weights on its disk, room for it and is not overloaded serves it,
+preferring one with the model already loaded, then a Thunderbolt link. The
+result then carries `served_by: { device, link: "thunderbolt" | "lan",
+sentence }`, for example "Using Maximum Effort's GPU over Thunderbolt.". The
+request and answer are sealed end to end, the serving Mac runs it local-only
+from weights already on its disk (it never downloads, never calls a paid
+route and never borrows again), and it stays awake until the request ends.
+When no device can serve it, the error is the local refusal followed by why
+each device declined. Only the owner's own devices take part (see
+`car/fleetInfer` in the fleet reference). `infer_stream` borrows the same way; a borrowed stream delivers the answer as one `text` event and one `usage` event rather than token by token, and its result carries `served_by` too. When no single device can hold the model, CAR splits it across this Mac and the owner's other Macs that hold the same weights and are joined to it by a Thunderbolt cable (never over Wi-Fi), each holding a share of the layers under its own allocation; `served_by.sentence` then reads, for example, "Split across this Mac and Maximum Effort over Thunderbolt." (see `car/fleetSplitRank`). A model one Mac can hold is never split, and a model family MLX cannot split is refused with that reason.
+
 For a buffered `infer` call, pass `explain_route: true` to include the
 optional `routing_reason` in the result when the daemon recorded the
 selection of the model that answered. A result obtained by fallback uses
@@ -214,7 +228,7 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
   (NAPI/PyO3) returns this same JSON as a string and takes an optional
   `intentJson` / `intent_json` carrying the same `IntentHint`.
 - `routing_exclusions` reports the same bounded availability evidence as `infer` with `explain_route`. Each row contains the skipped catalog lane, the reason, and the reset or cooldown end in Unix seconds when known. Reviewed OpenRouter free lanes can be skipped for a missing credential, an unverified endpoint, unavailable quota evidence, or exhaustion. Automatic preferred free lanes use the same quota checks. A preview does not reserve a request or initiate a provider quota read.
-- `price_preview` describes the selected route from the same catalog snapshot. Its `kind` is `on_device`, `subscription`, `open_router_free`, `catalog`, `provider_reports`, or `unknown`. An exact reviewed OpenRouter free route includes its observed automatic-routing `quota` state. Catalog pricing includes base token rates and any prompt-size tiers. For a direct `openrouter/*` route, the rates come from OpenRouter's public `/models` list when CAR fetched it in the last five minutes, and `openrouter_as_of` gives the fetch time. Without a current fetch, or for a row whose listed price is missing or malformed, the rates are CAR's catalog rates and `openrouter_as_of` is omitted. A fetch never prices a route at $0 unless OpenRouter lists every charge for it as zero. The reviewed `:free` routes keep their separate per-provider check. The preview does not grant dispatch authorization. `car models route --json` includes the full decision and the preview source. Text output shows the first five fallback IDs.
+- `price_preview` describes the selected route from the same catalog snapshot. Its `kind` is `on_device`, `subscription`, `open_router_free`, `catalog`, `provider_reports`, or `unknown`. An exact reviewed OpenRouter free route includes its observed automatic-routing `quota` state. Catalog pricing includes base token rates and any prompt-size tiers. For a direct `openrouter/*` route, the rates come from OpenRouter's public `/models` list when CAR fetched it in the last five minutes, and `openrouter_as_of` gives the fetch time. Without a current fetch, or for a row whose listed price is missing or malformed, the rates are CAR's catalog rates and `openrouter_as_of` is omitted. A fetch never prices a route at $0 unless OpenRouter lists every charge for it as zero. The reviewed `:free` routes keep their separate per-provider check. For a `parslee/*` route, the rates are the debit prices Parslee publishes at `GET /api/v1/orgs/{orgId}/inference/models`, converted to dollars at the highest per-pool-token price in Parslee's public plan list, and `parslee_as_of` gives the as-of time Parslee publishes for that price. CAR fetches them after a Parslee call has resolved the signed-in account, at most every ten minutes, and uses a fetch for an hour. Without a current fetch, or for a row Parslee leaves unpriced, the rates are CAR's catalog rates and `parslee_as_of` is omitted; a Parslee route is never priced at $0. The preview does not grant dispatch authorization. `car models route --json` includes the full decision and the preview source. Text output shows the first five fallback IDs.
 - **Where `reliability` and `score` come from.** `reliability` is a quality
   estimate in `[0, 1]`: a per-model *prior* from the catalog, shrunk toward
   the model's observed quality EMA as graded evidence accumulates.

@@ -98,8 +98,9 @@
 #### `mail.messages`
 - **Params** (the params object *is* the `MessageQuery`; every field defaults):
   `{ account_ids?: string[], mailbox?: string | null, limit?: number (maximum
-  `500`), since?: string (RFC3339), until?: string (RFC3339), cursor?: string,
-  include_body?: boolean, all_mailboxes?: boolean, timeout_ms?: number,
+  `500`), since?: string (RFC3339), until?: string (RFC3339),
+  include_undated?: boolean, cursor?: string, include_body?: boolean,
+  all_mailboxes?: boolean, preserve_duplicates?: boolean, timeout_ms?: number,
   shared_mailbox?: string }`
 - **Shared mailboxes** (Microsoft Graph backend, Windows and Linux):
   `shared_mailbox` reads a mailbox the signed-in Microsoft 365 account has
@@ -117,14 +118,15 @@
   unresolved?: UnresolvedMailbox[], has_more: boolean, next_cursor?: string }`
   where `MessageSummary` is `{ id, message_id: string | null, account_id,
   mailbox, subject?, sender?, recipients: string[], cc: string[],
-  date_received?, read, preview?, body?, body_unavailable?: string }` and
+  date_received?, read, preview?, body?, body_truncated?: boolean,
+  body_unavailable?: string }` and
   `UnresolvedMailbox` is `{ account_id, mailbox: string | null, reason,
   timed_out: boolean }`
 - **Errors**: a Mail.app read that does not finish within its bound fails
   with error code `timeout` (not `backend`); passing both `mailbox` and
   `all_mailboxes: true`, passing `until` earlier than `since`, or passing a
-  malformed, unsupported-version, wrong-backend, or mismatched-query `cursor`
-  is invalid params (`-32602`).
+  malformed, tampered, legacy unsigned (`mailcur:v1:`), unsupported-version,
+  wrong-backend, or mismatched-query `cursor` is invalid params (`-32602`).
 - **Access**: requires the daemon auth token when daemon authentication is
   enabled. It is **not** in the default approval-transport gate. On macOS the
   Mail.app backend uses the daemon process's Mail Automation permission.
@@ -142,10 +144,11 @@
   - `all_mailboxes: true` reads every mailbox of the selected accounts in one
     call (with `mailbox` unset), merged newest first **inside the backend**, so
     the ordering is global rather than "whichever mailboxes were visited
-    first", and deduped by `message_id` within each account (a Gmail message
-    in INBOX and under a label is one row, kept with the newest copy; the same
-    `message_id` in two accounts, such as a message sent from one to the
-    other, is one row per account). On macOS every mailbox the
+    first", and deduped by `message_id` within each account unless
+    `preserve_duplicates: true` is passed (a Gmail message in INBOX and
+    under a label is one row; the same message in two accounts is two; with
+    `preserve_duplicates: true`, distinct physical copies sharing a
+    `message_id` within an account are all preserved). On macOS every mailbox the
     Envelope Index can place is read by one index query bounded by `limit`;
     the rest (all of them without Full Disk Access) go through Apple Events one
     mailbox at a time, smallest first when Mail's counts are known. No mailbox
@@ -190,20 +193,27 @@
     `date_received < until`) form the half-open window `[since, until)` and
     are applied **before** `limit`, so adjacent periods tile without
     double-counting at the boundary and a narrow window still returns the
-    newest `limit` matches. Passing `until < since` is rejected before any
+    newest `limit` matches. By default dateless rows are excluded when `since`
+    or `until` is set; set `include_undated: true` to retain dateless rows
+    alongside the dated window. When `include_body` returns a body that was cut
+    off at the listing body cap, `body_truncated` is `true` (omitted when
+    `false`). Passing `until < since` is rejected before any
     backend call.
   - **Pagination and explicit completeness**: `has_more` is always present
     (`false` when the listing is exhausted — including an exact-`limit` final
     page — and `true` whenever at least one additional matching row exists
     beyond this page). When `has_more` is `true`, `next_cursor` carries an
-    opaque, versioned continuation token bound to the query parameters
-    (`account_ids`, `mailbox`, `all_mailboxes`, `since`, `until`, and
-    `shared_mailbox`); pass it back as `cursor` with the same query to walk the
-    next page without dropping or duplicating rows across equal-timestamp
-    boundaries. On the final page (`has_more: false`) and on unavailable
-    listings, `next_cursor` is omitted. A malformed or oversized cursor, or one
-    issued for a different query or backend, fails closed (`-32602`) rather
-    than silently restarting from page 1.
+    opaque, integrity-protected continuation token (`mailcur:v2:`) bound to the
+    query parameters (`account_ids`, `mailbox`, `all_mailboxes`, `since`,
+    `until`, `include_undated`, `preserve_duplicates`, and `shared_mailbox`) and authenticated with an HMAC-SHA256 tag
+    under the local daemon key (`mail-cursor.key`); pass it back as `cursor`
+    with the same query to walk the next page without dropping or duplicating
+    rows across equal-timestamp boundaries. On the final page
+    (`has_more: false`) and on unavailable listings, `next_cursor` is omitted.
+    A malformed, oversized, tampered, altered, or legacy unsigned
+    (`mailcur:v1:`) cursor, or one issued for a different query, key, or
+    backend, fails closed (`-32602`) rather than silently skipping messages or
+    restarting from page 1.
   - On macOS, a mailbox read (INBOX, and since Parslee-ai/car-releases#93 any
     filed mailbox) comes from Mail's read-only local **Envelope
     Index** (the store `mail.mailboxes` reads counts from): the index query

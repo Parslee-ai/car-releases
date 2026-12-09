@@ -227,8 +227,19 @@ file is reported and left as it is.
   closed (`cancelled`), its intake state (enrollment, any open pass and its
   lease, queued offers, receipts, ledger entries, audits, stalls, and pass
   metadata) is durably purged even if it was never enrolled (the pending purge
-  is recorded atomically with the retirement in `channels.json` and flushed on
-  startup and before subsequent channel or intake operations if interrupted),
+  is recorded atomically with the retirement in `channels.json`, any open pass
+  lease is persisted in `intake.json`'s `pending_lease_releases` with its
+  originating coordinator authority and TTL-safe `release_after_ms` bound until
+  that matching coordinator confirms release or absence — or, for any queued
+  sync lease release (matching, mismatched, local-fallback, or pre-upgrade
+  untagged), until `now_ms >= release_after_ms` when the remote lease TTL has
+  guaranteed expired without requiring the remote relay to be reachable — local
+  leases release and acknowledge first while remote leases run
+  concurrently outside channel/intake/sync locks with per-lease durable
+  acknowledgement and target-only waiting, and a coordinator or lease-release
+  failure returns an error for the affected source while keeping both retry
+  markers intact without blocking unrelated channels' sweeps, events, or intake
+  passes),
   and `retired` records when and by whom it was named, when it was retired, and
   `reason: "caller"`. Connector state is untouched.
 

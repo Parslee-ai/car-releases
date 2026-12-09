@@ -307,12 +307,12 @@ Clients that require this exact override surface must include `permissions.agent
 #### `image.generate`
 - **Params**: `GenerateImageRequest { prompt: string, model?: string, width?, height?, steps?, guidance?, seed?, output_path?, ... }`. Mirrors `InferenceEngine::generate_image` field-for-field.
 - **Returns**: `GenerateImageResult { image_path: string, model_used, latency_ms, ... }`
-- The CLI's `car image …` routes through this method first and falls back to an in-process engine only when the daemon is unreachable (Parslee-ai/car#186). Shares the same admission gate as `infer` / `video.generate` so concurrent image bursts can't smuggle around the concurrency cap.
+- The CLI's `car image …` routes through this method first and falls back to an in-process engine only when the daemon never received the request (Parslee-ai/car#186, car#8796). Shares the same admission gate as `infer` / `video.generate` so concurrent image bursts can't smuggle around the concurrency cap.
 
 #### `video.generate`
 - **Params**: `GenerateVideoRequest { prompt: string, model?: string, width?, height?, num_frames?, steps?, guidance?, seed?, fps?, output_path?, format?, image_path?, video_path?, audio_path?, audio_passthrough: boolean, mode?: VideoMode, ... }`. `VideoMode` is one of `t2v | i2v | audio_video | audio_ref_video | extend | retake`; inferred from inputs when unset.
 - **Returns**: `GenerateVideoResult { video_path: string, model_used, latency_ms, ... }`
-- **`audio_passthrough` gate (Parslee-ai/car#185)**: when `audio_path` is set AND the resolved mode is `audio_ref_video`, the request MUST also set `audio_passthrough: true` to acknowledge the muxing-only behavior. No in-tree backend currently conditions video generation on audio bytes (tracked at [Parslee-ai/car#130]). Requests that omit the opt-in fail with a clear error rather than silently producing text-only video. The CLI's `car video --audio-mux <path>` flag sets `audio_passthrough: true` implicitly; raw JSON-RPC callers set the field directly.
+- **Audio-to-video.** With `audio_path` set, `mode: audio_ref_video` and `audio_passthrough: false`, the LTX engine runs `a2v`: the video is conditioned on the audio, and `image_path`, when given, anchors the first frame. `a2v` is two-stage, so before the render starts CAR fetches the stage-2 files the installed LTX package lacks (the distilled transformer and the spatial upscaler) through its own downloader, and fails at once when it cannot, rather than after the first stage (car#8796). With `audio_passthrough: true` the audio is only muxed into the result; the CLI's `car video --audio-mux <path>` sets it.
 - Mirrors the in-process `InferenceEngine::generate_video` shape so the CLI (which previously constructed an in-process engine — a v0.7 holdover) can route through the daemon and inherit its admission gate.
 
 #### `embed`

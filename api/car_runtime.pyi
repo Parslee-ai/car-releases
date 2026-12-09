@@ -5116,8 +5116,14 @@ class HostClient:
     def fleet_sessions(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.sessions`.
 
+    def host_fixes(self, params_json: str) -> str: ...
+    # Generated host wrapper for `host.fixes`.
+
     def intake_await(self, params_json: str) -> str: ...
     # Generated host wrapper for `intake.await`.
+
+    def intake_read_entry(self, params_json: str) -> str: ...
+    # Generated host wrapper for `intake.read_entry`.
 
     def intake_start(self, params_json: str) -> str: ...
     # Generated host wrapper for `intake.start`.
@@ -5233,6 +5239,9 @@ class HostClient:
     def machine_leftovers_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.leftovers.remove`.
 
+    def machine_session_disposition(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.session_disposition`.
+
     def machine_session_turn_diff(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.session_turn_diff`.
 
@@ -5335,11 +5344,29 @@ class HostClient:
     def spend_set_limit(self, params_json: str) -> str: ...
     # Generated host wrapper for `spend.set_limit`.
 
+    def sync_approve_join(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.approve_join`.
+
     def sync_chat_model_set(self, params_json: str) -> str: ...
     # Generated host wrapper for `sync.chat_model.set`.
 
+    def sync_decline_join(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.decline_join`.
+
+    def sync_devices(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.devices`.
+
     def sync_enable_remote(self, params_json: str) -> str: ...
     # Generated host wrapper for `sync.enable_remote`.
+
+    def sync_join_start(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.join_start`.
+
+    def sync_join_status(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.join_status`.
+
+    def sync_remove_device(self, params_json: str) -> str: ...
+    # Generated host wrapper for `sync.remove_device`.
 
     def tasks_schedule(self, params_json: str) -> str: ...
     # Generated host wrapper for `tasks.schedule`.
@@ -6409,7 +6436,7 @@ def list_os_schedules() -> str:
 def reconcile_os_schedules() -> str:
     """Reap orphaned OS-level schedules — uninstall every CAR-managed launchd/cron
     entry whose task is gone from ``~/.car/tasks/`` or whose trigger is no longer
-    schedulable. Returns the reconcile report ``{ removed, kept, errors, reinstalled }`` (``reinstalled``: durable command schedules moved onto the run recorder)."""
+    schedulable. Returns the reconcile report ``{ removed, kept, errors, reinstalled, refreshed, deferred }`` (``reinstalled``: durable command schedules moved onto the run recorder; ``refreshed``: recorded launchd jobs reinstalled for the ``car`` binary they now launch; ``deferred``: jobs due that refresh that were running, left for the next reconcile)."""
 
 
 def suggest_schedule(phrase: str, timezone: Optional[str] = None) -> str:
@@ -7286,7 +7313,7 @@ def agents_tail_log(
 # alongside ``agents.invoke_external``. Wire shape::
 #
 #   {
-#     "id": "claude-code" | "codex" | "gemini" | "mini-swe-agent",
+#     "id": "claude-code" | "codex" | "gemini" | "grok" | "mini-swe-agent",
 #     "display_name": "Claude Code" | ...,
 #     "binary_path": "/usr/local/bin/claude",
 #     "version": "1.0.51" | null,
@@ -7358,7 +7385,12 @@ def agents_invoke_external(
     """Per-task invocation of an external CLI agent (Phase 2 stage 3).
 
     ``id`` selects the adapter (``"claude-code"``, ``"codex"``,
-    ``"gemini"``, ``"mini-swe-agent"``). ``"mini-swe-agent"`` is a
+    ``"gemini"``, ``"grok"``, ``"mini-swe-agent"``). ``"grok"`` runs Grok
+    Build over the Agent Client Protocol through the daemon's
+    ``car acp run``, so each command it asks to run goes to the person in
+    CarHost and on the phone; it takes no ``model``, ``mcp_tools`` or
+    ``isolate_network``, and is never chosen when no engine is named.
+    ``"mini-swe-agent"`` is a
     measurement baseline for ``car coder-ab``, not a production engine: it
     must be named explicitly (unnamed coder engine resolution never selects
     it), it has no default backbone of its own so an invocation with no
@@ -7461,7 +7493,7 @@ def agents_health_external(id: Optional[str] = None, force: bool = False) -> str
     ``ExternalAgentHealth`` (when ``id`` supplied), with shape::
 
       {
-        "id": "claude-code" | "codex" | "gemini" | "mini-swe-agent",
+        "id": "claude-code" | "codex" | "gemini" | "grok" | "mini-swe-agent",
         "status": "ready" | "not_configured" | "expired" |
                   "network_error" | "not_executable" | "unknown",
         "details": <tool-specific JSON object>,

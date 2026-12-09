@@ -94,40 +94,35 @@ failure as the run's answer.
 }
 ```
 
-**`success_substituted` is an answer, but not from the model you asked for.**
-A run that finished with an answer keeps the `summary` shape and exits 0 either
-way; `status` is `"success"` only when every turn was answered by the model the
-run named. When any turn was answered by a substitute, `status` is
-`"success_substituted"` and the document adds `substituted_from` (the model the
-run named) and `substitution_reason`. There are two ways it happens:
+**`car do` runs exactly one model per run.** A model you name with `--model`
+or `CAR_DO_MODEL` runs exactly as named. With none named, `car do` takes the
+first route that works, in this order, and every route must be able to use
+tools:
 
-- **At request time**, without `--strict-model`: the named model fails — a
-  rejected credential, a timeout, a 5xx — and CAR finishes the turn on an
-  on-device model installed through CAR. `substitution_reason` is
-  `credential_rejected`, `credential_absent`, `rate_limited`,
-  `quota_exhausted`, `timed_out`, or `failed`, and the turn's `models_served`
-  entry has `local_last_resort: true`.
-- **At startup**: the named model cannot call tools, or is not available here,
-  and `car do` picks another (it says so on stderr, too). `substitution_reason`
-  is `not_tool_capable` or `unavailable` — `unavailable` also covers a listed
-  model too large for this machine's memory — and every turn that substitute
-  serves carries the same two fields.
+1. A local model installed through CAR that fits this machine. No charge.
+2. A reviewed free OpenRouter route, when an OpenRouter key is set and its free
+   quota has room. No charge.
+3. A ChatGPT subscription signed in on this machine. No additional charge. A
+   Claude subscription is never used.
+4. Paid Parslee inference (`parslee/advisor`), only after a person allows it.
 
-The top-level fields describe the first substitution, which is the startup one
-when there was one, even if a later turn also fell back; each substituted turn
-also carries them in `models_served` and on its `model_served` event. Their
-absence means nothing substituted. A run that stopped at `max_turns` or
-`stalled` keeps that status and still carries the two fields when it
-substituted, and so do the `error` and `auth_required` documents.
+The chosen model is pinned for the whole run: no turn is answered by a
+substitute, and a run that started on a no-charge route never moves to a paid
+one. A free route that runs out of quota mid-run ends the run with that reason
+(`error: "AssistantLoopFailed"` carrying the explanation) and nothing is
+charged. `status` is therefore never `"success_substituted"` for `car do`; the
+status and its `substituted_from` / `substitution_reason` fields remain in the
+`car.do/1` shape for other callers of the same document.
 
-"Installed through CAR" means the model's files are in CAR's models directory —
-put there by `car models install` / `car models pull`, CarHost's Models setup,
-or by hand — or CAR holds its install receipt. A model whose only copy is a
-snapshot in the shared Hugging Face cache is never substituted; when the run
-then fails with no fallback, the error names `car models adopt <id>` for each
-such model, which makes it eligible. Among eligible on-device models the
-fallback is the most capable that fits in free memory: a tool-capable one first,
-then the largest. Pass `--strict-model` to fail instead of substituting at all.
+**Paid inference needs a person.** When only the paid route can run the task,
+`car do` checks the standing setting (`car paid-inference always` turns it on,
+`car paid-inference ask` turns it off, `car paid-inference status` reads it).
+With it off, `car do` asks before any paid call, naming the model and the
+expected cost, with three answers: "Yes, this task" (this run only), "Yes,
+always" (turns the standing setting on) and "Decline". When the daemon runs, the
+ask goes through CAR's approvals to the Mac and the phone and the run waits;
+only an answer from a person counts. With no daemon and a terminal, `car do`
+asks in the terminal. With neither, it stops at once.
 
 ```jsonc
 // status: "error"
@@ -244,11 +239,14 @@ field before treating a result as personal. It is an additive field, so
 A flag error before the run starts (`--json` with `--serve`, `--json` with no
 goal, `--until` and `--infer-until` together, a `--json-schema` file that is
 unreadable, not JSON, or not a valid JSON Schema) produces the error shape with
-`error: "InvalidArguments"` and no run fields. `--strict-model` with a model
-that would have been substituted produces the same shape with
-`error: "StrictModelUnavailable"` and `suggestions` naming the two ways out
-(drop the flag, or name a model that is available here); `--strict-model` with
-a format the model's protocol rejects produces `error:
+`error: "InvalidArguments"` and no run fields. When no model can run the task
+at all, the document is `error: "NoUsableModel"`. When only paid inference can
+run it and nobody allowed it, the document is `error:
+"PaidInferenceNotAuthorized"` (nobody to ask: no daemon and no terminal),
+`"PaidInferenceDeclined"`, `"PaidInferenceNoAnswer"`, `"PaidInferenceStopped"` or
+`"PaidInferenceAskFailed"`; each `message` says nothing was charged and names
+`car paid-inference always`. All of these exit 2 before any model call.
+`--strict-model` with a format the model's protocol rejects produces `error:
 "ResponseFormatUnsupported"`. A run that would work in an organization but
 cannot be bound produces `error: "WorkContextUnavailable"`. That happens when
 the daemon is not running, or when the org cannot be used, for example because
@@ -275,8 +273,9 @@ you never have to distinguish "no output" from "no answer".
   draft, not JSON, so parse defensively. `car do` warns at startup when the
   named model's protocol is known to reject the format, and refuses with
   `error: "ResponseFormatUnsupported"` (exit 2) under `--strict-model`.
-- `--strict-model`: no substitution is ever announced — a model that cannot
-  run here is the `StrictModelUnavailable` startup error above.
+- `--strict-model`: only changes the `--response-format` / `--json-schema`
+  check above from a warning to a startup error; every `car do` model is
+  already pinned.
 - `--context-window <tokens>`: bounds the running history to a smaller window
   than the registry's. A value above the model's known window is clamped and
   reported as a `[context window: …]` `text` event.
@@ -388,6 +387,11 @@ only where the run stood.
   "halt": null                 // set when the governor stopped the run
 }
 ```
+
+`halt` is `"spend_refused"` when a model call was refused before anything was
+sent, for example because a free route ran out of quota or nobody allowed a
+charge. The run stops on the first such refusal instead of trying again each
+iteration.
 
 **`grounded` is reported separately from `passed` on purpose.** `passed: true,
 grounded: false` means completion was established by a model judge rather than

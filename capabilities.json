@@ -147,7 +147,7 @@
     {
       "id": "agent-orchestration",
       "name": "Agents and orchestration",
-      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination.",
+      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks.",
       "crates": [
         {
           "name": "car-agents",
@@ -520,6 +520,11 @@
           "name": "car-ui-agent",
           "description": "In-process UI-improvement agent: consumes a2ui.render_report telemetry from the renderer and emits patchComponents envelopes back via memgine-backed rendering strategies",
           "readme": true
+        },
+        {
+          "name": "car-wire-schema",
+          "description": "Deterministic wire-schema types and generator binary for the CAR daemon JSON-RPC surface",
+          "readme": false
         }
       ],
       "programs": [
@@ -548,8 +553,8 @@
           "id": "bin:car-wire-schema",
           "name": "car-wire-schema",
           "kind": "binary",
-          "entry_point": "crates/car-server-core/src/bin/car-wire-schema.rs",
-          "description": "Executable target from car-server-core: Transport-neutral library for the CAR daemon JSON-RPC dispatcher (used by car-server and tokhn-daemon)"
+          "entry_point": "crates/car-wire-schema/src/bin/car-wire-schema.rs",
+          "description": "Executable target from car-wire-schema: Deterministic wire-schema types and generator binary for the CAR daemon JSON-RPC surface"
         }
       ]
     },
@@ -614,6 +619,11 @@
         {
           "name": "car-memgine-eval",
           "description": "StateBench evaluation bridge for Rust car-memgine",
+          "readme": true
+        },
+        {
+          "name": "car-rpc-manifest-check",
+          "description": "Repo check: verifies JSON-RPC caller roles, protocol docs, generated_rpc_capabilities.rs, agent_usable_daemon_methods.json, and capabilities.toml without compiling car-cli or car-server-core",
           "readme": true
         },
         {
@@ -778,7 +788,7 @@
     },
     {
       "path": "acp run",
-      "description": "Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then by you at the terminal"
+      "description": "Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then by you, at the terminal or, with no terminal, in CarHost and on your phone"
     },
     {
       "path": "acp serve",
@@ -790,7 +800,7 @@
     },
     {
       "path": "agent create",
-      "description": "Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it"
+      "description": "Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it. When you already registered an active custom agent with this name in this organization, the key is registered for that agent instead of creating another, so rerunning a command whose key registration failed finishes it"
     },
     {
       "path": "agent external",
@@ -1223,6 +1233,14 @@
     {
       "path": "codex",
       "description": "Start Codex CLI as a CAR-supervised collaboration session in this directory. Enrols a session agent, installs session-only collaboration and policy hooks, injects the daemon brief, and removes the agent on exit. Needs a running daemon. Arguments after `--` go to `codex`. The reset point comes from sessions.toml; with none set, the `codex` command line is unchanged"
+    },
+    {
+      "path": "collab",
+      "description": "Close your own collaboration asks by explicit act"
+    },
+    {
+      "path": "collab close-asks",
+      "description": "Resolve or withdraw your own asks, returning one send receipt per entry"
     },
     {
       "path": "collab-goal-hook",
@@ -1969,6 +1987,22 @@
       "description": "Optimize a proposal (remove phantom dependencies)"
     },
     {
+      "path": "paid-inference",
+      "description": "Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task"
+    },
+    {
+      "path": "paid-inference always",
+      "description": "Let `car do` use paid Parslee inference without asking, whenever no free route can run a task"
+    },
+    {
+      "path": "paid-inference ask",
+      "description": "Make `car do` ask a person before every task that needs paid inference (the default)"
+    },
+    {
+      "path": "paid-inference status",
+      "description": "Say whether `car do` may use paid inference without asking"
+    },
+    {
       "path": "parslee",
       "description": "Parslee platform capabilities for the signed-in account (requires `car auth login`)"
     },
@@ -2091,10 +2125,6 @@
     {
       "path": "run-cancel",
       "description": "Cancel one active CAR run and print its deterministic durable receipt"
-    },
-    {
-      "path": "run-task",
-      "description": "Run a goal autonomously against stdio MCP tool servers, emitting a JSONL transcript. Headless entry point for external eval harnesses"
     },
     {
       "path": "schedule",
@@ -2253,8 +2283,28 @@
       "description": "Multi-device sync through Parslee"
     },
     {
+      "path": "sync approve",
+      "description": "Give this device's sync key to the device showing `code` (run `car sync join` there). With no code, list the devices asking to join"
+    },
+    {
+      "path": "sync decline",
+      "description": "Drop a device's pending request to join your sync without answering it"
+    },
+    {
+      "path": "sync devices",
+      "description": "List the devices that sync your account"
+    },
+    {
       "path": "sync enable",
       "description": "Start syncing this machine through Parslee, end-to-end encrypted under your sync passphrase, when its journal holds history recorded on this machine only (car#4209). That history stays on disk on this machine, but CAR no longer shows or syncs what is in it (knowledge, transcripts, coder conversations): Parslee sync starts this machine as a new device. Restart the daemon afterwards if it says so"
+    },
+    {
+      "path": "sync join",
+      "description": "Ask your other devices for your account's sync key and show this device's one-time code (car#8766). Use it on a device signed in to Parslee that has no sync key yet, or one whose key the others cannot read (an older sync passphrase). Type the code this prints on one of them with `car sync approve`. Waits up to a minute and a half for the code"
+    },
+    {
+      "path": "sync remove",
+      "description": "Remove a device from your sync. Your other devices then move to a new sync key on their own, so the removed device cannot read what they write next"
     },
     {
       "path": "tail-log",
@@ -2318,7 +2368,7 @@
     },
     {
       "path": "worktree",
-      "description": "Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true`"
+      "description": "Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, remove, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true`"
     },
     {
       "path": "worktree acquire",
@@ -2339,6 +2389,10 @@
     {
       "path": "worktree release",
       "description": "Give a slot back: park it detached on the base, keep its build output, lock it, and drop the lease"
+    },
+    {
+      "path": "worktree remove",
+      "description": "Delete one idle pool slot from disk, build output included"
     },
     {
       "path": "worktree status",
@@ -4602,6 +4656,11 @@
           "role": "operator"
         },
         {
+          "method": "host.fixes",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "host.notify",
           "documented": true,
           "role": "operator"
@@ -4708,6 +4767,11 @@
       "methods": [
         {
           "method": "intake.await",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "intake.read_entry",
           "documented": true,
           "role": "host"
         },
@@ -5045,6 +5109,11 @@
           "method": "machine.resources",
           "documented": true,
           "role": "operator_only"
+        },
+        {
+          "method": "machine.session_disposition",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "machine.session_turn_diff",
@@ -6427,6 +6496,11 @@
           "role": "agent"
         },
         {
+          "method": "sync.approve_join",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "sync.assistant_action.get",
           "documented": true,
           "role": "agent"
@@ -6457,6 +6531,16 @@
           "role": "operator"
         },
         {
+          "method": "sync.decline_join",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "sync.devices",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "sync.enable_remote",
           "documented": true,
           "role": "host"
@@ -6465,6 +6549,16 @@
           "method": "sync.fence_check",
           "documented": true,
           "role": "agent"
+        },
+        {
+          "method": "sync.join_start",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "sync.join_status",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "sync.knowledge",
@@ -6490,6 +6584,11 @@
           "method": "sync.record_turn",
           "documented": true,
           "role": "agent"
+        },
+        {
+          "method": "sync.remove_device",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "sync.resume",

@@ -3641,7 +3641,8 @@ export class CarRuntime {
    * scrub; `contract_protected_edits` carries `edits`, `allowed`, and `note`;
    * `contract_protected_surface` carries `paths` (`path`, `origin`, `kind`),
    * `unprotected_checks`, `partially_protected` (`check`, `script`, `line`,
-   * `reason`), and `invoked_product_files` (`path`, `invoked_by`);
+   * `reason`), `invoked_product_files` (`path`, `invoked_by`), and
+   * `protection_conflicts` (`check`, `path`, `reason`);
    * `contract_unprotected_check` carries `check` and the
    * operator-facing `warning`; `contract_partial_protection` carries `partial`
    * and its operator-facing `warning`; and
@@ -3688,7 +3689,7 @@ export class CarRuntime {
    * event stream adds `outcomes_step {step,group?,phase,outcomes?,detail?}`,
    * `outcome_dropped {kept,dropped,group,reason}`, and
    * `outcomes_written {path,groups:[{group,outcomes}]}`,
-   * `contract_protected_surface {paths,unprotected_checks,partially_protected,invoked_product_files}`,
+   * `contract_protected_surface {paths,unprotected_checks,partially_protected,invoked_product_files,protection_conflicts}`,
    * `contract_unprotected_check {check,warning}`,
    * `contract_partial_protection {partial,warning}`,
    * `verification_started {round}`,
@@ -5289,8 +5290,14 @@ export class HostClient {
   /** Generated host wrapper for `fleet.sessions`. */
   fleetSessions(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `host.fixes`. */
+  hostFixes(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `intake.await`. */
   intakeAwait(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `intake.read_entry`. */
+  intakeReadEntry(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `intake.start`. */
   intakeStart(paramsJson: string): Promise<string>;
@@ -5406,6 +5413,9 @@ export class HostClient {
   /** Generated host wrapper for `machine.leftovers.remove`. */
   machineLeftoversRemove(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `machine.session_disposition`. */
+  machineSessionDisposition(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `machine.session_turn_diff`. */
   machineSessionTurnDiff(paramsJson: string): Promise<string>;
 
@@ -5508,11 +5518,29 @@ export class HostClient {
   /** Generated host wrapper for `spend.set_limit`. */
   spendSetLimit(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `sync.approve_join`. */
+  syncApproveJoin(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `sync.chat_model.set`. */
   syncChatModelSet(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `sync.decline_join`. */
+  syncDeclineJoin(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.devices`. */
+  syncDevices(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `sync.enable_remote`. */
   syncEnableRemote(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.join_start`. */
+  syncJoinStart(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.join_status`. */
+  syncJoinStatus(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.remove_device`. */
+  syncRemoveDevice(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `tasks.schedule`. */
   tasksSchedule(paramsJson: string): Promise<string>;
@@ -7453,7 +7481,10 @@ export function listOsSchedules(): string;
  * entry whose task is gone from `~/.car/tasks/` or whose trigger is no longer
  * schedulable — and reinstall durable command schedules installed before run
  * recording so they fire through `car schedule run-recorded`. Returns the
- * reconcile report `{ removed, kept, errors, reinstalled }`.
+ * reconcile report `{ removed, kept, errors, reinstalled, refreshed, deferred }`
+ * (`refreshed`: recorded launchd jobs reinstalled for the `car` binary they now
+ * launch; `deferred`: jobs due that refresh that were running, left for the
+ * next reconcile).
  */
 export function reconcileOsSchedules(): string;
 /** Parse the supported cadence phrase grammar without inference.
@@ -7860,7 +7891,7 @@ export function agentsTailLog(id: string, n?: number | null, stream?: string | n
 // alongside `agents.invoke_external`. Wire shape:
 //
 //   {
-//     "id": "claude-code" | "codex" | "gemini" | "mini-swe-agent",
+//     "id": "claude-code" | "codex" | "gemini" | "grok" | "mini-swe-agent",
 //     "displayName": "Claude Code" | ...,
 //     "binaryPath": "/usr/local/bin/claude",
 //     "version": "1.0.51" | null,
@@ -7931,7 +7962,7 @@ export function agentsDetectExternal(
  * `ExternalAgentHealth` (when `id` supplied), where:
  *
  *   {
- *     "id": "claude-code" | "codex" | "gemini" | "mini-swe-agent",
+ *     "id": "claude-code" | "codex" | "gemini" | "grok" | "mini-swe-agent",
  *     "status": "ready" | "not_configured" | "expired" |
  *               "network_error" | "not_executable" | "unknown",
  *     "details": <tool-specific JSON object>,
@@ -7952,7 +7983,11 @@ export function agentsHealthExternal(
 /**
  * Per-task invocation of an external CLI agent (Phase 2 stage 3).
  * `id` selects the adapter (`"claude-code"`, `"codex"`,
- * `"gemini"`, `"mini-swe-agent"`). `"mini-swe-agent"` is a measurement
+ * `"gemini"`, `"grok"`, `"mini-swe-agent"`). `"grok"` runs Grok Build over
+ * the Agent Client Protocol through the daemon's `car acp run`, so each
+ * command it asks to run goes to the person in CarHost and on the phone; it
+ * takes no `model`, `mcp_tools` or `isolate_network`, and is never chosen
+ * when no engine is named. `"mini-swe-agent"` is a measurement
  * baseline for `car coder-ab`, not a production engine: it must be named
  * explicitly (unnamed coder engine resolution never selects it), it has no
  * default backbone of its own so an invocation with no `model` is refused,

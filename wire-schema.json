@@ -147,7 +147,7 @@
     "follow_up": "car-86cq.1",
     "journal_event_payloads": {
       "covered": [],
-      "total": 56,
+      "total": 60,
       "uncovered": [
         "action_deduplicated",
         "action_executing",
@@ -160,9 +160,13 @@
         "admission_gate_decision",
         "alternative_rejected",
         "approval_recorded",
+        "board_item_completed",
         "branch_decision",
         "candidate_promoted",
         "candidate_rejected",
+        "collab_event_fanout",
+        "collab_wake_outcome",
+        "collab_wake_recorded",
         "consolidated",
         "evolution_triggered",
         "gate_accepted",
@@ -381,6 +385,7 @@
         "health.status",
         "host.agents",
         "host.devices",
+        "host.fixes",
         "host.subscribe",
         "inference.register_runner",
         "keychain.status",
@@ -419,7 +424,10 @@
         "supervision.pending",
         "supervision.unsubscribe",
         "sync.checkpoint",
+        "sync.devices",
         "sync.enable_remote",
+        "sync.join_start",
+        "sync.join_status",
         "sync.pump",
         "sync.rebase",
         "sync.status",
@@ -437,7 +445,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 694,
+      "total": 703,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -715,6 +723,7 @@
           "infer",
           "infer_stream",
           "intake.await",
+          "intake.read_entry",
           "intake.start",
           "intake.status",
           "lattice.claim",
@@ -773,6 +782,7 @@
           "machine.leftovers",
           "machine.leftovers.remove",
           "machine.resources",
+          "machine.session_disposition",
           "machine.session_turn_diff",
           "machine.session_turns",
           "machine.sessions",
@@ -900,15 +910,18 @@
           "supervision.decide",
           "supervision.subscribe",
           "sync.append",
+          "sync.approve_join",
           "sync.assistant_action.get",
           "sync.assistant_action.put",
           "sync.assistant_checkpoint.get",
           "sync.assistant_checkpoint.put",
           "sync.chat_model.set",
+          "sync.decline_join",
           "sync.fence_check",
           "sync.knowledge",
           "sync.record_intent",
           "sync.record_turn",
+          "sync.remove_device",
           "sync.resume",
           "sync.transcript",
           "synthesize",
@@ -965,7 +978,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 694,
+      "total": 703,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1294,6 +1307,7 @@
         "host.devices",
         "host.dismiss_approval",
         "host.events",
+        "host.fixes",
         "host.notify",
         "host.register_agent",
         "host.register_device",
@@ -1312,6 +1326,7 @@
         "inference.runner.event",
         "inference.runner.fail",
         "intake.await",
+        "intake.read_entry",
         "intake.start",
         "intake.status",
         "keychain.status",
@@ -1374,6 +1389,7 @@
         "machine.leftovers",
         "machine.leftovers.remove",
         "machine.resources",
+        "machine.session_disposition",
         "machine.session_turn_diff",
         "machine.session_turns",
         "machine.sessions",
@@ -1572,19 +1588,25 @@
         "supervision.subscribe",
         "supervision.unsubscribe",
         "sync.append",
+        "sync.approve_join",
         "sync.assistant_action.get",
         "sync.assistant_action.put",
         "sync.assistant_checkpoint.get",
         "sync.assistant_checkpoint.put",
         "sync.chat_model.set",
         "sync.checkpoint",
+        "sync.decline_join",
+        "sync.devices",
         "sync.enable_remote",
         "sync.fence_check",
+        "sync.join_start",
+        "sync.join_status",
         "sync.knowledge",
         "sync.pump",
         "sync.rebase",
         "sync.record_intent",
         "sync.record_turn",
+        "sync.remove_device",
         "sync.resume",
         "sync.status",
         "sync.transcript",
@@ -2442,7 +2464,11 @@
                 "admission_gate_decision",
                 "tool_receipt_hallucination",
                 "goal_evaluated",
-                "turn_completed"
+                "turn_completed",
+                "collab_wake_recorded",
+                "collab_wake_outcome",
+                "collab_event_fanout",
+                "board_item_completed"
               ],
               "type": "string"
             },
@@ -5687,6 +5713,10 @@
         "include_body": {
           "type": "boolean"
         },
+        "include_undated": {
+          "description": "Keep messages with no `date_received` even when [`Self::since`] or [`Self::until`] is set. Defaults to `false`, preserving the existing half-open window behaviour for callers that only want dated rows.",
+          "type": "boolean"
+        },
         "limit": {
           "format": "uint",
           "minimum": 0.0,
@@ -5698,6 +5728,10 @@
             "string",
             "null"
           ]
+        },
+        "preserve_duplicates": {
+          "description": "Preserve distinct physical message copies that share an RFC `Message-ID` within the same account during [`Self::all_mailboxes`] reads instead of collapsing them to one row. Defaults to `false`.",
+          "type": "boolean"
         },
         "shared_mailbox": {
           "description": "Read a shared mailbox the signed-in Microsoft 365 account has delegated access to, by its address, instead of that account's own. Microsoft Graph only: macOS refuses it, because Mail sees a delegated mailbox only as another account (read that by its account id).",
@@ -5751,6 +5785,10 @@
                 "string",
                 "null"
               ]
+            },
+            "body_truncated": {
+              "description": "`true` when [`Self::body`] was cut off at the listing body cap and is only a prefix of the message body. Omitted when `false`.",
+              "type": "boolean"
             },
             "body_unavailable": {
               "description": "Why `body` is `None` although [`MessageQuery::include_body`] asked for it: the call's body time budget ran out, Mail could not find or read the message, or the message Mail found is not this row's. Absent when the body came back (an empty body is `Some(\"\")`) or was not asked for.",

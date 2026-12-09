@@ -515,6 +515,19 @@ stream so tungstenite can flush automatic Pong replies. These transport clocks
 do not cap a coder run; the coder silence watchdog and normal terminal states
 remain the run-liveness rules.
 
+`image.generate` and `video.generate` have no request wall-clock deadline
+either. A render's length follows its frames, resolution and the machine's
+load, so a flat 30 minutes abandoned real renders on a loaded Mac while their
+engine kept running (car#8796). Instead the daemon sends an `infer.progress`
+notification (`params.id` is the request id) every 10 seconds while the job
+waits for admission or runs, which resets the CAR daemon client's idle read
+timeout. When the request is dropped because its WebSocket closed, the engine
+subprocess and its process group are killed and reaped before the job's local memory reservation is released, so no orphaned
+engine holds memory beside a retry. `car image` and `car video` fall back to
+the in-process engine only when the daemon never received the request; after
+it accepted the job they report that its engine may still be running and
+exit non-zero instead of starting a second one.
+
 `proposal.submit` is the other exception: its deadline is derived from the
 submitted proposal's own action budgets — the sum over actions of `timeout_ms`
 (defaulting to the daemon's 300-second tool budget) times the attempts the
@@ -663,7 +676,7 @@ cannot read, replace, or delete it. The complete reserved contract is:
 | Method | Params | Result |
 |--------|--------|--------|
 | `auth.authority_hint` | — | Non-secret passive presentation hint `{ state: "unknown" \| "signed_out" \| "configured", generation, updated_at_unix_ms }`. This never reads the credential store and `configured` is not identity proof. |
-| `auth.start` | `redirect_uri` (req), `api_base?`, `client_id?` (default `parslee-car`), `provider?`, `prompt?` (`select_account` to add a second login) | `{ authorize_url, state, verifier, attempt_id, expires_at_unix_ms }` — the authorization base resolves explicit non-empty override → non-empty `PARSLEE_API_BASE` environment → public default, without reading an existing credential to build the URL. It atomically publishes the durable `awaiting_callback` reservation before returning. The daemon-owned response waiter has a 95-second bound; clients use more than 95 seconds. `-32004` with `auth.start coordination deadline before reservation; safe to retry auth.start serially` means no reservation work began and is safe to retry. A 95-second waiter timeout instead says the reservation outcome is ambiguous and still running; do not overlap another start. The GUI opens `authorize_url`, runs a loopback listener on `redirect_uri`, and captures `code`+`state`. |
+| `auth.start` | `redirect_uri` (req), `api_base?`, `client_id?` (default `parslee-car`), `provider?` (optional Parslee OAuth provider slug; omitted by default so Parslee shows its hosted provider chooser), `prompt?` (`select_account` to add a second login) | `{ authorize_url, state, verifier, attempt_id, expires_at_unix_ms }` — the authorization base resolves explicit non-empty override → non-empty `PARSLEE_API_BASE` environment → public default, without reading an existing credential to build the URL. It atomically publishes the durable `awaiting_callback` reservation before returning. The daemon-owned response waiter has a 95-second bound; clients use more than 95 seconds. `-32004` with `auth.start coordination deadline before reservation; safe to retry auth.start serially` means no reservation work began and is safe to retry. A 95-second waiter timeout instead says the reservation outcome is ambiguous and still running; do not overlap another start. The GUI opens `authorize_url`, runs a loopback listener on `redirect_uri`, and captures `code`+`state`. |
 | `auth.complete` | `code`, `verifier`, `redirect_uri`, `attempt_id` (req), `api_base?`, `client_id?` | Returns `{ state: "accepted", attempt_id }` only after atomically claiming the exact current reservation as a `redeeming` lease and spawning the daemon-owned redemption task. Accepted therefore implies durable claim, but is not commit proof. Duplicate, expired, or stale attempts fail before exchange and never return accepted. `-32004` beginning `auth coordination deadline before redemption; safe to retry auth.complete` means no claim/code exchange began and permits exactly one bounded retry of the same attempt/code. Any response-waiter timeout or transport ambiguity may have claimed and is proof-only: never replay the code. The worker survives a request connection closing, fetches the new session before mutating credentials, stores tokens plus exact completion proof, and after a successful exchange makes at most one additional bounded `/connect/session` check before publishing a consumed-code failure. |
 | `auth.completion_status` | `attempt_id` (req) | One already-published V2 authoritative snapshot: pending `{ state: "pending", attempt_id, generation, phase: "awaiting_callback" \| "redeeming", expires_at_unix_ms }`; success `{ state: "complete", attempt_id, generation, account_id?, session?, warning? }`, where `warning` says the sign-in committed but its sign-in stamp could not be written on this computer, so a device-certificate notice asking for sign-in may stay until the certificates renew (car#5950); terminal failure `{ state: "failed", attempt_id, generation, error_code: "completion_failed" \| "attempt_expired" \| "daemon_restarted", message, retryable: true }`; or `{ state: "stale", attempt_id, generation }`. No legacy migration, token refresh, publication barrier, or network call. An expired or old-daemon redeeming worker is atomically closed before return, which may require one terminal publication. The daemon-owned proof operation survives socket loss. Its response waiter has a composed 95-second bound; bounded coordination and waiter timeouts use stable `-32004` retry-later messages, while genuine corruption/internal failures remain terminal `-32603`. Clients use a longer timeout and never overlap proof reads. |
 | `auth.snapshot` | — | `{ authenticated, active_account_id? }`. No token refresh or network call. Its first local read may migrate an attributable legacy login into V2; an ambiguous legacy marker degrades to a signed-out snapshot (`authenticated: false`) and the orphan fixed-slot credential is discarded, so a fresh sign-in can proceed. `active_account_id` is omitted when the fixed credential slots cannot be attributed exactly; registry rows are never substituted as proof. |
@@ -1825,6 +1838,12 @@ headings added later are reachable from the namespace files and
 - <a id="sync"></a>[sync](websocket-protocol/sync.md#sync)
 - <a id="syncstatus"></a>[`sync.status`](websocket-protocol/sync.md#syncstatus)
 - <a id="syncenable_remote"></a>[`sync.enable_remote`](websocket-protocol/sync.md#syncenable_remote)
+- <a id="syncjoin_status"></a>[`sync.join_status`](websocket-protocol/sync.md#syncjoin_status)
+- <a id="syncjoin_start"></a>[`sync.join_start`](websocket-protocol/sync.md#syncjoin_start)
+- <a id="syncapprove_join"></a>[`sync.approve_join`](websocket-protocol/sync.md#syncapprove_join)
+- <a id="syncdecline_join"></a>[`sync.decline_join`](websocket-protocol/sync.md#syncdecline_join)
+- <a id="syncdevices"></a>[`sync.devices`](websocket-protocol/sync.md#syncdevices)
+- <a id="syncremove_device"></a>[`sync.remove_device`](websocket-protocol/sync.md#syncremove_device)
 - <a id="syncappend"></a>[`sync.append`](websocket-protocol/sync.md#syncappend)
 - <a id="syncassistant_checkpointput--syncassistant_checkpointget"></a>[`sync.assistant_checkpoint.put` / `sync.assistant_checkpoint.get`](websocket-protocol/sync.md#syncassistant_checkpointput--syncassistant_checkpointget)
 - <a id="syncassistant_actionput--syncassistant_actionget"></a>[`sync.assistant_action.put` / `sync.assistant_action.get`](websocket-protocol/sync.md#syncassistant_actionput--syncassistant_actionget)
@@ -1941,6 +1960,7 @@ headings added later are reachable from the namespace files and
 - <a id="machine"></a>[machine](websocket-protocol/machine.md#machine)
 - <a id="machineresources"></a>[`machine.resources`](websocket-protocol/machine.md#machineresources)
 - <a id="machinesessions"></a>[`machine.sessions`](websocket-protocol/machine.md#machinesessions)
+- <a id="machinesession_disposition"></a>[`machine.session_disposition`](websocket-protocol/machine.md#machinesession_disposition)
 - <a id="machineleftovers"></a>[`machine.leftovers`](websocket-protocol/machine.md#machineleftovers)
 - <a id="machineleftoversremove"></a>[`machine.leftovers.remove`](websocket-protocol/machine.md#machineleftoversremove)
 - <a id="machinesession_turns"></a>[`machine.session_turns`](websocket-protocol/machine.md#machinesession_turns)

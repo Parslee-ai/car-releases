@@ -51,7 +51,8 @@ die() {
 
 input=$(cat)
 
-if command -v car >/dev/null 2>&1 && car worktree hook --help >/dev/null 2>&1; then
+hooks_off="${CAR_HOME:-$HOME/.car}/assistant-hooks-off"
+if [ ! -e "$hooks_off" ] && command -v car >/dev/null 2>&1 && car worktree hook --help >/dev/null 2>&1; then
   printf '%s' "$input" | car worktree hook
   exit $?
 fi
@@ -165,7 +166,9 @@ case "$event" in
   *) exit 0 ;;
 esac
 
-if command -v car >/dev/null 2>&1; then
+if [ -e "$hooks_off" ]; then
+  :
+elif command -v car >/dev/null 2>&1; then
   say "this car has no \`car worktree hook\` (update CAR); doing what Claude Code does with no hook"
 else
   say "no \`car\` on PATH; doing what Claude Code does with no hook"

@@ -76,7 +76,7 @@ live on `HostClient` and use host authority. Swift/Kotlin can use the generic da
 
 #### `conversation.get`
 - **Params**: `{ topic_id: string }`.
-- **Returns**: `{ topic: object, answer: { raw_text, attribution } | null }` (topic shape above, with `opened_at_ms` and `presented_at_ms`).
+- **Returns**: `{ topic: object, answer: { raw_text, attribution } | null, delivery?: object }` (topic shape above, with `opened_at_ms` and `presented_at_ms`). For an `approval:<id>` topic the phone tried to send, `delivery` is the approval's per-channel delivery state, the same object `host.approvals` returns (car#8923).
 - Only the original asker principal or host may read a topic. A supervised agent principal survives its connection reconnect; an unbound client principal does not. Poll this method to resume an asker after settlement. Another asker's id receives the same refusal as an unknown id.
 
 #### `conversation.assistant.bind`

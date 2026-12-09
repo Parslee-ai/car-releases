@@ -90,11 +90,12 @@ run an automation, say) gives up after one minute. Ask again when
 you're back.
 
 The shield next to **+** in the message box sets how much Parslee
-Core, CAR's own agent, may do without asking: **Ask first** (it asks
-before every action, reads included), **Balanced** (Read-only
-actions run on their own; Edit files and Full access actions ask
-first), or **Approve for me** (Read-only actions and sandboxed file
-edits run on their own; Full access actions ask first). If no sandbox
+Core, CAR's own agent, may do without asking: **Always asks** (it
+asks before every action, reads included), **Asks before changes**
+(Read-only actions run on their own; Edit files and Full access
+actions ask first), or **Edits without asking** (Read-only actions
+and sandboxed file edits run on their own; Full access actions ask
+first). If no sandbox
 is available, file edits and shell commands still ask before touching
 the Mac. It's the same setting as Settings → Agent Permissions.
 

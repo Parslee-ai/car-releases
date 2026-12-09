@@ -1,4 +1,3 @@
-{% raw %}
 # Ask a person only when no agent can decide
 
 Agents work questions out among themselves. Before anything reaches a human:
@@ -29,4 +28,12 @@ A collaboration's question, and its answer, stay in that collaboration. They
 never go to Approvals or People. Approvals is only a person's own agents asking
 permission to run a task or command.
 
-{% endraw %}
+## Closing your own asks
+
+An ask stays open until it is answered, withdrawn or settled by its terms.
+Use `collab_close_asks` to record answers or withdrawals for several of your
+own asks at once. A new `collab_message` ask can carry `terms`: typed PR, goal
+criterion or proposal references, and an optional expiry you set. Updating
+`terms` on an existing ask requires that ask to be yours; a new ask with terms
+may be threaded under another member's post. An expired ask is reported as
+expired, never as answered.

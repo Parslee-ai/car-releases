@@ -1,7 +1,7 @@
 {% raw %}
 # Parslee Core — the `car do` assistant
 
-> Describes CAR **0.69.0**. Check yours with `car --version`; if it
+> Describes CAR **0.71.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -290,7 +290,7 @@ the change; use CarHost's Approvals screen, or run the command in your own
 terminal (car#2444).
 
 A per-agent posture cannot widen the environment that was actually bound.
-**Approve for me** auto-allows `sandbox_edit` actions only when a sandbox exists
+**Edits without asking** auto-allows `sandbox_edit` actions only when a sandbox exists
 or the user explicitly starts the run with `--full-access`. If Docker is
 unavailable and CAR falls back to the local host (or the run uses `--local`),
 shell commands and file edits still ask before they touch the Mac unless that

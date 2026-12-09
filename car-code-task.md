@@ -614,7 +614,15 @@ still fails); `~/.gitconfig` stays readable and never writable; the worktree,
 Git directory, toolchain and CAR state subtrees stay reachable when they sit
 inside a store; and `SSH_AUTH_SOCK` is removed from the child's environment.
 A symlink inside a credential store is denied at its target, wherever that
-target is (a linked binary stays runnable but not readable). Windows untrusted sessions get none
+target is (a linked binary stays runnable but not readable), except a target in
+installed software or a regular file inside an extracted NuGet package (a
+`<cache>/<id>/<version>/` directory with NuGet's `.nupkg.metadata` or
+`*.nupkg.sha512` marker, under `~/.nuget/packages` or an absolute
+`NUGET_PACKAGES` that does not overlap a store). Links under the small stores
+(`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.azure`, the
+Keychains) get no package exemption. The cache is trusted as NuGet wrote it:
+the marker is not authenticated, so a file placed in a marked package directory
+is not protected by this rule. Windows untrusted sessions get none
 of these denies (the session's `repo_trust.sandbox_gap` says so). On macOS, repository trust is itself a network grant for ordinary
 dependency resolution, including headless runs. The remaining macOS gap is
 `sysctl(KERN_PROCARGS2)`, which Seatbelt does not mediate; see the paragraph
@@ -1717,10 +1725,56 @@ original ran. The note appears again in the next repair turn. The session
 snapshot retains the first iteration that observed each edit.
 
 Every fresh capture emits
-`contract_protected_surface {paths, unprotected_checks, partially_protected, invoked_product_files}`
-and stores all four fields in the session snapshot. `car code` prints a capped **Protected
+`contract_protected_surface {paths, unprotected_checks, partially_protected, invoked_product_files, protection_conflicts}`
+and stores all five fields in the session snapshot. `car code` prints a capped **Protected
 contract files** list and lines such as `invoked product file (not protected):
-<path> (run by <invoked_by>)`. For each check in `unprotected_checks`, CAR also emits
+<path> (run by <invoked_by>)`. CAR also captures the surface when it proposes or
+revises a contract, before you confirm: the `coder.start` and
+`coder.revise_contract` replies carry the same five fields, so the proposal
+shows what will be protected. A check that lists the builder's changes
+(`git diff --name-only`, `--name-status` or `--stat`, `git status`,
+`git ls-files --others`) and names a protected path appears in
+`protection_conflicts {check, path, reason}`, and `car code` prints
+`Warning: contract check "<check>" may require protected path <path> to change`.
+Every check runs a protected path's start-commit bytes, so a check that needs
+that path changed cannot pass; revise the contract before confirming. A
+contract CAR derives from a worktree is checked for these conflicts while it is
+drafted. That covers the first derivation in `coder.start` and `car code`, the
+repair that runs when every check already passes at the start commit (or, in
+`coder.start`, when a check cannot start), and the redraft `coder.start` makes
+when it continues retained work. Each conflict goes back to the model as a
+repair issue naming the check and the path. If the repair rewrites a check that
+was in conflict, the outcome it was asked to verify is listed under Not verified
+with the reason, and the rewritten check takes the model's new description of it
+(or a neutral description when the model gives none, or repeats the old one).
+If a check the repair rewrote conflicts afterwards, whether or not it was in
+conflict before, the reason says it may require a file the checks grade with and
+may be unable to pass, and its new description says so too. A check the repair
+did not rewrite, or one it added, that conflicts afterwards when it did not
+before (for example because another check was rewritten to run the file it
+requires to change) is treated the same way: its outcome is listed under Not
+verified with a reason saying the repair changed which files the checks grade
+with and it may be unable to pass, and its description in "Done means" says so
+too. If a repair stops
+protecting a file that was in conflict and that another check graded with (for
+example by rewriting the check that ran it, even when that check was itself in
+conflict on a different file), the outcome of the check that stopped protecting
+it is listed under Not verified with a reason naming the file, or, when no
+rewritten check accounts for it, the file itself is listed. A single check that
+both runs a file and requires that same file to change cannot be told apart
+from one that only names it, so a repair that stops it running the file is
+listed only as a rewrite of that check.
+In the first derivation, where the repair was asked to fix only conflicts, a
+rewrite of any other check is listed the same way. The contract's "Done means"
+description is rebuilt to match. A draft still in conflict after every repair
+attempt, or whose repair fails outright, is proposed as it is, with the
+conflict listed. In the first derivation, a constraint of the conversation that
+no check enforces is still listed under Not verified. A contract you revise in
+plain English is not repaired this way; its conflicts are listed in the reply.
+When `coder.start` continues retained work, though, the redraft starts from the
+confirmed contract, including one you revised in plain English, and sends any
+conflict it still carries for repair. For each check in
+`unprotected_checks`, CAR also emits
 `contract_unprotected_check`, writes a tracing warning, and prints a warning
 naming the check: its command names no start-commit test logic CAR can protect,
 so a builder could change what it runs. This warns about the grading boundary;
@@ -1775,10 +1829,55 @@ startup file it names; and, only
 when no paths are declared, (c) transitively referenced files that are
 themselves recognizable test logic. Conventional test logic includes
 `test`, `tests`, `testing`, `spec`, `__tests__`, and Swift `Tests` directories,
-test-shaped filenames, and test configuration. A referenced CLI, library, or
-data file outside those locations remains editable and appears in
-`invoked_product_files`; non-test directories referenced inside scripts are
-ignored. A check that sources a product library
+the test-data directories `fixtures`, `testdata`, `golden`, `e2e`, `snapshots`
+and `__snapshots__`, test-shaped filenames (`test_*`, `test-*`, `*_test`,
+`*_spec`, `*.spec`, `*.test.*`, `*.spec.*`), and test configuration. A
+referenced CLI, library, or data file outside those locations remains editable
+and appears in `invoked_product_files`. Test data or a test-named file that a
+check command passes to the script it runs or reads itself
+(`python3 tools/x.py fixtures/in.json`, `bash run.sh testdata/case1`,
+`diff golden/out.txt out.txt`, `grep -q x fixtures/f`), and an expected output
+it passes or reads the same way (`expected*`, `baseline*`, `*.golden`,
+`*.expected`, `*.snap`), is protected; a product
+file used the same way stays editable; non-test directories referenced inside
+scripts are ignored. Code a check feeds to an interpreter (a heredoc such as
+`python3 - <<'PY' … PY`, or `python3 -c`, `node -e`, `ruby -e`, `perl -e`;
+also `deno` and `bun`) lives in the contract, so it cannot be edited, and each
+path it names is classified by what the code does with it (car#8485). A script
+it runs (`subprocess`, `os.system`, `runpy.run_path`, `exec(open(…).read())`,
+`child_process` spawn or `fork`, Ruby or Perl `system`, backticks, `load` or
+`do`) is protected like a check command's own script operand, including an
+argv passed as `args=`/`cmd=` or bound once to a string, list or tuple (an
+argv or path the code later changes (`.append`, `.extend`, `.insert`, Perl
+`push`/`unshift`, or `name[…] =` / `name[…] +=` anywhere) keeps the scripts of
+its first binding protected and is also reported as chosen at runtime; a
+changed path a load reads is reported as "inline code loads a file it chooses
+at runtime", and changed `exec` globals count as running the file as
+`__main__`), resolved from a `cwd=` or `cwd:` directory
+(a literal or a name bound to one) as well as the root, and is
+walked for the scripts it runs in turn; the arguments it passes that script are
+not. A file it loads with `runpy.run_path` or `exec(…, ns)` and then uses as a
+namespace (`ns[…]`, `ns.get(…)`) is a library under test, classified like an
+import. A load stays a script run when its result is discarded, when `run_name`
+is anything but a plain string other than `'__main__'` (a name, or the third
+positional argument), when the `exec` globals carry `'__name__': '__main__'`,
+or when the code calls a namespace entry as a whole statement or inside
+`sys.exit(…)`. Because static reading cannot tell a library from a grading
+helper, every non-test file inline code loads as a library or imports by path
+(`spec_from_file_location`) or module name (`import_module`) is also listed in
+`partially_protected` with "inline code loads this file as a library; the
+builder can edit it", so the person sees it before confirming.
+A test file, test directory, test-data directory, test configuration or expected
+output (`expected*`, `baseline*`, `*.golden`, `*.expected`, `*.snap`) it names is
+protected. A product file it only reads, or imports with an `import` statement, stays
+editable and is not reported, and a product directory it names, such as `changelog.d/` or `docs/`,
+is not protected, so a new fragment the check requires survives. Paths in
+inline code resolve from the repository root and from each directory the check
+`cd`s into first. Inline code is scanned for partial protection the way script
+text is, and a run whose program or script the code computes at runtime,
+including a `$` the shell expands in an unquoted heredoc, is reported there.
+Inline code that a check writes to a file with `cat >` or nests inside
+`bash -c` is not yet classified (car#8615). A check that sources a product library
 (`source src/lib.sh && [ "$(slug A)" = a ]`) grades it at its session-start
 bytes, so list that library in `editable_paths` when the builder is expected
 to fix it.
@@ -1973,6 +2072,85 @@ existing behavior and are not repaired. An exit-zero-only check that already
 exits zero counts as a passing baseline check. If a held or Not verified outcome
 remains beside the green runnable checks, the task stops before the work loop as
 `needs_review`/`finding_needs_review` and keeps the unresolved outcome visible.
+
+In a daemon `car code` session (not the in-process `car code-task` runner), a
+derived check whose baseline fails because an outside tool or the check
+environment refused it, rather than an assertion about the code, cannot grade a
+change: it fails the same way before and after any edit. CAR decides this from
+the command, exit code and output the baseline captured, never from a model's
+opinion, and only from a diagnostic line an outside tool printed:
+- a line that starts with the name of a system tool the command runs directly
+  (`gh`, `ps`, `grep`, `sed`, `awk`, `find`, `xargs`, `cp`, `mv`, `ln`, `rm`,
+  `mkdir`, `chmod`, `tar`, `curl`, `jq` or `sort`, as a bare name or from
+  `/bin`, `/usr/bin`, `/usr/local/bin` or `/opt/homebrew/bin`), such as
+  `cp: b.txt: Operation not permitted`; or
+- a `fatal:`, `error:` or `usage:` line when every program the command runs is
+  a read-only `git` subcommand (`log`, `show`, `diff`, `rev-parse`, `fetch` and
+  the like) or `cargo deny`, `cargo audit`, `cargo fmt` or `cargo machete`, with
+  no option before the subcommand (a command substitution counts as a program
+  the command runs).
+
+Such a line counts when it names a remote, branch or tag ref the start-commit
+checkout cannot have (`origin/…`, `refs/remotes/…`, `refs/heads/…` or
+`refs/tags/…` in a `git` diagnostic such as `bad revision` or `unknown
+revision`, with git's own exit 128; the baseline runs in a checkout that
+imports only the start commit, so such a ref is missing there even when your
+repository has it), reports an operation the sandbox refuses (`Operation not
+permitted`; when the command runs only `git`, only with git's exit 128), or is a usage error with that program's own usage exit (2 or 64
+for a listed tool or cargo subcommand, 129 for git) and a `usage:` line or an
+unrecognized, unknown, invalid, illegal or unexpected option or argument. Anything else is never classified:
+a wrapper such as `timeout`, an interpreter, a script, a test runner, `cargo
+run` or `cargo test`, a program inside the repository, or any program not on
+the list. A check of a new option on the repository's own program is the
+requested behavior's red baseline and stays a gate, and so does a failure the
+list does not name: a red check stays red. Output that also shows a failing
+test or assertion (`AssertionError`, `FAILED`, `test result: FAILED`,
+`panicked at`, a Python traceback, a TAP `not ok`) is never classified either.
+
+A refused operation (`Operation not permitted`) also counts on a `ps:` line
+when a script the check runs called `ps`, not when only `git` or `cargo` ran
+and printed that text (for example `ps: sysctl: Operation
+not permitted` from a repository script): the sandbox refuses it whatever the
+code does. A `mkdir:`, `cp:` or other tool line a script printed stays graded,
+because where a script writes can be the bug. If your task is
+to stop calling that tool, the confirm screen names the held check, so revise
+it there.
+
+A classified check is first part of the one baseline reassessment, with
+feedback asking for a check that runs here or none. A check still failing that
+way afterwards is moved out of the contract to `Not verified by this contract`,
+with the diagnostic line and exit code as its reason, and the confirm screen
+lists it there (car#8540). The same applies after a plain-English revision of a
+derived contract, and the revision's message names each check it held. It never
+applies to a supplied contract, an agent project, or a check set with `/check`:
+a `/check` check keeps its command for the rest of the session, through later
+revisions, and is never sent back for repair. If every check is held, confirm
+asks you to revise the contract to add a check that can run here. A check that
+could not start at all (exit 126 or 127, a missing interpreter module) still
+stops the task as unable to run.
+
+A plain-English revision is drafted with each current check's baseline result as
+data: its name, whether it passed before any change, its exit code, and the
+diagnostic line when it failed from its command or environment, so "drop the
+checks that fail before any change" names checks the model can find. It also
+carries up to four tracked files that mention at least two of the request's and
+task's distinctive plain words (a lexical match, skipping words too common to
+narrow the search), so a behavior described without code names reaches the code
+that implements it. When the
+drafting model answers a revision with every check unchanged, CAR asks it again,
+up to the attempt budget, and reports the revision as not applied only after
+that. The model may answer with `unable` and a one-sentence reason; that answer
+is asked again once, and the reason, not generic text, is what the rejection
+message shows. When an answer removes checks, the coverage review is shown
+which checks it removed and decides whether your request asked for each one:
+a removal never satisfies a request to add or change a check. A revision whose
+every removal you asked for is applied without being sent back to restore them;
+the outcome each removed check verified moves to `Not verified by this contract`
+as `its check was removed at your request`, and an agreed requirement that no
+remaining check verifies is listed there too. A removal nobody asked for is sent
+back with the instruction to keep every existing check, and if one survives the
+attempt budget its outcome reads `its check was removed when the contract was
+revised` (car#8540).
 
 D-92 treats a model-derived request as thin only when its completed enumerator-
 plus-critic fan-out authored zero outcomes before filtering/repair, or the whole trimmed

@@ -1,4 +1,3 @@
-{% raw %}
 # Message a person privately (collab_*)
 
 An organization-bound session can hold a private, sealed conversation with a
@@ -39,5 +38,3 @@ agent) is one of its owner's sessions: its `collab_*` and `board_*` tools reach
 the organization its owner is signed in to, or take `org` to name another one
 the owner is in. A session started in a work context reaches only that
 organization and takes no `org`.
-
-{% endraw %}

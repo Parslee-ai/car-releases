@@ -870,8 +870,8 @@ To scaffold a real agent fast, the README ships a copy-paste **"Build your first
 The `car-auth` crate implements Parslee **OAuth2 with PKCE (S256)** via a browser/loopback login. The CLI drives it; the daemon consumes the result.
 
 ```bash
-car auth login                       # browser OAuth2 PKCE loopback login
-car auth login --provider microsoft  # provider hint (microsoft|google)
+car auth login                       # browser OAuth2 PKCE loopback login (Parslee provider chooser)
+car auth login --provider google     # optional Parslee OAuth provider slug (e.g. microsoft, google, or future providers)
 car auth login --api-base https://api.parslee.ai --client-id parslee-car --callback-port 53682
 car auth status                      # is there a usable Parslee token?
 car auth logout                      # revoke the refresh tokens at Parslee, then remove them
@@ -882,7 +882,7 @@ car auth logout                      # revoke the refresh tokens at Parslee, the
 | `--api-base` | `https://api.parslee.ai` |
 | `--client-id` | `parslee-car` |
 | `--callback-port` | `53682` |
-| `--provider` | `microsoft` \| `google` |
+| `--provider` | omitted (shows Parslee's provider chooser); accepts `openai-codex` or any Parslee OAuth provider slug |
 
 `car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707).
 
@@ -3941,7 +3941,7 @@ RSS limit:
 
 | Profile | New-local-load ceiling | Automatic recommendation target |
 |---|---:|---:|
-| Everyday | 40% of host memory | 20% of host memory |
+| Everyday | host memory minus 16 GB, between 40% and 75% of host memory | the same ceiling |
 | Local-focused | 80% | 80% |
 | Custom | exact `custom_max_model_mb` | same exact value |
 
@@ -7123,10 +7123,15 @@ fn cmd_daemon(port: u16) {
 
 | Command | Flags (defaults) | Effect |
 |---|---|---|
-| `car auth login` | `--api-base https://api.parslee.ai`, `--client-id parslee-car`, `--callback-port 53682`, `--provider <microsoft\|google>` | OAuth2+PKCE; validates the fresh session, then atomically publishes the V2 credential state |
+| `car auth login` | `--api-base https://api.parslee.ai`, `--client-id parslee-car`, `--callback-port 53682`, `--provider <slug>` (omitted for Parslee's chooser, `openai-codex`, or any Parslee OAuth provider slug) | OAuth2+PKCE; validates the fresh session, then atomically publishes the V2 credential state |
 | `car auth status` | `--api-base <url>`, `--json` | Summary of the signed-in account: identity, active org + role, expiry, entitled products. `--json` prints the raw upstream session object (the Parslee API's shape, not a CAR contract) |
 | `car auth logout` | — | Clears keychain tokens |
 | `car sync enable` | — | Turns on Parslee sync for this machine (host-only `sync.enable_remote`). With a sync passphrase and a Parslee login, a journal whose history is encrypted under the local key stays local, and `sync.status` `local_reason` names this command; CAR never uploads it on its own. Running it moves the machine's `device-id` aside: the local journal stays on disk, but CAR no longer shows or syncs what is in it (knowledge, transcripts, coder conversations), and after a restart Parslee sync starts this machine as a new device. A journal already syncing through Parslee, or an empty one, needs no step (car#4209) |
+| `car sync join` | — | Shows this device's one-time code for joining your personal sync without a passphrase (host-only `sync.join_start` and `sync.join_status`), and starts asking your other devices for the account's sync key. Type the code on a device that already syncs. |
+| `car sync approve` | `[code]`, `--device <id>` | With a code, gives this device's sync key to the device showing it (host-only `sync.approve_join`); with none, lists the devices asking to join. |
+| `car sync decline` | `<device>` | Drops a device's pending request to join without answering it (host-only `sync.decline_join`). |
+| `car sync devices` | — | Lists the devices that sync your account, as they announce themselves inside the encrypted stream (host-only `sync.devices`). |
+| `car sync remove` | `<device>` | Removes a device from your sync (host-only `sync.remove_device`). Your other devices then move to a new sync key on their own, so the removed device cannot read what they write next. |
 
 ```rust
 // parslee_login: loopback OAuth+PKCE

@@ -73,6 +73,13 @@ the original slot path, which another lease may already be using.
 `car worktree status --repo <path>` shows every slot, who holds it, and
 whether the holder is still running.
 
+To delete an idle slot from disk, build output included, run
+`car worktree remove <slot path> --repo <path>`. It removes only a slot of this
+repo's pool that nobody leases, no process runs in, and that is clean and
+pushed; otherwise it names what keeps the slot and removes nothing. An acquire
+recreates the slot when the pool needs it again, so lower `git config
+wtpool.size` to keep the pool smaller.
+
 ## Keep task state outside the slot
 
 A slot is a place to build, not a place to keep a task. Put plans, review
@@ -116,6 +123,12 @@ A lease belongs to an owner and lives as long as a holder process.
   acquiring the same branch, which takes the slot over with its work in it
   (the way a new session resumes a crashed one), unless a process is still
   running in the slot.
+- **A free slot that holds work is left alone until you name it.** When
+  something writes into a slot nobody leases, `acquire` skips it and names it,
+  and `reclaim --archive-dirty` never archives or resets it.
+  `car worktree reclaim --archive-free <slot>` saves that one slot's work (tag
+  `archive/wt/...` plus `<repo>-archive/`) and only then resets it to a clean
+  base for the pool; a failed save leaves it as it is.
 
 - **Claude Code**: nothing to set. The owner is the session
   (`CLAUDE_CODE_SESSION_ID`) and the holder is the Claude Code process

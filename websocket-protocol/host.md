@@ -201,6 +201,62 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 - Resolution, dismissal, disconnect reaping, withdrawal, and hidden-row creation each save one complete floor-journal revision before changing the live approval ledger or publishing an approval event. The saved resolved row includes its resolver before the transaction commits. The resolution audit sink runs only after that commit and after `approval.resolved`. A failed save calls no resolution sink, restores the prior floor and ledger and returns a persistence error; disconnect cleanup logs that error because its socket has already closed. Withdrawal still removes the asker's pending question and records its reason; it does not create an owner decision.
 - **Who sees which approvals (#3419).** An agent-bound session gets only the approvals raised for it (`agent_id` is its own) or by its own connection, so another agent's `details.params_preview` never reaches it. The approval the high-risk-method gate raises for an agent's own call is attributed to that agent, so it stays visible here. On macOS and Windows, an agent the host granted the watcher view (`agent_permissions.set_observer`) gets every approval, as host sessions, the daemon-token operator and the CLI do. On Linux a walled agent cannot call this method at all, so for a walled agent the grant changes nothing there (CAR's own assistant runs unwalled and is scoped like any agent).
 
+#### `host.fixes`
+- **Params**: `{}`
+- **Returns**: `{ fixes: [{ key, kind, area, sentence, account?, devices?, count?, org?, channel?, since_ms?, detail? }], unsettled: string[] }`
+- What only the person can fix, for CarHost's Needs You (car#8925). Each row
+  is read from state CAR already keeps when this is called and is keyed by
+  its cause (`key`), so the same cause is one row however often it is read,
+  and the row is gone once the cause is. A client announces a `key` once
+  and takes the announcement down when the row leaves the list. `sentence`
+  is one plain sentence for the person; `area` is where it is fixed
+  (`sync`, `relay`, `messaging`). `unsettled` lists keys CAR cannot decide yet (just
+  after it starts, or after it stopped trying an org); a client keeps a row
+  it already shows for such a key and neither withdraws nor re-announces it.
+  A cause is over only when its key is in neither list.
+- `kind: "sync_key_mismatch"` (`key: "sync.key_mismatch"`, `area: "sync"`):
+  records from `count` of the person's other devices do not decrypt here,
+  because those devices sync under a different key. `devices` names the ones
+  this device knows by name; a device it never decrypted is counted but not
+  named. `account` is the login whose sync it is; a client signed in as
+  another account does not show it. It ends when every device's records decrypt; a sync pass that
+  fails for another reason does not end it. While this login's devices are
+  withdrawn (sign-out, or its credentials cannot be listed) the key is
+  `unsettled`; a client clears rows on its own account change. Sessions are told only
+  that those items are not in the board's view (`board.list` `not_in_view`).
+- `kind: "relay_unreachable"` (`key: "relay.unreachable:<org>"`,
+  `area: "relay"`): this CAR's inbox pulls from `org`'s Parslee relay have
+  failed for at least an hour, since `since_ms`, through transport failures,
+  an unreadable reply, a 5xx, or the relay reporting itself unavailable;
+  `detail` is the last error. The start survives a daemon restart. Relay
+  mail waits up to 24 hours, then expires. A pull the relay answers, even
+  with a refusal, ends it; a rate limit (the relay's or CAR's own) changes
+  nothing. Sends and directory reads do not end it. When no pull has failed
+  for 30 minutes (CAR stopped pulling the org, say its relay certificate
+  lapsed) the key moves to `unsettled`, and 24 hours after the last failure
+  it leaves both lists; a failure after that starts a new outage.
+- `kind: "messaging_down"` (`key: "messaging.down:<channel>"`,
+  `area: "messaging"`, `channel: "slack" | "imessage"`): a messaging channel
+  the person turned on cannot carry approval prompts to them (car#8924).
+  Raised at once when Slack refuses CAR's token (its Socket Mode loop then
+  stops as `disconnected`) or refuses a post for good (a revoked bot token, a
+  channel the bot cannot post in); raised after a persistence threshold when
+  an unbroken run of failed sends spans five minutes (an approval whose
+  every retry fails; failures more than five minutes apart start a new run)
+  or Slack's connection keeps failing, or never finishes connecting, for
+  ten. A failed post while Slack's connection is up is not an outage, and a
+  token Slack refuses after the person saved new ones does not count. `since_ms` is when it went down
+  and `detail` is the service's or network's words. A briefer run of
+  failures, and a channel with nothing sent or connected since the daemon
+  started, are `unsettled`. A channel that was down when the daemon stopped
+  stays in `fixes` after a restart, with the same `since_ms`, until it is
+  judged again (see `messaging.status`). A successful send or connection ends it, and so
+  does saving new Slack tokens with `messaging.config.set`, which also starts
+  a disconnected Slack again. A channel turned off is in neither list.
+  `messaging.status` reports the same judgment as `health`.
+- Host-only: the host client and the operator CLI. FFI: none; the generated
+  host wrappers cover package clients.
+
 #### `host.register_agent`
 - **Params**: `{ id?: string, name: string, kind: string, capabilities?: string[], project?: string, pid?: number, display?: object, metadata?: object }`
 - **Returns**: registered `HostAgent` (with assigned `id` if not provided)
@@ -232,8 +288,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   survives restart until the row is settled or pruned.
 - A row whose `details.method` is `coding_session.permission` is a coding
   session's permission prompt, raised by the CAR plugin's
-  `car session-permission-hook` (car#8561). Its `details` are exactly
-  `{ method, params_preview: { folder?, branch?, tool, command? | url? } }`
+  `car session-permission-hook` (car#8561), or by `car acp run` with no
+  terminal for an ACP agent's permission request (car#8566). Its `details`
+  are exactly
+  `{ method, params_preview: { session?, folder?, branch?, tool, command? | url? } }`
   and its options are `approve` and `deny`. Answering it with
   `host.resolve_approval` from a host session (CarHost), the signed-in
   dashboard, or a paired phone answers the prompt in the session's terminal.
@@ -243,6 +301,12 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   phone summary names the same fields. The hook raises it with `present: false`
   after 8 seconds and again with `present: true` and `only_if_floor_clear: true`
   after 60, and withdraws it when the prompt is answered at the keyboard.
+  `car acp run` has no keyboard to wait for: it raises the row with
+  `present: true` and `only_if_floor_clear: true` at once, holds a
+  `present: false` row while the floor is busy and tries the phone again
+  every 30 seconds, names the agent in `session` (its `agentInfo` name and
+  version), sets the row's `deadline` to the end of the run's `--timeout`, and
+  withdraws its rows when the run ends.
 - A row whose `details.collaboration` names a collaboration is that
   collaboration's Approval ask (see `host.resolve_approval`). It offers
   exactly Allow once (`approve`) and Decline (`deny`): `options` must be those
@@ -262,6 +326,29 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   approval here would reach the operator, not the person the agent works for.
   Ask the owner in a collaboration with `collab.message` (`ask` set to the
   owner) and wait for the answer with `collab.wait`.
+- **Phone delivery (`delivery`, car#8923).** Once the phone floor tries to
+  send a row's prompt, `host.approvals` adds `delivery: { channels:
+  { [channel: "imessage" | "slack"]: ChannelDelivery }, released_at_ms?:
+  number }`. Each `ChannelDelivery` has a `state`:
+  `delivered { at_ms, attempts }`; `retrying { attempts, next_attempt_at_ms,
+  reason }` after a definite non-send, retried after 10 s, 30 s, 90 s and
+  270 s, five attempts at most; `unconfirmed { since_ms, attempts, reason }`
+  when the transport cannot say whether it sent (never resent; after two
+  minutes it becomes undeliverable); `undeliverable { at_ms, attempts,
+  reason }`; and `no_channel { at_ms, reason }` when the channel is on but has
+  nowhere to send (no paired phone, no Slack channel). A Slack refusal that a
+  retry cannot fix (`invalid_auth`, `token_revoked`, `channel_not_found`,
+  `not_in_channel` and the like) is undeliverable at once; `ratelimited` is
+  retried; any other Slack error, a post with no answer within 30 s, and a
+  send the daemon stopped during are `unconfirmed`. When every enabled
+  channel has given up, the daemon sets `released_at_ms`, gives the phone
+  floor to the next question, and emits `approval.undeliverable`
+  (`{ approval_id, reason, delivery }`, scoped to the requesting agent) once,
+  with one `conversation.approval_undeliverable` line in `alerts.jsonl`. The
+  row stays pending and answerable on the Mac, and a coded reply to a prompt
+  that may have arrived still answers it. Every change to the state emits
+  `approval.delivery` (`{ approval_id, delivery }`). Rows the phone never
+  tried, and rows read from an older daemon, have no `delivery`.
 - Every accepted row carries `presented: boolean`: `false` for `present:false`,
   `true` otherwise. It travels in the request reply, `host.approvals`, the
   `host.subscribe.approvals` snapshot, durable approval records, and full-row
