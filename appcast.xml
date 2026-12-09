@@ -7,6 +7,18 @@
         <description>CAR Common Agent Runtime in-app updates</description>
         <language>en</language>
                 <item>
+                    <title>Version 0.71.0</title>
+                    <pubDate>Wed, 09 Dec 2026 03:00:36 +0000</pubDate>
+                    <sparkle:version>20261208.5</sparkle:version>
+                    <sparkle:shortVersionString>0.71.0</sparkle:shortVersionString>
+                    <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+                    <sparkle:releaseNotesLink>https://github.com/Parslee-ai/car-releases/releases/tag/v0.71.0</sparkle:releaseNotesLink>
+                    <enclosure
+                        url="https://github.com/Parslee-ai/car-releases/releases/download/v0.71.0/CAR-Host-darwin-arm64.zip"
+                        type="application/octet-stream"
+                        sparkle:edSignature="RzJ+ViZo50ceXeq3ZesRXpSID63fzSbCNaQPcTw3sa6sS532WUD4dBHqV0tnPA5JeHrLh/50360V2mKrdhnwCA==" length="239997853" />
+                </item>
+                <item>
                     <title>Version 0.70.0</title>
                     <pubDate>Tue, 08 Dec 2026 08:39:47 +0000</pubDate>
                     <sparkle:version>20261208.2</sparkle:version>
