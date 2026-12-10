@@ -4,6 +4,10 @@ Most methods that return structured data return a JSON-encoded string;
 the caller is expected to ``json.loads`` the result. This keeps the FFI
 surface stable across binding and protocol changes.
 
+Collaboration summaries accept ``view: "members_and_asks"`` in params_json.
+This additive view returns full member activity and open asks, with opaque
+next/cursor pages and explicit omitted-item counts. Existing compact output is unchanged.
+
 Daemon-only
 ====================
 
@@ -542,6 +546,31 @@ CollabDeparture = TypedDict(
 ``collab.conversation``, shown once per reader. ``person`` names who left as
 ``collab.who`` does, ``account`` is their account, and ``agents`` the
 accounts of their assistants that ended with them."""
+
+class CollabSessionLifecycle(TypedDict, total=False):
+    """Session-member fields in collab.list JSON; absent ended means False.
+
+    Ended seats remain members. has_open_ask keeps them in the default list.
+    Presence alone never establishes that a session ended.
+    """
+    ended: bool
+    has_open_ask: bool
+
+class CollabUnfinishedEndLeft(TypedDict):
+    notices: List[str]
+    detachments: List[str]
+
+class CollabUnfinishedEnd(TypedDict, total=False):
+    """One of the host client's ``collab.list`` ``unfinished_ends`` rows: a
+    collaboration the caller created that is closed with end notices or agent
+    detachments left. ``collab.end`` with ``collaboration["id"]`` finishes
+    them. ``plan_error`` replaces ``left`` when the saved end plan can't be
+    read; it names the file to repair or remove before ``collab.end`` can
+    finish."""
+
+    collaboration: Dict[str, Any]
+    left: CollabUnfinishedEndLeft
+    plan_error: str
 
 class CollabAdmissionStale(TypedDict, total=False):
     """Present on a bound session's ``collab.list``, ``collab.who``,
@@ -1448,11 +1477,20 @@ class CarRuntime:
     def machine_leftovers(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.leftovers` (operator_only).
 
+    def machine_processes(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `machine.processes` (operator_only).
+
     def machine_resources(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.resources` (operator_only).
 
     def machine_sessions(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.sessions` (operator_only).
+
+    def machine_sweep_preview(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `machine.sweep.preview` (operator_only).
+
+    def machine_worktrees(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `machine.worktrees` (operator_only).
 
     def meeting_get(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `meeting.get` (operator).
@@ -3556,10 +3594,13 @@ class CarRuntime:
         ``public_benchmarks``, ``cost``, ``car_enabled``, ``can_remove``,
         ``in_use``, ``management_evidence``, ``fit``, ``estimated_peak_mb``,
         ``platform_compatible``, ``deprecated``, ``credential_required``,
-        ``unavailable_reason``, ``family``, ``version``, and ``source_kind``.
+        ``unavailable_reason``, ``family``, ``version``, ``source_kind``,
+        ``vendor``, and ``auditor_vendor``.
         ``source_kind`` is the row's source ``type`` tag (``codex_cli``,
         ``remote_api``, ``proprietary``, ...), which keeps two routes to one
-        model apart.
+        model apart. ``vendor`` and ``auditor_vendor`` carry the daemon's
+        canonical model/auditor vendor classification (or ``None`` when unknown
+        or ineligible as an independent auditor).
         ``available`` means CAR can use the model here — for a local MLX
         entry with a declared ``hf_repo`` that is ``True`` before a byte is
         fetched, because it lazy-downloads on first use — whereas
@@ -5038,6 +5079,9 @@ class HostClient:
     def collab_answer_for_me(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.answer_for_me`.
 
+    def collab_end(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.end`.
+
     def collab_end_session(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.end_session`.
 
@@ -5239,6 +5283,9 @@ class HostClient:
     def machine_leftovers_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.leftovers.remove`.
 
+    def machine_process_stop(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.process.stop`.
+
     def machine_session_disposition(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.session_disposition`.
 
@@ -5247,6 +5294,12 @@ class HostClient:
 
     def machine_session_turns(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.session_turns`.
+
+    def machine_sweep_apply(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.sweep.apply`.
+
+    def machine_worktree_reclaim(self, params_json: str) -> str: ...
+    # Generated host wrapper for `machine.worktree.reclaim`.
 
     def memory_set_admission_table(self, params_json: str) -> str: ...
     # Generated host wrapper for `memory.set_admission_table`.

@@ -77,7 +77,7 @@ It never changes their item. [Route blocking reviews directly to the driver](ref
   one on your own account binds you; another account's policy is theirs.
 - `ask` — something a named person must do: push these branches, publish a
   build, decide copy. Set `waiting_on: human:<name>` (required). CAR sends the
-  person your title and note as a question from your session (CarHost,
+  person (a bare name means `human:<name>`) your title and note as a question from your session (CarHost,
   iMessage, Slack) and returns its `request_id` in `asked`; `lattice_wait` on
   that id gets the answer, and the item only notes it was answered. Editing the
   ask doesn't resend it. If `asked.queued` is false, [reach them yourself](references/claims.md#an-ask-that-reaches-nobody).

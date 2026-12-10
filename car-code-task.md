@@ -1755,12 +1755,19 @@ before (for example because another check was rewritten to run the file it
 requires to change) is treated the same way: its outcome is listed under Not
 verified with a reason saying the repair changed which files the checks grade
 with and it may be unable to pass, and its description in "Done means" says so
-too. If a repair stops
-protecting a file that was in conflict and that another check graded with (for
-example by rewriting the check that ran it, even when that check was itself in
-conflict on a different file), the outcome of the check that stopped protecting
-it is listed under Not verified with a reason naming the file, or, when no
-rewritten check accounts for it, the file itself is listed. A single check that
+too. A check that was in conflict and that the repair left unchanged is listed
+the same way when it still conflicts afterwards, or when the repaired contract
+could not be checked again, with a reason saying the repair left it unchanged
+and it may still be unable to pass. These conflict warnings describe the
+contract as it stands, so a later repair that resolves the conflict clears them,
+even when it leaves the check unchanged; the note that a check was rewritten
+stays. If a repair stops protecting a grading file
+(any file a check graded with before the repair, whether or not a conflict named
+it, except a file only the checks in conflict on it ran), for example by
+rewriting the check that ran it, even when that check was itself in conflict on
+a different file, the outcome of the check that stopped protecting it is listed
+under Not verified with a reason naming the file, or, when no rewritten check
+accounts for it, the file itself is listed. A single check that
 both runs a file and requires that same file to change cannot be told apart
 from one that only names it, so a repair that stops it running the file is
 listed only as a rewrite of that check.
@@ -2098,14 +2105,80 @@ imports only the start commit, so such a ref is missing there even when your
 repository has it), reports an operation the sandbox refuses (`Operation not
 permitted`; when the command runs only `git`, only with git's exit 128), or is a usage error with that program's own usage exit (2 or 64
 for a listed tool or cargo subcommand, 129 for git) and a `usage:` line or an
-unrecognized, unknown, invalid, illegal or unexpected option or argument. Anything else is never classified:
-a wrapper such as `timeout`, an interpreter, a script, a test runner, `cargo
-run` or `cargo test`, a program inside the repository, or any program not on
-the list. A check of a new option on the repository's own program is the
+unrecognized, unknown, invalid, illegal or unexpected option or argument.
+
+Two baseline failures also hold a check that runs through a wrapper or a
+script, such as `scripts/ci-local.sh --preflight` (car#9128). The baseline
+checkout imports only the start commit, with no remote-tracking refs, and runs
+with its network sandboxed, so these fail there at the start commit. They are
+recognised by the shape of the output alone, which can be wrong: a script can
+end on a tolerated `curl … || true` after a real failure, a task can be to make
+a script work offline, and a fixture repository can lack an `origin/…` ref
+because of the code. So a held check is not dropped: it runs once more on the
+finished work (see "A held check runs again on the finished work" below), and
+gates the delivery if it passes there.
+- **A missing remote-tracking ref.** The command exits with git's 128 and the
+  last line of its output is git's own `fatal:` missing-ref diagnostic (`Not a
+  valid object name`, `bad revision`, `unknown revision` or `couldn't find
+  remote ref`) naming an `origin/…` or `refs/remotes/…` ref, for example
+  `fatal: Not a valid object name origin/main`. A missing `refs/heads/…` or
+  `refs/tags/…` ref is not held this way, because a fixture repository can lack
+  it because of the code. Not when any segment of the command starts a program
+  named `git` from inside the repository, points git at another repository
+  (`git -C`, `--git-dir`, `--work-tree`), or sets or exports a `GIT_*`
+  variable, seen through `timeout`, `env`, `nice`, `command`, `exec`, `nohup`,
+  `time`, `stdbuf` and `sh`/`bash`/`zsh -c '…'`. This list is not extended
+  further: a shape it misses is caught by the run on the finished work, not by
+  another pattern.
+- **No network.** The check ran with its network sandboxed and the last line of
+  its output is a no-network diagnostic from an outside tool, worded the way
+  that tool words it, or a link checker's line:
+  - `curl: (6) Could not resolve host: …` or `curl: (7) Failed to connect to …`
+    (curl's own error prefix);
+  - `fatal: unable to access '<url>': …` with a resolve or connect failure
+    (git's HTTP transport: `fetch`, `clone`, `ls-remote`, and `cargo deny`'s
+    advisory fetch);
+  - `ssh: Could not resolve hostname …` (ssh, as git's SSH transport);
+  - `[6] …` or `[7] …` with a resolve or connect failure (cargo's rendering of
+    a registry or git fetch error);
+  - `000  <url>` (the status a link checker built on `curl -w
+    '%{http_code}'` prints when it cannot connect).
+
+  The line must name a host, and none that is loopback (`localhost`, `127.…`,
+  `::1` or `[::1]`, `::ffff:127.…`, `0.0.0.0`): a local server that did not
+  start is a real failure. npm is not on the list, because its last line is
+  the path of its debug log, not the network error. A line the repository's
+  own program prints in its own words (for example `dns error: … nodename nor
+  servname provided` from `cargo run` or `./target/debug/tool`) is never
+  classified. A script or program that forwards curl's or git's own line is,
+  so when the task is to make it work offline, the check is held at the start
+  and gates once it passes on the finished work. Not held either
+  when the line is a warning, when a 4xx or 5xx status appears beside a URL
+  anywhere in the output, or when the output shows a failing test or assertion.
+  A bare `FAILED` summary line, such as a link checker's `==> FAILED. 25
+  link(s) do not resolve`, does not count as a failing test here; `test
+  result: FAILED`, a pytest `FAILED path::test` line, `AssertionError`,
+  `panicked at`, a Python traceback, Go's `--- FAIL` and a TAP `not ok` do. A
+  harness's own `FAIL:` line is not recognised, which is one reason the held
+  check runs again on the finished work. The reason reads `the check sandbox
+  has no network:` followed by the line.
+
+A repository script's own wording of a missing ref (for example `origin/main
+is unavailable`, exit 2) is not git's diagnostic and stays a gate; such a check
+can still turn green in the worktree. Both are decided from the last 4 KiB of
+output the baseline kept, so a 4xx status printed only before that tail is not
+seen; a link checker that lists its failures again in a closing summary is
+read correctly.
+
+Anything else is never classified, whether it runs directly or through a
+wrapper such as `timeout`: an interpreter, a script, a test runner, `cargo run`
+or `cargo test`, a program inside the repository, or any program not on the
+list. A check of a new option on the repository's own program is the
 requested behavior's red baseline and stays a gate, and so does a failure the
 list does not name: a red check stays red. Output that also shows a failing
 test or assertion (`AssertionError`, `FAILED`, `test result: FAILED`,
-`panicked at`, a Python traceback, a TAP `not ok`) is never classified either.
+`panicked at`, a Python traceback, a TAP `not ok`) is never classified either,
+except as described above for the bare `FAILED` summary of a link checker.
 
 A refused operation (`Operation not permitted`) also counts on a `ps:` line
 when a script the check runs called `ps`, not when only `git` or `cargo` ran
@@ -2117,10 +2190,46 @@ to stop calling that tool, the confirm screen names the held check, so revise
 it there.
 
 A classified check is first part of the one baseline reassessment, with
-feedback asking for a check that runs here or none. A check still failing that
-way afterwards is moved out of the contract to `Not verified by this contract`,
-with the diagnostic line and exit code as its reason, and the confirm screen
-lists it there (car#8540). The same applies after a plain-English revision of a
+feedback asking to keep it, or replace it with a check that grades the same
+behavior and runs here. A reassessment that removes such a check does not drop
+it: it stays under Not verified. A check still failing that way afterwards is
+moved out of the contract to `Not verified by this contract`, with the
+diagnostic line and exit code as its reason, and the confirm screen lists it
+there (car#8540).
+
+**A held check runs again on the finished work** (car#9128). When every bound
+check is green, and before the delivery choice, each check held for its
+environment runs once more, the way the independent verifier's `run_check`
+runs a check: in a fresh copy frozen from the finished work through the
+trusted start-commit import, with the check's own session-start files
+restored, never in the coder's worktree. The coder's refs, `.git/config` and
+`GIT_*` state do not reach that run, so a pass there is one the verifier
+reproduces. It runs once per green finish, never on every iteration. A check
+that exits 0 there moves back into the contract and its outcome back among the
+verified ones: it gates the delivery like any other check, and the independent
+verifier sees it. Anything else (a non-zero exit, a timeout, a copy that could
+not be made, or a different failure, for example the preflight getting past
+the ref and stopping on `Operation not permitted`) leaves it under Not
+verified, with that run's last line added to its reason (terminal escapes
+and control characters removed and capped at 240 characters, as the baseline
+diagnostic is); a changed diagnostic
+never makes it a gate. A check whose own files the work changed is not
+promoted on a pass, because that pass is not evidence. Its own files are
+those it names, the scripts they run, and every file the check's protected
+surface captures for it alone, including test files named only inside inline
+code (`python3 -c`, `node -e`). The reason names those files, cleaned the same
+way, at most five of them. After a promotion the verifier's frozen copy, and
+any later refresh of the review, restore the promoted check's own
+session-start files too, so they grade the same bytes the re-run passed on. A held check that
+reaches the network, a baseline capture and a differential check are not run
+again. Because the frozen copy has no remote-tracking refs either, a check
+that needs only `origin/main` to exist fails there the same way and stays
+under Not verified, as it does without this re-run; giving the copy that ref
+is car#9147. What the re-run recovers is a check the work itself fixes, such
+as a script made to work offline or a fixture repository given the ref it
+lacked. What remains: an environment-shaped defect the coder leaves unfixed
+ships disclosed under Not verified, as any held check already could
+(car#8576). The same applies after a plain-English revision of a
 derived contract, and the revision's message names each check it held. It never
 applies to a supplied contract, an agent project, or a check set with `/check`:
 a `/check` check keeps its command for the rest of the session, through later

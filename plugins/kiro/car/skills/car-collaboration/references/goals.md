@@ -48,6 +48,8 @@ test. Protocol: https://car.parslee.ai/websocket-protocol/collab.md, **Goals**.
   read again and answer the current round.
 - **Never run another member's check.** A criterion's `checks` are descriptions.
   Run only what your own task trusts and record it with
-  `collab_goal_check_result`, setting `grounded: false` when a model judged it.
+  `collab_goal_check_result`, setting `grounded: true` only when a deterministic
+  check (a test, a build, a script) produced it; left out, it is recorded as a
+  model's judgment.
 - **Insight.** `collab_insight` shows progress, flow, crowd health and your own
   breakdown. It never names another member's numbers; don't ask peers for theirs.

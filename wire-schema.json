@@ -445,7 +445,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 703,
+      "total": 710,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -636,6 +636,7 @@
           "collab.conversation",
           "collab.conversations",
           "collab.decline",
+          "collab.end",
           "collab.end_session",
           "collab.goal",
           "collab.goal.assess",
@@ -781,11 +782,17 @@
           "ledger.rung_changes.list",
           "machine.leftovers",
           "machine.leftovers.remove",
+          "machine.process.stop",
+          "machine.processes",
           "machine.resources",
           "machine.session_disposition",
           "machine.session_turn_diff",
           "machine.session_turns",
           "machine.sessions",
+          "machine.sweep.apply",
+          "machine.sweep.preview",
+          "machine.worktree.reclaim",
+          "machine.worktrees",
           "meeting.start",
           "memory.add_fact",
           "memory.admission_table",
@@ -978,7 +985,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 703,
+      "total": 710,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1178,6 +1185,7 @@
         "collab.conversation",
         "collab.conversations",
         "collab.decline",
+        "collab.end",
         "collab.end_session",
         "collab.goal",
         "collab.goal.assess",
@@ -1388,11 +1396,17 @@
         "machine.capacity",
         "machine.leftovers",
         "machine.leftovers.remove",
+        "machine.process.stop",
+        "machine.processes",
         "machine.resources",
         "machine.session_disposition",
         "machine.session_turn_diff",
         "machine.session_turns",
         "machine.sessions",
+        "machine.sweep.apply",
+        "machine.sweep.preview",
+        "machine.worktree.reclaim",
+        "machine.worktrees",
         "meeting.get",
         "meeting.list",
         "meeting.start",
@@ -3000,6 +3014,37 @@
                 "account": {
                   "type": "string"
                 },
+                "device": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "session"
+                  ],
+                  "type": "string"
+                },
+                "seat": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "account",
+                "device",
+                "generation",
+                "kind",
+                "seat"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "type": "string"
+                },
                 "generation": {
                   "format": "uint64",
                   "minimum": 0.0,
@@ -3797,6 +3842,13 @@
           "description": "Omitted means present, preserving existing callers.",
           "type": [
             "boolean",
+            "null"
+          ]
+        },
+        "request_key": {
+          "description": "A caller-chosen key for this ask. A repeat request with the same key from the same opener, while the first row is pending, returns that row instead of opening a second one, and `host.withdraw_approval` takes the key in place of `id`, so a caller whose create reply was lost can still find or withdraw its row.",
+          "type": [
+            "string",
             "null"
           ]
         },

@@ -147,7 +147,7 @@
     {
       "id": "agent-orchestration",
       "name": "Agents and orchestration",
-      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks.",
+      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; creator-only collaboration ending through collab.end and car collab end.",
       "crates": [
         {
           "name": "car-agents",
@@ -1236,11 +1236,15 @@
     },
     {
       "path": "collab",
-      "description": "Close your own collaboration asks by explicit act"
+      "description": "Manage collaborations and close your own asks"
     },
     {
       "path": "collab close-asks",
       "description": "Resolve or withdraw your own asks, returning one send receipt per entry"
+    },
+    {
+      "path": "collab end",
+      "description": "End a collaboration you created, notifying and detaching its agents"
     },
     {
       "path": "collab-goal-hook",
@@ -1253,6 +1257,10 @@
     {
       "path": "concierge ask",
       "description": "Ask about your local models; answered from the facts, by a model"
+    },
+    {
+      "path": "concierge discover",
+      "description": "See public MLX releases or evaluate a discovered checkpoint against your local incumbent"
     },
     {
       "path": "concierge maintain",
@@ -1281,6 +1289,10 @@
     {
       "path": "daemon",
       "description": "Start the daemon server (delegates to car-server binary)"
+    },
+    {
+      "path": "delegate-hook",
+      "description": "Keep a delegated-work record for each Claude Code subagent. Wired by the CAR plugin as Claude Code's `SubagentStart` and `SubagentStop` hooks: a start records the subagent as running under its session, a stop records it done with its last message. CarHost and `machine.sessions` show the record under the session. Prints nothing and always exits 0"
     },
     {
       "path": "do",
@@ -3926,6 +3938,11 @@
           "role": "operator"
         },
         {
+          "method": "collab.end",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "collab.end_session",
           "documented": true,
           "role": "host"
@@ -5106,6 +5123,16 @@
           "role": "host"
         },
         {
+          "method": "machine.process.stop",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "machine.processes",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
           "method": "machine.resources",
           "documented": true,
           "role": "operator_only"
@@ -5127,6 +5154,26 @@
         },
         {
           "method": "machine.sessions",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "machine.sweep.apply",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "machine.sweep.preview",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "machine.worktree.reclaim",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "machine.worktrees",
           "documented": true,
           "role": "operator_only"
         }

@@ -109,10 +109,27 @@ optional), and registers an uninstaller that also clears the run-at-login entry.
 Requires admin rights.
 
 Not yet Authenticode-signed, so SmartScreen warns on first run — **More info →
-Run anyway**. Tracked in car#248. There is no Sparkle equivalent: update by
-downloading and running the newer installer. `car update` refreshes the CLI and
-daemon only, and needs an elevated terminal because `C:\Program Files` is not
-user-writable.
+Run anyway**. Tracked in car#248. Use **Check for Updates…** in the tray or **Settings → General → Updates**.
+Both show the installed version and channel. **Receive nightly builds** is off
+by default and persists across launches. Turn it on to check nightly releases;
+turn it off to check stable releases newer than the installed build. Turning
+it off does not downgrade a nightly installation.
+
+When an update is available, choose **Download and Install…**. CAR downloads
+`CAR-setup-x64.exe` from the public release into your local Windows profile,
+checks the complete file size and SHA-256 against the release's published
+checksum record (`release-manifest.json` for nightlies,
+`published-installer.json` for stable installers), then opens Setup. Missing
+assets or checksums, interrupted downloads, and mismatched hashes stop the
+update before the installer can run. No verification bypass is offered.
+Windows asks for administrator approval. Setup asks to close CAR and its daemon
+before replacing them and offers to launch CarHost when finished. Save active
+work before installing. If a check, download, or launch fails, the update panel
+shows the error and **Open release page** for a manual retry. Windows' normal
+SmartScreen and installer approval checks still apply.
+
+`car update` refreshes the CLI and daemon only, and needs an elevated terminal
+because `C:\Program Files` is not user-writable.
 
 ### Python — PyPI
 

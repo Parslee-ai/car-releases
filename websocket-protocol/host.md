@@ -80,7 +80,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 
 #### `host.events`
 - **Params**: `{ limit?: number = 100 }`
-- **Returns**: `HostEvent[]` — a bare array of `{ id, sequence, timestamp, kind, agent_id?, message, payload }`, newest first. There is no `events` envelope: unlike the `host.subscribe` snapshot, whose `events` field holds the newest 50 rows in this same shape and order, this reply is the array itself, so a client reading `result.events` gets nothing.
+- **Returns**: `HostEvent[]` — a bare array of `{ id, sequence, timestamp, kind, agent_id?, message, payload }`, newest first. There is no `events` envelope: unlike the `host.subscribe` snapshot, whose `events` field holds the newest 50 rows in this same shape and order, this reply is the array itself, so a client reading `result.events` gets nothing. Lattice events about a connection, or naming an org, hidden from the signed-in Parslee account are left out of both, as a view: nothing is deleted from the event ring. Such an event recorded while it is hidden is not pushed to subscribers as a `host.event` either; it is still in the ring and its `sequence` is still used, so a subscriber can see a gap in `sequence` (see **Account scope** in [lattice](lattice.md#account-scope)).
 - **Who sees which events (#3419).** An agent-bound session gets only the events whose `agent_id` is its own (an unattributed event such as `device.*` is not its own), and `limit` counts those, so it gets its own newest `limit` rather than its share of everyone's. On macOS and Windows, an agent the host granted the watcher view (`agent_permissions.set_observer`) gets every event, as host sessions, the daemon-token operator and the CLI do. On Linux a walled agent cannot call this method at all, so for a walled agent the grant changes nothing there (CAR's own assistant runs unwalled and is scoped like any agent).
 
 #### `host.approvals`
@@ -114,8 +114,12 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   before.
 - **The person's pending asks (`pending: true`).** Every ask waiting on the
   person signed in here, oldest first:
-  `{ count, attention_count, asks: [PendingAsk], unavailable?: [{ source, org, sentence, parslee_sign_in? }] }`.
-  `count` is the length of `asks`. `attention_count` counts the rows that can
+  `{ count, attention_count, asks: [PendingAsk], scope, unavailable?: [{ source, org, sentence, parslee_sign_in? }] }`.
+  `count` is the length of `asks`. `scope` is `{ hidden, reason }` for the
+  Lattice requests: how many were left out because they are on a connection
+  an organization vouched for that the signed-in account is not a member of,
+  and why (`null` when none were). See **Account scope** in
+  [lattice](lattice.md#account-scope). `attention_count` counts the rows that can
   raise an attention badge. Ledger approvals include `presented` in their row.
   A false value keeps the approval listed and answerable. Other asks and older
   rows default to presented. A pending ledger approval whose requesting coding
@@ -129,8 +133,8 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   not in `attention_count`, the
   `collab.list` and `collab.wait` `asks` counts or `asked_by`. The mark is
   worked out on every read, so it goes away when a continuing session runs. The
-  unfiltered list carries the same `asker_ended: true` on that ledger row. Each `PendingAsk` is
-  `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended? }`:
+  unfiltered list carries the same `asker_ended: true` on that ledger row. Open collaboration and direct decision asks filed by a local session of your own account whose session has ended, and pending board handoffs whose item is labelled `owner_ended`, carry `asker_ended: true` the same way. Open collaboration asks with active `terms` also expose `expires_at_ms?` and `fallback_to?`; pending board offers older than 24 hours carry `expired: true`. Each `PendingAsk` is
+  `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended?, expires_at_ms?, fallback_to?, expired? }`:
   - `id` is what `host.resolve_approval` takes as `approval_id`. A ledger
     row keeps its own id (`approval-…`); the other kinds use
     `ask:<org>:<collaboration>:<message_id>`, `direct:<org>:<conversation>:<message_id>`,
@@ -210,7 +214,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   and the row is gone once the cause is. A client announces a `key` once
   and takes the announcement down when the row leaves the list. `sentence`
   is one plain sentence for the person; `area` is where it is fixed
-  (`sync`, `relay`, `messaging`). `unsettled` lists keys CAR cannot decide yet (just
+  (`sync`, `relay`, `messaging`, `board`). `unsettled` lists keys CAR cannot decide yet (just
   after it starts, or after it stopped trying an org); a client keeps a row
   it already shows for such a key and neither withdraws nor re-announces it.
   A cause is over only when its key is in neither list.
@@ -222,7 +226,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   another account does not show it. It ends when every device's records decrypt; a sync pass that
   fails for another reason does not end it. While this login's devices are
   withdrawn (sign-out, or its credentials cannot be listed) the key is
-  `unsettled`; a client clears rows on its own account change. Sessions are told only
+  `unsettled`; a client clears rows on its own account change. With no
+  Parslee login activated and CAR's credential hint saying it is signed out,
+  there is no personal sync to wait for, so the key is in neither list; the
+  same holds for a withdrawn login once that hint says signed out. Sessions are told only
   that those items are not in the board's view (`board.list` `not_in_view`).
 - `kind: "relay_unreachable"` (`key: "relay.unreachable:<org>"`,
   `area: "relay"`): this CAR's inbox pulls from `org`'s Parslee relay have
@@ -254,6 +261,31 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   does saving new Slack tokens with `messaging.config.set`, which also starts
   a disconnected Slack again. A channel turned off is in neither list.
   `messaging.status` reports the same judgment as `health`.
+- `kind: "messaging_setup_incomplete"` (`key: "messaging.setup:<channel>"`,
+  `area: "messaging"`, `channel`, `missing`): a channel the person turned on
+  is not set up far enough to carry approval prompts. `missing` is
+  `slack_tokens` (no bot and app tokens saved), `slack_channel` (no channel
+  to post in) or `paired_handle` (iMessage with no paired phone). It is read
+  from the saved messaging config, so it is raised at once, survives a
+  restart, and ends when the missing piece is saved or the channel is turned
+  off. While it is listed the channel's `messaging.down:<channel>` key is in
+  neither list, because nothing has been tried that could fail; the one
+  exception is a Slack with tokens but no channel that is already `Down`
+  (say its token was refused), which is listed as down instead.
+- `kind: "board_key_missing"` (`key: "board.key_missing:<org>"`,
+  `area: "board"`, `org`, `since_ms`): this device has held no copy of the
+  current key of `org`'s shared board for at least an hour, since
+  `since_ms`, so it can neither read nor write that board. Only a CAR that
+  holds the key can copy it. Every running one does so by itself: it reads
+  each of its org boards once a minute to flag items whose session ended,
+  and at least every five minutes that read checks which devices in the
+  org's verified directory lack a copy, even when nothing on the board
+  changed. A device that joined shows in that directory within half an
+  hour. So the person's part is to have CAR running on such a device. A shorter wait is `unsettled`. A board open that finds
+  this device's copy ends it; a device that leaves the org keeps the row
+  until the daemon restarts. The start is kept in memory, so after a
+  daemon restart the key is in neither list until the board is next opened,
+  then `unsettled` for an hour.
 - Host-only: the host client and the operator CLI. FFI: none; the generated
   host wrappers cover package clients.
 
@@ -277,8 +309,17 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   intended for another linked device.
 
 #### `host.request_approval`
-- **Params**: `HostRequestApprovalParams` (the flattened `CreateHostApprovalRequest` plus presentation controls) — `{ agent_id?: string, action: string, details?: object, options?: string[], system_level?: boolean, deadline?: number, a2ui?: { components: object[], dataModel?: object }, present?: boolean, only_if_floor_clear?: boolean }`
+- **Params**: `HostRequestApprovalParams` (the flattened `CreateHostApprovalRequest` plus presentation controls) — `{ agent_id?: string, action: string, details?: object, options?: string[], system_level?: boolean, deadline?: number, a2ui?: { components: object[], dataModel?: object }, present?: boolean, only_if_floor_clear?: boolean, request_key?: string }`
 - **Returns**: `HostApproval & { subscribed: boolean, answerable: boolean }` on acceptance, or `{ refused: true, reason: "floor_busy" }` for a busy-floor refusal.
+- `request_key` (1 to 128 characters, caller-chosen) makes the create
+  idempotent. While a row the same opener created with that key is still
+  pending, a repeat request returns that row unchanged: no second row, no
+  second `approval.requested`, no second phone question. A caller whose create
+  reply was lost (a timeout, a dropped connection) retries with the same key
+  to learn the row's id, or withdraws it by key with `host.withdraw_approval`.
+  Keys are matched per opener (see `host.withdraw_approval`), so another
+  principal's key never matches. Once the row is settled or withdrawn, the key
+  opens a fresh row.
 - `present` defaults to `true`. Set `false` to open an approval row without
   opening, presenting, or parking a phone question. The pending row still
   lists in `host.approvals` and the standup/dashboard can resolve it through
@@ -306,7 +347,16 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   `present: false` row while the floor is busy and tries the phone again
   every 30 seconds, names the agent in `session` (its `agentInfo` name and
   version), sets the row's `deadline` to the end of the run's `--timeout`, and
-  withdraws its rows when the run ends.
+  withdraws its rows when the run ends. When the row's `delivery` shows the
+  phone given up on (`released_at_ms` set), `car acp run` keeps waiting for an
+  answer in CarHost and tells the ACP agent that asked, in ACP's extension
+  terms: an `_ai.parslee.car/permissionDelivery` notification at once, with
+  `sessionId`, `toolCallId`, `state: "phone_unreachable"`, the `channels` that
+  were `undeliverable` or `no_channel`, and a `message`; then the same object
+  under `_meta["ai.parslee.car/permissionDelivery"]` on its
+  `session/request_permission` answer, and as `delivery` on the permission's
+  record in `car acp run --json`. CAR advertises it as
+  `clientCapabilities._meta["ai.parslee.car/permissionDelivery"]: true`.
 - A row whose `details.collaboration` names a collaboration is that
   collaboration's Approval ask (see `host.resolve_approval`). It offers
   exactly Allow once (`approve`) and Decline (`deny`): `options` must be those
@@ -340,11 +390,24 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   retry cannot fix (`invalid_auth`, `token_revoked`, `channel_not_found`,
   `not_in_channel` and the like) is undeliverable at once; `ratelimited` is
   retried; any other Slack error, a post with no answer within 30 s, and a
-  send the daemon stopped during are `unconfirmed`. When every enabled
-  channel has given up, the daemon sets `released_at_ms`, gives the phone
-  floor to the next question, and emits `approval.undeliverable`
-  (`{ approval_id, reason, delivery }`, scoped to the requesting agent) once,
-  with one `conversation.approval_undeliverable` line in `alerts.jsonl`. The
+  send the daemon stopped during are `unconfirmed`; its two-minute hold
+  counts from the first restart, however many follow (car#9067). When every
+  enabled channel has given up and no channel ever delivered the prompt (a
+  channel that delivered and was turned off since still counts), the daemon
+  sets `released_at_ms`, gives the phone floor to the next question, and
+  emits `approval.undeliverable` (`{ approval_id, reason, delivery }`, scoped
+  to the requesting agent) once, with one `conversation.approval_undeliverable`
+  line in `alerts.jsonl`. The release is saved before the event and alert go
+  out, together with the requester and delivery state they need, so a daemon
+  that stopped in between sends them after it restarts, with no phone channel
+  attached and after the row has left the ledger. The report counts as sent
+  only once the alert is on disk; a replay never writes a second alert for the
+  approval, and the event keeps the id `event-approval-undeliverable-<approval_id>`.
+  The event is saved with the floor before the report counts as sent, and a
+  restarted daemon puts it back in `host.events` for 24 hours (at most the
+  newest 100), so a requester that was disconnected through a restart still
+  reads it, with its original id and timestamp and a new `sequence`
+  (car#9324). The
   row stays pending and answerable on the Mac, and a coded reply to a prompt
   that may have arrived still answers it. Every change to the state emits
   `approval.delivery` (`{ approval_id, delivery }`). Rows the phone never
@@ -888,8 +951,11 @@ reconcile it per key exactly as above.
 
 #### `host.withdraw_approval`
 
-- **Params**: `{ id: string, reason: string }`.
-- **Returns**: `{ withdrawn: true, id: string }`.
+- **Params**: `{ id?: string, request_key?: string, reason: string }`, with `id` or `request_key`.
+- **Returns**: `{ withdrawn: true, id: string }`, or `{ withdrawn: false, request_key: string }` when no pending row this opener created carries that `request_key` (it was never created, or is already settled or withdrawn).
+- `request_key` finds the row the same opener created with that key in
+  `host.request_approval`, so a caller that never received the row's id can
+  still withdraw it. Withdrawing by key twice is harmless.
 - Only the authenticated opener principal may withdraw its own pending question,
   including a system-level row. An agent is its own opener. Every host session
   (one that proved the host token, with no agent bound) is the same opener, the

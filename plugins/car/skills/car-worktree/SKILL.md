@@ -133,6 +133,17 @@ A lease belongs to an owner and lives as long as a holder process.
 - **Claude Code**: nothing to set. The owner is the session
   (`CLAUDE_CODE_SESSION_ID`) and the holder is the Claude Code process
   (`CLAUDE_PID`).
+  A subagent shares both with its parent, so a parent's `acquire` of the
+  subagent's branch would get the subagent's slot back in the middle of its
+  work (car#9729). The CAR policy hook therefore refuses a subagent's
+  `car worktree acquire` until it names its own owner:
+  `WT_POOL_OWNER=<session>/agent-<id> car worktree acquire <branch>`. The
+  refusal gives the exact string. The parent's `acquire` of that branch is
+  then refused while the subagent holds it.
+  Such a slot is released when the subagent stops, like a subagent's own
+  worktree, unless something still runs in it or it has uncommitted work. Its
+  commits stay on the branch, and the parent acquires the branch to carry on.
+  A subagent can still work in a slot its parent leased, without acquiring.
 - **Codex and anything else**: set both on every call, because each shell
   command starts fresh:
   - `WT_POOL_OWNER`: the thread or ticket the work belongs to, the same

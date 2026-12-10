@@ -115,14 +115,26 @@ status and its `substituted_from` / `substitution_reason` fields remain in the
 `car.do/1` shape for other callers of the same document.
 
 **Paid inference needs a person.** When only the paid route can run the task,
-`car do` checks the standing setting (`car paid-inference always` turns it on,
-`car paid-inference ask` turns it off, `car paid-inference status` reads it).
-With it off, `car do` asks before any paid call, naming the model and the
-expected cost, with three answers: "Yes, this task" (this run only), "Yes,
-always" (turns the standing setting on) and "Decline". When the daemon runs, the
-ask goes through CAR's approvals to the Mac and the phone and the run waits;
-only an answer from a person counts. With no daemon and a terminal, `car do`
-asks in the terminal. With neither, it stops at once.
+`car do` checks the standing setting for the run's work context. `car paid-inference
+always` allows paid inference without asking for personal runs only; `car
+paid-inference ask` turns off every standing allowance, personal and
+organization; `car paid-inference status` reads them. A run bound to an
+organization uses paid inference without asking only when a person answered
+"Yes, always" to an ask from a run in that organization, and that answer covers
+that organization alone. Otherwise `car do` asks before any paid call, naming
+the model, the organization when the run is bound to one, and the expected cost.
+A bound run's cost comes from the catalog its organization's Parslee base
+publishes, fetched before the ask; when that base does not answer, the ask says
+no price is published rather than quoting a personal price. The ask has three
+answers: a one-time yes, "Yes, always" and "Decline". The one-time yes is "Yes,
+this task" for a run with a goal, "Yes, for this session" for an interactive
+`car do` session, which covers every task given in that session, and "Yes, while
+this agent runs" for `car do --serve`, which covers every task the agent runs
+until it stops. When the daemon runs, the ask goes through CAR's approvals to
+the Mac and the phone and the run waits; only an answer from a person counts,
+and three failed reads of the ask in a row end the wait with
+`PaidInferenceAskFailed`. With no daemon and a terminal, `car do` asks in the
+terminal. With neither, it stops at once.
 
 ```jsonc
 // status: "error"
@@ -245,7 +257,9 @@ run it and nobody allowed it, the document is `error:
 "PaidInferenceNotAuthorized"` (nobody to ask: no daemon and no terminal),
 `"PaidInferenceDeclined"`, `"PaidInferenceNoAnswer"`, `"PaidInferenceStopped"` or
 `"PaidInferenceAskFailed"`; each `message` says nothing was charged and names
-`car paid-inference always`. All of these exit 2 before any model call.
+how to allow paid inference without asking: `car paid-inference always` for a
+personal run, or answering "Yes, always" in that organization for a run bound
+to one. All of these exit 2 before any model call.
 `--strict-model` with a format the model's protocol rejects produces `error:
 "ResponseFormatUnsupported"`. A run that would work in an organization but
 cannot be bound produces `error: "WorkContextUnavailable"`. That happens when

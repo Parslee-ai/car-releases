@@ -4,6 +4,10 @@
  * caller is expected to `JSON.parse` the result. This keeps the FFI surface
  * small and avoids coupling the native binding to any specific TS shape.
  *
+ * Collaboration summaries accept `view: "members_and_asks"` in paramsJson.
+ * This additive view returns full member activity and open asks, with opaque
+ * next/cursor pages and explicit omitted-item counts. Existing compact output is unchanged.
+ *
  * ## Daemon-only
  *
  * Every method talks to the singleton car-server daemon over WebSocket
@@ -389,6 +393,27 @@ export interface CollabSentEntry {
    * `body`. Stored posts and `collab.read` messages carry it the same way.
    */
   surface?: Record<string, unknown>;
+}
+
+/** Additive session-member fields in parsed `collab.list` JSON. */
+export interface CollabSessionLifecycle {
+  /** Warm/reclaimable seat; absent on older CARs means false, regardless of presence. */
+  ended?: boolean;
+  /** An unanswered room question involving this seat keeps it in Joined. */
+  has_open_ask?: boolean;
+}
+
+/**
+ * One of the host client's `collab.list` `unfinished_ends` rows: a collaboration
+ * the caller created that is closed with end notices or agent detachments left.
+ * `collab.end` with `collaboration.id` finishes them.
+ */
+export interface CollabUnfinishedEnd {
+  collaboration: { id: string; title: string | null };
+  /** What is left: members still to be told, agents still to be detached. */
+  left?: { notices: string[]; detachments: string[] };
+  /** Present instead of `left` when the saved end plan can't be read; names the file to repair or remove before `collab.end` can finish. */
+  plan_error?: string;
 }
 
 /** Messages no device can open any more: one entry, at the start of the oldest page. */
@@ -1629,11 +1654,20 @@ export class CarRuntime {
   /** Generated daemon wrapper for `machine.leftovers` (operator_only). */
   machineLeftovers(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `machine.processes` (operator_only). */
+  machineProcesses(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `machine.resources` (operator_only). */
   machineResources(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `machine.sessions` (operator_only). */
   machineSessions(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `machine.sweep.preview` (operator_only). */
+  machineSweepPreview(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `machine.worktrees` (operator_only). */
+  machineWorktrees(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `meeting.get` (operator). */
   meetingGet(paramsJson: string): Promise<string>;
@@ -3430,9 +3464,12 @@ export class CarRuntime {
    *   max_output_tokens, public_benchmarks, cost, car_enabled, can_remove,
    *   in_use, management_evidence, fit, estimated_peak_mb,
    *   platform_compatible, deprecated, credential_required,
-   *   unavailable_reason, family, version, source_kind }`. `source_kind` is the
+   *   unavailable_reason, family, version, source_kind, vendor,
+   *   auditor_vendor }`. `source_kind` is the
    * row's source `type` tag (`codex_cli`, `remote_api`, `proprietary`, ...),
-   * which keeps two routes to one model apart. `available` means CAR
+   * which keeps two routes to one model apart. `vendor` and `auditor_vendor`
+   * carry the daemon's canonical model/auditor vendor classification (or `null`
+   * when unknown or ineligible as an independent auditor). `available` means CAR
    * can use the model
    * here — for a local MLX entry with a declared `hf_repo` it is `true`
    * before a byte is fetched, because it lazy-downloads on first use —
@@ -5212,6 +5249,9 @@ export class HostClient {
   /** Generated host wrapper for `collab.answer_for_me`. */
   collabAnswerForMe(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `collab.end`. */
+  collabEnd(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `collab.end_session`. */
   collabEndSession(paramsJson: string): Promise<string>;
 
@@ -5413,6 +5453,9 @@ export class HostClient {
   /** Generated host wrapper for `machine.leftovers.remove`. */
   machineLeftoversRemove(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `machine.process.stop`. */
+  machineProcessStop(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `machine.session_disposition`. */
   machineSessionDisposition(paramsJson: string): Promise<string>;
 
@@ -5421,6 +5464,12 @@ export class HostClient {
 
   /** Generated host wrapper for `machine.session_turns`. */
   machineSessionTurns(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `machine.sweep.apply`. */
+  machineSweepApply(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `machine.worktree.reclaim`. */
+  machineWorktreeReclaim(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `memory.set_admission_table`. */
   memorySetAdmissionTable(paramsJson: string): Promise<string>;

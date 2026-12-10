@@ -20,11 +20,14 @@
   The native CLI exposes the same operation as
   `car secrets put NAME --sync-with-my-devices`, with the new value on stdin
   or with empty input to share a locally stored key.
-- For supported provider keys, `car keys set`, `car keys remove`, and the regular
-  `car secrets put` and `car secrets delete` commands use the local daemon
-  when available. A key already selected for sync keeps syncing through these
-  edits. A local projection of a previously synced key requires the daemon
-  before a terminal write or deletion can proceed.
+- `car keys set`, `car keys remove`, and the regular `car secrets put` and
+  `car secrets delete` commands send every key to the local daemon when it is
+  reachable, so the value lands in the store the daemon reads (car#9769).
+  With no reachable daemon the CLI stores the key itself and exits non-zero
+  if it cannot read the value back. A provider key already selected for sync
+  keeps syncing through these edits. A local projection of a previously
+  synced provider key requires the daemon before a terminal write or deletion
+  can proceed.
 - `key: "openrouter"` is a convenience alias for `OPENROUTER_API_KEY` on put/get/delete/status. Values are never returned by list/status; changing this pasted slot supersedes any pending OpenRouter OAuth flow but never deletes the separate OAuth credential. A synced change counts too: storing or opting in the key with `sync_with_my_devices`, a later edit of a synced key, and a copy received from another enrolled CAR. Each publishes a new OpenRouter `authority_generation`, and a `secret.put` or `secret.delete` reply includes it, as for a local paste.
 - The exact daemon-owned OAuth slot (`service: "car"`, `key: "OPENROUTER_OAUTH_API_KEY"`) is reserved on the generic surface: `secret.put`, `secret.get`, and `secret.delete` fail with `reserved_private_secret`. Use `openrouter.auth_start` / `openrouter.disconnect`; status/list remain metadata-only and never return its value. The authenticated local-operator broker described below is an internal exception so the CLI's own provider resolver can load this credential.
 - Host callers may pass `{"include_quota": true}` to `openrouter.status` to fetch the active personal credential’s account-wide OpenRouter free-request counter. The optional `free_quota` object reports `state: "available"` with `used`, `limit`, `remaining` for the current UTC day and `observed_at`, or `credential_unavailable` / `unknown`. The default status call makes no provider request. `car keys openrouter-quota` prints the quota object and returns a nonzero exit status when the count is unavailable. The daemon also schedules a nonblocking refresh at most every 30 seconds while handling automatic text inference eligible for personal remote inference. No credential means no provider request. A successful quota read lets automatic text inference consider CAR’s reviewed free OpenRouter routes for the next minute within the same UTC day. A daemon-managed credential change expires the previous reading and discards any reply still in flight for that revision. CAR rechecks the actual credential and reserves a request before sending. Explicitly named free models can still ask the provider to admit a call, including when the published counter does not apply to that route.

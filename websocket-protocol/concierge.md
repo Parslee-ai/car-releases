@@ -67,6 +67,31 @@ See `docs/proposals/concierge-agent.md`.
     machine, a stopped daemon, the minutes after a wake, or another `CAR_HOME`'s
     daemon never reads as stalled. A daemon older than the loop tick records
     none and gets no verdict. Doctor's advice is to restart the daemon.
+  - `discovery` — the last public MLX release scan. `scanned_at` is Unix
+    seconds or null before the first scan. Candidates include `repo`, immutable
+    `revision`, Hub `created_at`, declared `license`, `base_model`, and
+    `relationship` (for example `quantized`). Each variant keeps its own
+    revision. `error` reports missing source coverage without discarding the
+    last successful results when both sources fail. The scan runs alongside
+    the signed-catalog refresh and honors update policy `off`.
+  - `measured_upgrade` — the latest winning background trial for the active
+    local incumbent, or null. Includes the candidate repository and revision,
+    incumbent ID, measurement time, scores, and average elapsed milliseconds.
+    On an idle Apple Silicon Mac, policy `auto` allows one temporary challenge
+    per rolling seven days from the six-hour release feed, with a 12 GB download
+    ceiling and a free-space check. The budget is recorded before downloading
+    weights and survives restarts. Metadata reviews are grouped by declared
+    upstream model. An eligible challenger needs comparable repeated catalog
+    evidence of a quality or decode-speed gain, or materially smaller weights
+    and lower estimated peak memory, while covering the paired comparison suite's
+    capabilities and working context. A review with no such candidate uses no
+    trial slot. Near-duplicate variants of a tested upstream model are skipped
+    for the same incumbent. A comparison is eligible to notify when
+    every case keeps its score and both paired passes either improve the mean
+    score by at least five percentage points with at most ten percent more
+    latency or reduce latency by at least twenty percent. The daemon never
+    promotes a community checkpoint from this result. `notify` and `off`
+    do not start background downloads.
   - `revoked_pins: RevokedPin[]` — the same list `concierge.portfolio`
     carries (agents still pinning a model the signed catalog revoked), so a
     client can check it without a portfolio assessment. The daemon re-reads

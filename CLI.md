@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.71.0 (2026-12-09). Every subcommand the installed binary reports is
+> 0.72.0 (2026-12-10). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 106 top-level commands, 265 nested subcommands
+> 107 top-level commands, 267 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 106 subcommands spanning several different jobs:
+`car` is one binary with 107 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -174,7 +174,7 @@ commands on a cadence via launchd / cron / schtasks).
 
 | Command | Description |
 |---|---|
-| [`car collab`](#car-collab) | Close your own collaboration asks by explicit act |
+| [`car collab`](#car-collab) | Manage collaborations and close your own asks |
 | [`car beads`](#car-beads) | Git-backed work beads across enrolled repositories |
 | [`car info`](#car-info) | Show runtime and live machine state |
 | [`car conversation`](#car-conversation) | Inspect the owner's current question, waiting asks, and answer attributions |
@@ -231,6 +231,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car session-signal-hook`](#car-session-signal-hook) | Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0 |
 | [`car session-permission-hook`](#car-session-permission-hook) | Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise |
 | [`car subagent-seat-hook`](#car-subagent-seat-hook) | Give each subagent of a coding-assistant session its own CAR identity. Wired by the CAR plugin as a Claude Code hook: before a collaboration tool call it records, under the call's id, who is making it (the session or one of its subagents), which tool and which arguments, and the collaboration server serves the call only on that record; a call it did not vouch for is refused there. When a subagent stops it removes that subagent's identity. Prints nothing on stdout. Exits 2, which blocks the call, when it cannot read the event it was handed; otherwise exits 0 |
+| [`car delegate-hook`](#car-delegate-hook) | Keep a delegated-work record for each Claude Code subagent. Wired by the CAR plugin as Claude Code's `SubagentStart` and `SubagentStop` hooks: a start records the subagent as running under its session, a stop records it done with its last message. CarHost and `machine.sessions` show the record under the session. Prints nothing and always exits 0 |
 | [`car worktree`](#car-worktree) | Lease a warm git worktree from this repo's pool instead of creating one per task (acquire, release, status, reclaim, remove, clean, and `hook` for the CAR Claude Code plugin). Off until the repo commits .car/worktree-pool.toml with `enabled = true` |
 | [`car acp`](#car-acp) | Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests |
 | [`car project`](#car-project) | Manage CAR-managed projects (a named, git-backed workspace CAR creates for you — no repo to pick) |
@@ -290,6 +291,21 @@ Full `--help` output for every command, generated directly from the binary.
 ### car collab
 
 ```text
+```
+
+#### car collab end
+
+```text
+End a collaboration you created, notifying and detaching its agents
+
+Usage: car collab end [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --org <ORG>
+  -h, --help       Print help
 ```
 
 #### car collab close-asks
@@ -1949,6 +1965,7 @@ own. Without a subcommand, prints the facts (no model involved)
 Usage: car concierge [COMMAND]
 
 Commands:
+  discover  See public MLX releases or evaluate a discovered checkpoint against your local incumbent
   ask       Ask about your local models; answered from the facts, by a model
   maintain  Run one maintenance pass now (retire, upgrade, clean up) under your update policy
   rollback  Put a lane's default model back to what it was before the concierge's last change (e.g.
@@ -1957,6 +1974,28 @@ Commands:
 
 Options:
   -h, --help  Print help
+```
+
+#### car concierge discover
+
+```text
+See public MLX releases or evaluate a discovered checkpoint against your local incumbent
+
+Usage: car concierge discover [OPTIONS]
+
+Options:
+      --refresh
+          Scan release feeds now instead of showing the daemon's last scan
+      --evaluate
+          Stage and evaluate one discovered checkpoint against an installed model
+      --family <FAMILY>
+          Filter the discovered queue by model family or artifact name
+      --incumbent <INCUMBENT>
+          Compare with this installed local model instead of the active local coding incumbent
+      --max-download-gb <MAX_DOWNLOAD_GB>
+          Maximum candidate download, in decimal gigabytes [default: 12]
+  -h, --help
+          Print help
 ```
 
 #### car concierge ask
@@ -2895,8 +2934,10 @@ Open a coding conversation in your repository. Ask questions, plan a change, or 
 implement; review the checks and edits, then keep iterating in the same conversation.
 
 Coding runs in an isolated git worktree. Apply reviewed edits to your checkout, or choose --delivery
-branch to publish a branch. Explicit intent or execution options select the single-task workflow,
-with its one-screen summary and approval menu; --yes defaults to branch delivery.
+branch to publish a branch. Explicit intent or execution options other than --engine and --model
+select the single-task workflow, with its one-screen summary and approval menu; --yes defaults to
+branch delivery. The single-task workflow cannot answer a task's mid-run questions; the conversation
+can.
 
 Usage: car code [OPTIONS] [INTENT]...
 
@@ -2907,7 +2948,8 @@ Arguments:
 
 Options:
       --resume <RESUME>
-          Resume a saved repository conversation by its displayed id
+          Resume a saved repository conversation by its displayed id. With --engine, the resumed
+          conversation starts its tasks on that engine
 
       --repo <REPO>
           Repository to work on. Relative paths (`.`, `../sibling`) resolve against your current
@@ -2916,7 +2958,10 @@ Options:
       --engine <ENGINE>
           Engine: `auto` | `native` | `external[:agent_id]` | `foreman[:agent_id]`. Foreman farms
           subtasks to the external CLI in parallel worktrees behind a merge-verify gate; auto
-          prefers it for broad tasks
+          prefers it for broad tasks. With no task text on a terminal, opens the conversation and
+          starts every task from it on this engine. An external or foreman engine with a chosen
+          --model keeps the single-task workflow, because a conversation with a chosen model runs
+          its tasks natively
 
       --distributed
           Spread a foreman run's subtasks across reachable CAR instances instead of this machine
@@ -2989,6 +3034,7 @@ Examples:
   car code --repo ../project       Work in another repository
   car code --resume <id>           Reopen a saved conversation
   car code --model <id>            Start with a chosen model
+  car code --engine native         Run this conversation's tasks on one engine
   car code "Fix the export test"  Run one task with approval
 
 In a conversation: /help shows controls, /model chooses a model,
@@ -3644,6 +3690,20 @@ Options:
   -h, --help  Print help
 ```
 
+### car delegate-hook
+
+```text
+Keep a delegated-work record for each Claude Code subagent. Wired by the CAR plugin as Claude Code's
+`SubagentStart` and `SubagentStop` hooks: a start records the subagent as running under its session,
+a stop records it done with its last message. CarHost and `machine.sessions` show the record under
+the session. Prints nothing and always exits 0
+
+Usage: car delegate-hook
+
+Options:
+  -h, --help  Print help
+```
+
 ### car worktree
 
 ```text
@@ -4201,11 +4261,17 @@ refused, and any other call is shown at the terminal for you to approve once. Wi
 a command or a web address goes to the CAR daemon's approval queue: CarHost lists it and your
 phone is asked, with the agent, folder, branch and the exact command or address. Any other call,
 or a run with no daemon to ask, is refused. A request nobody answers before --timeout is refused.
+When CAR gives up putting a request on your phone, it keeps waiting for an answer in CarHost and
+tells the agent at once: an `_ai.parslee.car/permissionDelivery` notification, and the same
+state under `_meta["ai.parslee.car/permissionDelivery"]` on its answer and in --json.
 CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
 turn even when the agent did not ask, though the call may already have run.
 
-Exit status: 0 when the agent ended its turn, 1 when it stopped for another reason (cancelled,
-refusal, max_tokens, max_turn_requests), 2 when the run could not start or failed.
+Exit status: 0 when every turn ended cleanly (end_turn). 1 when the run returned but did not
+succeed: a turn stopped for any other reason (cancelled, refusal, max_tokens, max_turn_requests),
+no turn ran, CAR cancelled a turn, an authorization rule was broken, or the agent ran a call
+without asking. 2 when the agent could not be started or initialized, the connection failed, or
+the run timed out.
 ```
 
 #### car acp serve

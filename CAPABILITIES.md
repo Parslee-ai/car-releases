@@ -88,7 +88,7 @@ Local and remote model routing, typed conversations, ChatGPT-subscription infere
 
 ### Agents and orchestration (`agent-orchestration`)
 
-Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks.
+Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; creator-only collaboration ending through collab.end and car collab end.
 
 **Workspace crates**
 
@@ -450,11 +450,13 @@ Hidden clap commands are excluded.
 | `car coder-ab run` | Run the paired A/B over a corpus manifest, verify each arm against the task's own contract, and write a JSON report. Exits non-zero when CAR is significantly *behind* the external arm (McNemar), so it doubles as a CI regression gate. Needs a running daemon (`car code` routes to it) |
 | `car coder-overlays` | Show the approved harness overlays — system-prompt and tool-description text applied through `evolution.run` — that every native coder session starts with, or clear them. Nothing removes an applied overlay on its own; `--clear` is how one is taken out of force. Reads the local coder state directory; no daemon needed |
 | `car codex` | Start Codex CLI as a CAR-supervised collaboration session in this directory. Enrols a session agent, installs session-only collaboration and policy hooks, injects the daemon brief, and removes the agent on exit. Needs a running daemon. Arguments after `--` go to `codex`. The reset point comes from sessions.toml; with none set, the `codex` command line is unchanged |
-| `car collab` | Close your own collaboration asks by explicit act |
+| `car collab` | Manage collaborations and close your own asks |
 | `car collab close-asks` | Resolve or withdraw your own asks, returning one send receipt per entry |
+| `car collab end` | End a collaboration you created, notifying and detaching its agents |
 | `car collab-goal-hook` | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
 | `car concierge` | Your local models' concierge: what each model is doing, what it would change and what it did on its own. Without a subcommand, prints the facts (no model involved) |
 | `car concierge ask` | Ask about your local models; answered from the facts, by a model |
+| `car concierge discover` | See public MLX releases or evaluate a discovered checkpoint against your local incumbent |
 | `car concierge maintain` | Run one maintenance pass now (retire, upgrade, clean up) under your update policy |
 | `car concierge rollback` | Put a lane's default model back to what it was before the concierge's last change (e.g. an automatic upgrade) |
 | `car contacts` | OS-native Contacts integration |
@@ -462,6 +464,7 @@ Hidden clap commands are excluded.
 | `car contacts find` | Free-text contact search |
 | `car conversation` | Inspect the owner's current question, waiting asks, and answer attributions |
 | `car daemon` | Start the daemon server (delegates to car-server binary) |
+| `car delegate-hook` | Keep a delegated-work record for each Claude Code subagent. Wired by the CAR plugin as Claude Code's `SubagentStart` and `SubagentStop` hooks: a start records the subagent as running under its session, a stop records it done with its last message. CarHost and `machine.sessions` show the record under the session. Prints nothing and always exits 0 |
 | `car do` | CAR Assistant: a general-purpose agent that works out of the box |
 | `car doctor` | Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseable `~/.car` state files, version skew, and leftover files from a previous install. Runs entirely against the local filesystem — no daemon required, so it works even when `car-server` won't start |
 | `car dream` | Run memory consolidation ("dream") — prune, GC, embed, evolve |
@@ -877,7 +880,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-702 string-literal dispatch methods across 101 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+709 string-literal dispatch methods across 101 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -1187,6 +1190,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `collab.conversation` | `operator` | yes |
 | `collab.conversations` | `operator` | yes |
 | `collab.decline` | `operator` | yes |
+| `collab.end` | `host` | yes |
 | `collab.end_session` | `host` | yes |
 | `collab.goal` | `operator` | yes |
 | `collab.goal.assess` | `operator` | yes |
@@ -1531,11 +1535,17 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `machine.capacity` | `operator` | yes |
 | `machine.leftovers` | `operator_only` | yes |
 | `machine.leftovers.remove` | `host` | yes |
+| `machine.process.stop` | `host` | yes |
+| `machine.processes` | `operator_only` | yes |
 | `machine.resources` | `operator_only` | yes |
 | `machine.session_disposition` | `host` | yes |
 | `machine.session_turn_diff` | `host` | yes |
 | `machine.session_turns` | `host` | yes |
 | `machine.sessions` | `operator_only` | yes |
+| `machine.sweep.apply` | `host` | yes |
+| `machine.sweep.preview` | `operator_only` | yes |
+| `machine.worktree.reclaim` | `host` | yes |
+| `machine.worktrees` | `operator_only` | yes |
 
 ### `mail`
 

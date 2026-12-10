@@ -52,7 +52,7 @@ inventory is the operator's. Removal is host-only.
 
 #### `machine.sessions`
 - **Params**: none.
-- **Returns**: `{ sessions: [{ host, host_name?, session_id, cwd?, branch?, state, tool?, error?, since_ms, activity_since_ms, last_ms, turns, pull_requests?, phone_unreachable?, agent_id? }], dispositions: [<decision>], kept_ms }`: what each coding session on this machine is doing now, folded from the CAR plugin's hook signals (the `work-patterns/hook-signals.jsonl` log `car sessions status` also reads), for every session with a signal in the last `kept_ms` (6 hours).
+- **Returns**: `{ sessions: [{ host, host_name?, session_id, cwd?, branch?, state, tool?, error?, since_ms, activity_since_ms, last_ms, turns, pull_requests?, phone_unreachable?, agent_id? }], dispositions: [<decision>], delegates: [<delegate>], kept_ms }`: what each coding session on this machine is doing now, folded from the CAR plugin's hook signals (the `work-patterns/hook-signals.jsonl` log `car sessions status` also reads), for every session with a signal in the last `kept_ms` (6 hours).
   - `state`: `working` (a turn is in flight with no tool call open), `in_tool` (a tool call is open; `tool` names it), `needs_approval` (a permission prompt for `tool` waits on the person, from Claude Code's `PermissionRequest` hook or a CAR policy `ask`), `needs_input` (the session asked its person a question: `AskUserQuestion` or an elicitation), `idle` (no turn in flight), `failed` (an API error ended the last turn, from Claude Code's `StopFailure` hook; `error` is the harness's category, such as `rate_limit` or `overloaded`, never its details), `ended` (the harness reported the session ended; `/clear` and `/resume` do not end it).
   - `since_ms` is when the session entered this state and tool; `last_ms` is its latest signal; `turns` counts the prompts submitted while the daemon watched.
   - `activity_since_ms` is when the session entered its coarse activity (`needs_person` for `needs_approval`/`needs_input`, `working` for `working`/`in_tool`, `idle`, `failed`, `ended`). A tool call starting or finishing inside a turn moves `since_ms` but not this. It is the clock a collaborator sees (`collab.list`'s session member `live.since_ms`).
@@ -64,6 +64,11 @@ inventory is the operator's. Removal is host-only.
   - Claude Code reports no hook when its person answers a prompt at the keyboard, so the plugin's hook starts a detached watcher that records the answer: the call's result appearing in the session's transcript ends the wait (`idle`: refused, or answered and finished), and for `Bash` the approved command's process starting under the harness moves it to `in_tool`. An approved call the watcher cannot see running (an MCP tool, for one) shows `needs_approval` until its result.
   - Every state comes from a signal the harness sent or the watcher observed, never from a timer: a session whose hooks go quiet keeps its last state. Whether it still runs is `collab.who`'s `running`, not this. A session started without the CAR plugin, or by a harness with no such hooks, has no row or fewer states (Codex sends no permission or question signal).
   - Rows name a tool, an error category and pull-request links at most, never a command, a prompt, an error's details or a file body: the hooks do not record them.
+  - `delegates` (car#8928): work a session handed to someone else, from the delegated-work records under `work-patterns/delegated-work/`: `[{ id, kind, title, started_ms, progress_ms, state, ended_ms?, outcome?, owner_session?, owner_agent?, session_id?, organization_bound? }]`, newest start first, every unfinished one plus those that finished in the last `kept_ms`.
+    - `kind`: `assistant_run` (an `assistant_start` run on the daemon's MCP endpoint), `subagent` (a Claude Code subagent, written by the CAR plugin's `SubagentStart`/`SubagentStop` hooks with the session as `owner_session`; its transcript's last write counts as progress, and a write after its stop reopens it as `running`, because a background subagent's stop can end only a turn; a stop with no start, such as Claude Code's internal prompt suggestions, records nothing, and a subagent of a session that is not known to be personal work keeps no title or outcome) or `car_do` (a one-shot `car do` run, with the coding session it ran under as `owner_agent` when CAR can tell; the interactive REPL and `--until` runs are not recorded).
+    - `state`: `running`, `stalled` (running, but no progress for 15 minutes; the next progress makes it `running` again, and nothing stores it), `done`, `failed` or `abandoned` (an assistant run nobody polled for an hour or that was cancelled, one the daemon stopped while it ran, or a `car do` run stopped by a signal). `outcome` is at most 600 characters saying how it ended.
+    - `session_id` is the session row it belongs under: `owner_session` when its writer knew the session, else the session enrolled as `owner_agent`, the CAR agent the daemon verified as its caller. Absent when neither is known.
+    - An `organization_bound` record has an empty `title` and no `outcome`. Records that ended, or stopped making progress, more than seven days ago are removed when the daemon starts.
 - **Notification** `machine.session_changed` `{ session: <row> }`, sent to host subscribers (`host.subscribe`) within about half a second of the hook signal that changed a row. It is addressed to the row's `agent_id`, so an agent-scoped subscriber receives only its own session's rows and the operator's host receives every row. It is not kept in the host event ring and does not advance `event_sequence`: a client that missed one reads `machine.sessions`.
 - Refused for a connection bound to an agent: what every session is doing is the operator's.
 
@@ -107,7 +112,7 @@ inventory is the operator's. Removal is host-only.
 - An interrupted turn gets no stop; the next prompt ends it, with `ended_by_next_prompt: true`, so edits made between the interruption and that prompt count as its own. A turn whose snapshots can no longer be read is left out and counted in `unreadable_turns`. An untracked file over 1 MiB, or every untracked file when there are more than 2,000, is left out and named in `skipped_untracked` (at most 20; `skipped_untracked_count` counts them all).
 - A turn's `files` are the difference between its two snapshots, less what git itself brought in during the turn, read from HEAD's reflog: a pull, merge, rebase, checkout, reset or cherry-pick. A path only such a move changed is counted in `brought_in_by_git` and left out. A path a move changed that a commit of the turn also touched, or that had uncommitted edits at either end, is in `also_changed_by_git` instead of `files`. When the reflog no longer covers a move of HEAD, `head_move_untraced` is true and every path the move touched is in `also_changed_by_git`.
 - `other_sessions_in_checkout` names the other sessions whose hooks reported from inside the same checkout during the turn. A snapshot cannot tell their edits from this session's, so a turn with any may include their changes.
-- Refused with `no recorded coding session` when the hook log has no folder for the session, or `is not in a git checkout`.
+- Refused with `no recorded coding session` when the hook log has no folder for the session, or `is not in a git checkout`. When the session's folder or repository cannot be read but the session has recorded snapshot failures, the reply is not refused: it carries those `failed_snapshots`, no `turns`, and the recorded folder as `checkout`, so the saved reason reaches the owner.
 
 #### `machine.session_turn_diff`
 - **Params**: `{ session_id: string, started_ms: number, path: string }`. `started_ms` names the turn, as `machine.session_turns` gives it; `path` is one of its files.
@@ -141,12 +146,46 @@ commands.
 
 #### `machine.capacity`
 - **Params**: none.
-- **Returns**: `CapacityAssessment { rating: "plenty"|"tight"|"overloaded", sampled_at_ms, findings: [{ signal, rating, reason }], sample: { sampled_at_ms, interval_ms, cores, memory_total_bytes, load_average?: [number, number, number], memory_pressure?: "normal"|"warning"|"critical", memory_available_bytes?, swap_used_bytes?, swapped_out_bytes?, disk_free_bytes?, disk_total_bytes?, contributions?: [{ source, rating, reason }] }, sample_interval_ms, stale_after_ms }`. On macOS, available memory uses the physical headroom probe used by model admission, measured to MiB precision and expressed in bytes.
-  - `findings` lists what made the rating worse than `plenty`, worst first; it is empty for `plenty`. `signal` is `load`, `swap`, `memory`, `disk`, or a contribution's `source`.
+- **Returns**: `CapacityAssessment { rating: "plenty"|"tight"|"overloaded", sampled_at_ms, findings: [{ signal, rating, reason }], sample: { sampled_at_ms, interval_ms, cores, memory_total_bytes, load_average?: [number, number, number], memory_pressure?: "normal"|"warning"|"critical", thermal?: "nominal"|"moderate"|"heavy"|"critical", memory_available_bytes?, swap_used_bytes?, swapped_out_bytes?, disk_free_bytes?, disk_total_bytes?, contributions?: [{ source, rating, reason }] }, sample_interval_ms, stale_after_ms }`. On macOS, available memory uses the physical headroom probe used by model admission, measured to MiB precision and expressed in bytes.
+  - `findings` lists what made the rating worse than `plenty`, worst first; it is empty for `plenty`. `signal` is `load`, `swap`, `memory`, `disk`, `thermal`, or a contribution's `source`. Thermal pressure (macOS) rates `moderate` as `tight` and `heavy` or `critical` as `overloaded`.
   - A measurement the platform cannot make is absent, never guessed: Windows has no load average or swap-out counter, and its memory signal is the available-memory ratio.
   - When the daemon has not sampled yet, or its last sample is older than `stale_after_ms`, the call samples once before answering.
 - Local only: peers see the rating in the fleet inventory, never these numbers.
 - **FFI**: `machineCapacity()` (Node) / `machine_capacity()` (Python).
+
+#### `machine.processes`
+- **Params**: none.
+- **Returns**: `{ sampled, sampled_at_ms?, interval_ms?, sample_interval_ms, total_cpu_cores?, sessions?: [SessionLoad], outside?: [{ name, process_count, cpu_cores, footprint_bytes }], leftovers?: [Leftover] }`. A cached read: the daemon samples the process table every 5 s and this call never samples. `sampled: false` until the first sample.
+  - `SessionLoad`: `{ session_id, live, process_count, detached_count, cpu_cores, footprint_bytes, heaviest?: ProcessRow, processes: [ProcessRow] }`; `ProcessRow`: `{ pid, start_s, name, path, cpu_cores, footprint_bytes, detached }`. A session owns the process tree under the harness pid its hooks reported, plus every process seen in that tree that later detached. Ownership is keyed by pid and start time, so a recycled pid never inherits it; it is in memory only, and after a restart a detached process the daemon never saw under a session is not attributed. `cpu_cores` is cores busy over the last interval (`1.0` is one core); the first sample reports `0`.
+  - `outside`: processes in no session, folded by application bundle or executable, CPU first, at most 12.
+  - `Leftover`: `{ pid, start_s, name, path, session_id, footprint_bytes, cpu_cores, ports: [number], cwd?, kind: "orphan"|"server", stoppable, refusal? }`. `orphan`: a process whose session ended, at least 32 MiB or a known server. `server`: a dev server or build daemon a live session started that detached and listens on a port. `refusal` names the safety boundary that blocks a stop.
+- Operator reads, refused to a supervised agent.
+
+#### `machine.process.stop`
+- **Params**: `{ pid: number, start_s: number }`, as `machine.processes` reported them.
+- **Returns**: `{ pid, start_s, outcome: "stopped"|"survived"|"refused", reason?, signalled: [number], survivors: [number] }`.
+- HOST-ONLY. The process table is read again first. A pid that exited or now names a process with another start time is `refused`. So is a process no session was seen starting, another user's process, an application or system process, a shell, terminal multiplexer, SSH or sudo, CAR itself, or anything in a live session's tree other than a detached server it launched. One refusal anywhere in the tree refuses the whole request. Every process in the tree gets SIGTERM, children first, each re-checked against its start time just before the signal. A process still running (not a zombie) after 5 s is reported in `survivors` and is never sent SIGKILL.
+
+#### `machine.worktrees`
+- **Params**: `{ refresh?: boolean }`.
+- **Returns**: `{ scanned_at_ms, idle_limit_minutes, repos: [string], worktrees: [Verdict], errors: [string] }`. `Verdict`: `{ path, repo, branch?, reclaimable, kept_because?, detail?, size_bytes, idle_minutes?, fingerprint? }`. A cached read of a scan that runs every 10 minutes; `refresh: true` scans first.
+  - Repositories come from coding sessions' working folders, remembered in `<state root>/machine/repos.json`.
+  - A linked worktree is `reclaimable` only when every check passes: not the main checkout, bare or locked (`main_checkout`, `bare`, `locked`); no live session or process works in it (`live_session`, `process_inside`); no edit for `idle_limit_minutes` (`recently_written`); no paused rebase, merge, cherry-pick, revert or bisect (`paused_operation`); no submodules (`submodules`); a clean tree (`dirty`) with no skip-worktree or assume-unchanged files (`hidden_edits`); HEAD contained in the remote base branch (`not_merged`, `no_base`) and no reflog commit held only locally (`reflog_commits`); and every ignored file that is not build output also present, byte for byte, in the main checkout (`unique_ignored_files`). A check that cannot be read keeps it (`unreadable`).
+- Operator reads, refused to a supervised agent.
+
+#### `machine.worktree.reclaim`
+- **Params**: `{ path: string, fingerprint: string }`, as `machine.worktrees` offered them.
+- **Returns**: `{ path, outcome: "removed"|"refused", reason?, freed_bytes, archived_message? }`.
+- HOST-ONLY. Every check runs again, and the worktree's fingerprint (HEAD, index time and full status, ignored files included) must equal the scan's; any change refuses with nothing removed. An unsent `COMMIT_EDITMSG` is copied to `<state root>/machine/commit-drafts/` first. Removal is `git worktree remove` without `--force`.
+
+#### `machine.sweep.preview`
+- **Params**: none.
+- **Returns**: `{ orphans: [Leftover], servers: [Leftover], worktrees: [Verdict], counts: { orphans, servers, worktrees }, estimated_ram_bytes, estimated_disk_bytes, warnings: [string], worktrees_scanned_at_ms? }`. Built from the cached reads; it changes nothing. `warnings` name each server a live session still owns.
+
+#### `machine.sweep.apply`
+- **Params**: `{ processes?: [{ pid, start_s }], worktrees?: [{ path, fingerprint }] }`: the items the person confirmed.
+- **Returns**: `{ processes: [<machine.process.stop result>], worktrees: [<machine.worktree.reclaim result>] }`.
+- HOST-ONLY. Each item goes through its own method's checks; nothing is removed that the person did not name.
 
 A folder containing its common Git object store is always kept with the machine-readable reason `object_borrowers_unknown`: Git has no reverse index of external repositories borrowing its objects through alternates. A pushed parent does not make retained submodule repositories safe; any non-empty `modules` directory under its Git or common directory keeps it with `submodules`, including deinitialized and nested modules. Neither reason authorizes deletion.
 

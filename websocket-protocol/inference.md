@@ -250,8 +250,8 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
      `openai/`, and a date suffix dropped. The line is used only when it
      covers at least five distinct models, its Pearson r is at least `0.5`,
      and the 2.5th percentile of a fixed-seed bootstrap of r is above zero.
-     The 2026-12-06 list gives 8 models, r = 0.84 and
-     `car-judged ≈ 0.537 + 0.00803 × index`. The predicted score then goes
+     The 2026-12-06 list against the current catalog gives 8 models,
+     r = 0.85 and `car-judged ≈ 0.538 + 0.00803 × index`. The predicted score then goes
      through the same normalization as a measured `car-judged` score, so the
      reviewed free Gemma route (index 4, predicted 0.57) gets a prior of
      about `0.70`. A row whose index is null, a fit that does not pass, or no

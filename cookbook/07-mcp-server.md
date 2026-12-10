@@ -119,14 +119,20 @@ left to be discovered:
 - **8 runs executing at once, refused not queued.** A 9th `assistant_start`
   comes back with `isError: true` naming the cap. A finished run frees its slot
   right away, so you never have to age one out to start the next.
-- **Poll or lose it.** A run nobody has polled for an hour is cancelled and
-  dropped — including one still executing, because an abandoned run bills model
-  tokens to nobody.
+- **Poll or it is abandoned.** A run nobody has polled for an hour is
+  cancelled — including one still executing, because an abandoned run bills
+  model tokens to nobody — and its events are dropped. A run still executing
+  is recorded `abandoned` with why; a finished one keeps how it ended. A later
+  poll answers from that record.
 - **`events_skipped`.** The buffer keeps 2000 events and trims the head; a
   non-zero `events_skipped` is how you know a gap happened, instead of a stream
   that silently looks complete.
-- **A handle is not a record.** The registry is in memory. After a daemon
-  restart every `run_id` is unknown, and the poll says so.
+- **The record outlives the handle.** The events and the full document are in
+  memory. Each run also has a delegated-work record (state, last progress, a
+  short outcome) on disk. After its entry is gone (reaped, or a daemon
+  restart), a poll answers from that record with `from_record: true`, `state`
+  and `outcome`, and no events. A run cut off by a daemon restart is recorded
+  `abandoned`. `machine.sessions` lists the records as `delegates`.
 
 `assistant_cancel` stops the run at once, even while a model call is in
 flight, and no further reply text is shown or acted on; then poll for the
