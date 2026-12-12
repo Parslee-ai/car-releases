@@ -131,7 +131,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   the seat without lineage is not in the room). It stays listed and answerable
   like any pending approval, and is never resolved for the person, but it is
   not in `attention_count`, the
-  `collab.list` and `collab.wait` `asks` counts or `asked_by`. The mark is
+  `collab.list` and `collab.wait` `asks` counts or `asked_by`. For a remote
+  approval the originating device supplies this mark over both direct and
+  relay routes. Older devices omit the mark. The mark is
   worked out on every read, so it goes away when a continuing session runs. The
   unfiltered list carries the same `asker_ended: true` on that ledger row. Open collaboration and direct decision asks filed by a local session of your own account whose session has ended, and pending board handoffs whose item is labelled `owner_ended`, carry `asker_ended: true` the same way. Open collaboration asks with active `terms` also expose `expires_at_ms?` and `fallback_to?`; pending board offers older than 24 hours carry `expired: true`. Each `PendingAsk` is
   `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended?, expires_at_ms?, fallback_to?, expired? }`:
@@ -181,9 +183,13 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     direct rows are marked stale and stay visible with their device name.
     A verified relay route may still accept a decision for the originating
     device to validate. Stale rows do not add to the confirmed attention count.
-    While the device roster is busy, CAR reports the device source as
-    unavailable and shows cached approvals as stale and non-answerable. A
-    later refresh can confirm their state when the roster can be read again.
+    While the device roster is busy (its lock is not free within the
+    two-second read budget), CAR still reads each device on the last known
+    roster directly. Those rows are current (`stale: false`) but
+    `answerable: false`, because answering re-checks the device against the
+    live roster. The `device` gap names how long sync has been busy, in
+    whole minutes once it passes one. A device that could not be read shows
+    its cached rows as stale, with its own gap row.
   - With `collaboration` (a handle from `collab.list`), only that
     collaboration's asks. A plain @-mention is never an ask, and a question
     asking someone else, a resolved approval or an answered question is not
@@ -193,8 +199,13 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     enrolled device (`source: "device"`). A device's last-known rows can
     remain visible with `stale: true`. A missing row from an unavailable
     source is not evidence of an answer.
-    A row whose source failed because the Parslee sign-in has to be redone
-    also carries `parslee_sign_in` (`signed_out` or `expired`).
+    A row whose own read failed because the Parslee sign-in has to be
+    redone also carries `parslee_sign_in` (`signed_out` or `expired`). A
+    device certificate that waits on a sign-in for one organization is its
+    own row, `{ source: "certificate", org, account, email, sentence, parslee_sign_in }`
+    (`account` is the account id of the login whose sign-in renews it, to pass
+    as `auth.start` `account`; `email` is that login's email, or null),
+    and never marks another source's row (car#10175).
   - Only the person's own two surfaces read it: the host client and the
     signed-in dashboard. Any other session is refused with a JSON-RPC error
     ("Only the person answers their own asks…").
@@ -207,14 +218,14 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 
 #### `host.fixes`
 - **Params**: `{}`
-- **Returns**: `{ fixes: [{ key, kind, area, sentence, account?, devices?, count?, org?, channel?, since_ms?, detail? }], unsettled: string[] }`
+- **Returns**: `{ fixes: [{ key, kind, area, sentence, account?, devices?, count?, org?, channel?, since_ms?, detail?, car_version?, failures?, log? }], unsettled: string[] }`
 - What only the person can fix, for CarHost's Needs You (car#8925). Each row
   is read from state CAR already keeps when this is called and is keyed by
   its cause (`key`), so the same cause is one row however often it is read,
   and the row is gone once the cause is. A client announces a `key` once
   and takes the announcement down when the row leaves the list. `sentence`
   is one plain sentence for the person; `area` is where it is fixed
-  (`sync`, `relay`, `messaging`, `board`). `unsettled` lists keys CAR cannot decide yet (just
+  (`sync`, `relay`, `messaging`, `board`, `assistant_plugins`). `unsettled` lists keys CAR cannot decide yet (just
   after it starts, or after it stopped trying an org); a client keeps a row
   it already shows for such a key and neither withdraws nor re-announces it.
   A cause is over only when its key is in neither list.
@@ -286,6 +297,49 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   until the daemon restarts. The start is kept in memory, so after a
   daemon restart the key is in neither list until the board is next opened,
   then `unsettled` for an hour.
+- The coding assistants' CAR plugin (car#10178), read only from the record
+  the release follow writes at `~/.car/doctor/assistant-plugins.json`. The
+  first `car` of a new release, and the daemon at start, run that follow
+  in the background. Its output goes to `~/.car/logs/assistant-plugins.log`,
+  and the record's `log` names that file; a follow run by `car update` or
+  `car doctor --repair` prints to the terminal and names no log. A record
+  written by another CAR version raises nothing, nor does one written
+  before this change (it carries none of the fields below). All three
+  kinds carry `car_version` and `since_ms`, the time on the record: when
+  the follow ended, or when it started if it has not. While a follow
+  retries, the record keeps the failures and unresolved problems the last
+  one of the same release found, so their rows stay.
+  - `kind: "assistant_plugins_follow_unfinished"`
+    (`key: "assistant_plugins.follow"`, `area: "assistant_plugins"`, `log?`):
+    the follow started at least an hour ago and never recorded an end, so
+    it died or was killed. While it is younger than that, and the last
+    follow recorded no failure, the key is `unsettled`.
+  - `kind: "assistant_plugins_follow_failed"` (same key and area, `failures`,
+    `log?`, `detail`): one or more steps failed. `failures` is
+    `[{ step, error }]`, where `step` names an assistant (`Claude Code`,
+    `Codex`, `Antigravity`, `Grok`, `Kiro`, `Muse`), `starting the
+    background follow`, `reading the CAR plugin's state` or
+    `client libraries`, and `error` is up to the last ten
+    lines that step printed. `detail` is the first failure's `error`, and
+    `sentence` quotes its last line.
+  - `kind: "assistant_plugins_unresolved"`
+    (`key: "assistant_plugins.unresolved:<digest of the problem>"`,
+    `area: "assistant_plugins"`):
+    a problem the follow reports but does not fix, one row each, where
+    `sentence` is the line the follow printed and names the command that
+    fixes it. A plugin the person turned off or removed has no row. One
+    that is on and comes from their own folder or URL has a row for Claude
+    Code and Codex, because it does not follow releases; for Grok and Muse
+    CAR leaves such a plugin as it is, with no row. For Claude Code reading the plugin that ships with CAR in place, a stale cached
+    copy is fixed only by an uninstall and reinstall that can turn a
+    disabled plugin back on, so it is reported and never run (car#8503);
+    that command is offered only when the `car` marketplace is that shipped
+    folder.
+  The follow runs again an hour after a failed, unfinished or unresolved
+  one, rather than a day after a clean one. A failed or unfinished follow
+  of this release also shows in `car doctor`, and `car doctor --repair`
+  runs it again and rewrites the record; a row ends when a later follow
+  records no failure and nothing left to run.
 - Host-only: the host client and the operator CLI. FFI: none; the generated
   host wrappers cover package clients.
 
@@ -386,7 +440,11 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   when the transport cannot say whether it sent (never resent; after two
   minutes it becomes undeliverable); `undeliverable { at_ms, attempts,
   reason }`; and `no_channel { at_ms, reason }` when the channel is on but has
-  nowhere to send (no paired phone, no Slack channel). A Slack refusal that a
+  nowhere to send (no paired phone, no Slack channel) or did not start (a
+  Slack with no tokens saved; car#10123), so every enabled channel is listed.
+  When such a channel starts while the prompt is still pending, it becomes due
+  again and the prompt is sent to it.
+  A Slack refusal that a
   retry cannot fix (`invalid_auth`, `token_revoked`, `channel_not_found`,
   `not_in_channel` and the like) is undeliverable at once; `ratelimited` is
   retried; any other Slack error, a post with no answer within 30 s, and a

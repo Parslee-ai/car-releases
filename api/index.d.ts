@@ -76,8 +76,12 @@ export interface AgentOutcome {
   timestamp: string;
   transcript: AgentMessage[];
   terminal_tool?: { name: string; arguments: Record<string, unknown> };
+  /** Raw provider/CAR stop reason from the terminal model turn when present (e.g. 'end_turn', 'length', 'max_tokens'). */
+  finish_reason?: string;
+  /** True when the terminal turn ended because the model exhausted its output token budget. */
+  truncated?: boolean;
   /**
-   * Set when inference failed (car#1695). `kind` is the daemon's
+   * Set when inference failed (car#1695) or the model exhausted its output token budget (car#10354). `kind` is the daemon's
    * classification of its error variant (`'unknown'` when the failure
    * carried none, such as a dropped connection); branch on it, not on
    * `summary`. Newer daemons may add kinds, so handle an unlisted one. `code` is the
@@ -91,7 +95,7 @@ export type InferenceErrorKind =
   | 'model_not_found' | 'auth_rejected' | 'quota_exhausted' | 'rate_limited'
   | 'transient' | 'timeout' | 'spend_refused' | 'content_refused' | 'cancelled'
   | 'unsupported' | 'resource_blocked' | 'configuration' | 'invalid_request'
-  | 'failed' | 'unknown' | (string & {});
+  | 'output_budget_exhausted' | 'failed' | 'unknown' | (string & {});
 
 export type AgentMessage = Record<string, unknown> & { role: string };
 export interface AgentTerminalTool extends AgentToolSchema {
@@ -142,6 +146,8 @@ export interface AgentChatTurnResult {
   text: string;
   /** Durable trace key, or null when runs.start was unavailable/unacknowledged. */
   run_id: string | null;
+  /** Raw provider/CAR stop reason when the terminal model turn reported one. */
+  finish_reason?: string;
 }
 
 /** The kind of a `spend.costs` row's meter key. */
@@ -1558,6 +1564,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `fleet.build_job` (operator_only). */
   fleetBuildJob(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `foreman.status` (operator_only). */
+  foremanStatus(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `goal.clear` (agent). */
   goalClear(paramsJson: string): Promise<string>;
 
@@ -2355,7 +2364,8 @@ export class CarRuntime {
     maxSubtaskSecs?: number,
     allowedTools?: Array<string>,
     fetchMissingBase?: boolean,
-    fetchRemote?: string
+    fetchRemote?: string,
+    buildJobs?: boolean
   ): Promise<string>;
 
   // --- Tools & policies ---
@@ -5258,6 +5268,9 @@ export class HostClient {
   /** Generated host wrapper for `collab.guests`. */
   collabGuests(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `collab.set_manifesto`. */
+  collabSetManifesto(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `collab.set_purpose`. */
   collabSetPurpose(paramsJson: string): Promise<string>;
 
@@ -5321,6 +5334,9 @@ export class HostClient {
   /** Generated host wrapper for `diagnostics.secret_store_activity`. */
   diagnosticsSecretStoreActivity(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `fleet.inference.recover`. */
+  fleetInferenceRecover(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `fleet.session.control`. */
   fleetSessionControl(paramsJson: string): Promise<string>;
 
@@ -5329,6 +5345,12 @@ export class HostClient {
 
   /** Generated host wrapper for `fleet.sessions`. */
   fleetSessions(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `harness.prefs.get`. */
+  harnessPrefsGet(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `harness.prefs.set`. */
+  harnessPrefsSet(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `host.fixes`. */
   hostFixes(paramsJson: string): Promise<string>;
@@ -8118,10 +8140,13 @@ export function agentsHealthExternal(
  * `car` CLI is on `PATH`, the call rejects instead of running unchecked. A
  * mini-swe-agent run is checked the same way through an environment class
  * CAR writes for the run, and an Antigravity run through CAR's Antigravity
- * plugin when it is installed and enabled. A run with no policies, and
- * Gemini runs, get no hook (`policy_gated: false`). Every call that hook refuses
- * or asks about is listed in `policy_decisions`, in the order it decided
- * them (car#8199).
+ * plugin when it is installed and enabled. On Unix, a Gemini CLI 0.72.0+ run
+ * gets a per-run `BeforeTool` hook when the selected `car` executable passes
+ * CAR's policy-hook enforcement probe; older Gemini versions, unsupported
+ * `car` executables, Windows, and runs with no policies run unchecked
+ * (`policy_gated: false`). Every call that hook refuses or asks about is listed
+ * in `policy_decisions`, in the order it decided them (car#8199, car#9980,
+ * car#10182).
  *
  * Cost note: each invocation burns subscription quota. The runner
  * doesn't gate cost; callers are responsible for rate limiting.

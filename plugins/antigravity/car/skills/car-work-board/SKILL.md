@@ -1,6 +1,6 @@
 ---
 name: car-work-board
-description: Read and keep the shared CAR work board — what every coding session has in flight, who is driving it, what it waits on, and what was decided. Use at the start of a session, before starting a ticket, branch or PR, whenever your work changes state, when main breaks, when a named person must act, or when you find a defect nobody owns. Works in Claude Code, Codex, Antigravity, Grok and Kiro through the board_* tools.
+description: Read and keep the shared CAR work board — what every coding session has in flight, who is driving it, what it waits on, and what was decided. Use at the start of a session, before starting a ticket, branch or PR, whenever your work changes state, when main breaks, when a named person must act, or when you find a defect nobody owns. Works in Claude Code, Codex, Antigravity, Grok, Kiro and Muse through the board_* tools.
 ---
 
 # The shared work board

@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.72.0 (2026-12-10). Every subcommand the installed binary reports is
+> 0.73.0 (2026-12-12). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 107 top-level commands, 267 nested subcommands
+> 108 top-level commands, 281 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 107 subcommands spanning several different jobs:
+`car` is one binary with 108 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -272,6 +272,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car schedule`](#car-schedule) | Schedule commands to run on a cadence (launchd / cron / schtasks) |
 | [`car registry`](#car-registry) | Registry tooling for the contributed-agents registry (Parslee-ai/car#182 phase 5): `digest` a manifest, or `validate` a registry directory (the CI gate run by Parslee-ai/car-agent-registry) |
 | [`car fleet`](#car-fleet) | What every CAR instance you can reach can do — agents, capabilities and models across the fleet — and whether this machine takes coding subtasks farmed out by peers (`car fleet enroll`). Needs a running daemon |
+| [`car harness`](#car-harness) | Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this machine's config; `set` goes through the daemon so your other machines converge on the same values over sync |
 | [`car machine`](#car-machine) | What coding sessions left on this machine: Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the session that made it or marked unattributed. Needs a running daemon (`car doctor` shows a summary without one) |
 | [`car mp`](#car-mp) | Multiplayer development: a work item moves Build → Improve → Polish through different developers before it merges, each stage a coder session on its owner's machine with the engine they choose. Needs a running daemon and a shared git remote |
 | [`car sessions`](#car-sessions) | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec |
@@ -322,6 +323,21 @@ Options:
       --resolved <RESOLVED>...
       --withdrawn <WITHDRAWN>...
   -h, --help                      Print help
+```
+
+#### car collab pr-asks
+
+```text
+List your own asks whose typed terms cite a pull request, and whether each has settled. It reads
+only: it posts nothing and closes nothing
+
+Usage: car collab pr-asks <PR>
+
+Arguments:
+  <PR>  The pull request: owner/repo#N or a GitHub pull URL
+
+Options:
+  -h, --help  Print help
 ```
 
 ### car beads
@@ -861,6 +877,10 @@ Options:
       --local-only
           Run on local models only: every remote dispatch is refused, routing and the auditor choose
           among on-device models, and nothing is spent. For a caller nobody is watching
+
+      --accept-partial-protection
+          Start even though part of what a contract check runs could not be resolved, so the builder
+          could edit it. Without this flag such a run does not start. Only a person should pass it
 
   -h, --help
           Print help (see a summary with '-h')
@@ -1801,6 +1821,8 @@ Options:
       --grade-state <GRADE_STATE>  [possible values: ungraded, good_tap, good_silence, wrong,
       undone]
       --actor <ACTOR>              Only this actor's entries, spelled as the entry records it
+      --include-test               Also list test records (classes named `test:...`), which are left
+      out by default
       --json
   -h, --help                       Print help
 ```
@@ -2837,20 +2859,28 @@ Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseab
 files, version skew, and leftover files from a previous install. Runs entirely against the local
 filesystem — no daemon required, so it works even when `car-server` won't start
 
-Usage: car doctor [OPTIONS]
+Usage: car doctor [OPTIONS] [-- <CARGO_ARGUMENTS>...]
+
+Arguments:
+  [CARGO_ARGUMENTS]...  Optional Cargo command and arguments to classify, following --
 
 Options:
-      --repair  Apply safe repairs: purge corrupt cache files (re-pull afterward), clear a model
-      directory an interrupted pull left with no weights (its links only — the HuggingFace blobs
-      they point at stay), remove partial downloads in repos CAR fetches whole that no writer holds
-      and nothing has written for a day, remove empty event journals inside the state root (never
-      through a symlink), back up unparseable state files, refresh the version stamp, and (on macOS)
-      link a missing, dangling, or wrong-bundle `car-mcp` beside a bundle-linked `car`. Never
-      deletes unrecognized entries or anything not provably corrupt, and never overwrites a regular
-      file
-      --deep    Deep-verify model weights (recompute sha256 vs the HuggingFace etag) instead of the
-      cheap presence/non-empty check. Slower but catches truncated-but-non-empty corruption
-  -h, --help    Print help
+      --repair                 Apply safe repairs: purge corrupt cache files (re-pull afterward),
+      clear a model directory an interrupted pull left with no weights (its links only — the
+      HuggingFace blobs they point at stay), remove partial downloads in repos CAR fetches whole
+      that no writer holds and nothing has written for a day, remove empty event journals inside the
+      state root (never through a symlink), back up unparseable state files, refresh the version
+      stamp, and (on macOS) link a missing, dangling, or wrong-bundle `car-mcp` beside a
+      bundle-linked `car`. Never deletes unrecognized entries or anything not provably corrupt, and
+      never overwrites a regular file
+      --deep                   Deep-verify model weights (recompute sha256 vs the HuggingFace etag)
+      instead of the cheap presence/non-empty check. Slower but catches truncated-but-non-empty
+      corruption
+      --build                  Inspect Cargo configuration, compile-cache eligibility, and current
+      build admission
+      --json                   Print the build report as JSON
+      --directory <DIRECTORY>  Directory used for Cargo configuration discovery
+  -h, --help                   Print help
 ```
 
 ### car feedback
@@ -3025,6 +3055,11 @@ Options:
           Let an external engine authenticate with a provider API key from the environment
           (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...). Without it those keys are removed and the
           engine uses its own login
+
+      --accept-partial-protection
+          Start even when part of what a contract check runs could not be resolved, so the builder
+          could edit it. The run accepts exactly the partial protections shown in the proposal;
+          without this flag such a run does not start
 
   -h, --help
           Print help (see a summary with '-h')
@@ -3972,8 +4007,12 @@ Options:
       base so acquire can use it again. Refused for a leased slot, one a process runs in, and any
       folder that is not a slot of this pool; a failed save leaves it as it is. Nothing else is
       reclaimed
+      --keep-build-output            Free leases only and leave every slot's release_clears output
+      in place, for a caller (the build-output sweep) that clears it through its own guarded pass
       --base <REF>                   Reset archived slots to this ref (default: origin/HEAD's
       target, else origin/main; with no origin, the main checkout's branch or commit)
+      --clear-warm                   Clear warm build output from all free slots regardless of
+      warm_slots budget
   -h, --help                         Print help
 
 Turn the pool on for a repo by committing .car/worktree-pool.toml with `enabled = true`.
@@ -4228,22 +4267,34 @@ or `car acp run "..." -- kiro-cli acp`. An agent configured to approve its own t
 asks; the result counts those calls as unasked. Grok's `always-approve` setting can be turned off
 for the session with `--before "/always-approve off"`.
 
-Usage: car acp run [OPTIONS] <TASK> -- <AGENT>...
+Usage: car acp run [OPTIONS] [TASK] -- <AGENT>...
 
 Arguments:
-  <TASK>
+  [TASK]
           The task to send the agent
 
   <AGENT>...
           The ACP agent command and its arguments
 
 Options:
+      --capabilities-only
+          Show the agent's advertised session controls without opening a session
+
+      --resume-session <ID>
+          Continue an existing session through the agent's native resume operation
+
+      --load-session <ID>
+          Load an existing session and show its history. Omit TASK for replay only
+
       --cwd <DIR>
           The working directory the agent's session runs in (default: the current directory)
 
       --before <PROMPT>
           A prompt sent in the same session before the task, such as an agent's own slash command.
           Repeatable; sent in order
+
+      --initial-model <MODEL>
+          Select a model advertised by the agent and confirm its initial setting before prompting
 
       --timeout <SECS>
           Stop the agent after this many seconds
@@ -4267,7 +4318,9 @@ state under `_meta["ai.parslee.car/permissionDelivery"]` on its answer and in --
 CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
 turn even when the agent did not ask, though the call may already have run.
 
-Exit status: 0 when every turn ended cleanly (end_turn). 1 when the run returned but did not
+Exit status: 0 when every turn ended cleanly (end_turn), a replay-only load succeeded, or capability
+inspection succeeded.
+1 when the run returned but did not
 succeed: a turn stopped for any other reason (cancelled, refusal, max_tokens, max_turn_requests),
 no turn ran, CAR cancelled a turn, an authorization rule was broken, or the agent ran a call
 without asking. 2 when the agent could not be started or initialized, the connection failed, or
@@ -4358,6 +4411,7 @@ Usage: car parslee <COMMAND>
 Commands:
   capabilities       Discover what your Parslee account can do — identity, product entitlements, and
   Studio reachability. Read-only
+  reservation        Read an existing inference reservation without replaying it
   generate-document  Generate a Word document from a natural-language brief and save it to your
   connected drive (OneDrive/Google Drive). Requires the `aie` product
   help               Print this message or the help of the given subcommand(s)
@@ -4377,6 +4431,24 @@ Usage: car parslee capabilities [OPTIONS]
 Options:
       --json  Print the raw JSON response instead of a summary
   -h, --help  Print help
+```
+
+#### car parslee reservation
+
+```text
+Read an existing inference reservation without replaying it
+
+Usage: car parslee reservation --api-base <API_BASE> --account <ACCOUNT> --organization
+<ORGANIZATION> <CALL_ID>
+
+Arguments:
+  <CALL_ID>  Call ID from the CAR spend ledger
+
+Options:
+      --api-base <API_BASE>          API authority of the original call
+      --account <ACCOUNT>            Parslee account that dispatched the call
+      --organization <ORGANIZATION>  Parslee organization whose pool was charged
+  -h, --help                         Print help
 ```
 
 #### car parslee generate-document
@@ -4416,6 +4488,7 @@ Commands:
   generated Ed25519 public key for it. When you already registered an active custom agent with this
   name in this organization, the key is registered for that agent instead of creating another, so
   rerunning a command whose key registration failed finishes it
+  ask       Give a supervised or declarative agent one message and print its whole reply
   where     Show where a declarative or supervised agent's files live
   external  Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which
   binary each resolved to, and whether it can actually run
@@ -4521,6 +4594,42 @@ Options:
       --label <LABEL>            Optional label for the registered key
       --json                     Emit the created agent and key registration as JSON
   -h, --help                     Print help
+```
+
+#### car agent ask
+
+```text
+Give a supervised or declarative agent one message and print its whole reply.
+
+Sends `agents.chat` to the running daemon and waits for the turn to end. Never starts a daemon. Exit
+codes: 0 the reply was printed (or written to --output); 1 the turn failed or passed its deadline; 2
+the daemon refused (no such agent, or it is not attached); 69 the daemon is not reachable.
+
+Usage: car agent ask [OPTIONS] <ID> [PROMPT]...
+
+Arguments:
+  <ID>
+          The agent id, as `car ls` lists it (for example `car-sati`)
+
+  [PROMPT]...
+          The message. Use --prompt-file for a long or structured one
+
+Options:
+      --prompt-file <FILE>
+          Read the message from this file (`-` reads standard input)
+
+      --deadline-ms <MS>
+          End the turn after this many milliseconds (1 to 86400000). The daemon enforces it; without
+          it the turn may run as long as the agent takes
+
+      --model <MODEL>
+          Run the turn on this CAR model id instead of the agent's own model
+
+      --output <FILE>
+          Write the reply to this file instead of standard output
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 #### car agent where
@@ -4843,6 +4952,9 @@ Options:
       device instead of opening a browser
       --add                            Add a second Parslee login alongside the current one (forces
       the account chooser) instead of replacing it
+      --account <EMAIL_OR_ACCOUNT_ID>  The Parslee login to sign in as: its email or account id. CAR
+      opens the account chooser naming it, refuses to store a sign-in that comes back as any other
+      account (naming both), and then prints that login's device certificates
   -h, --help                           Print help
 ```
 
@@ -7029,25 +7141,42 @@ running daemon
 Usage: car fleet <COMMAND>
 
 Commands:
-  show         Every agent, capability, and model across this daemon and every CAR instance it can
-  reach
-  roster       Read the live collaboration roster here and on the named paired devices
-  verify-sync  Read a fresh Sync settings observation from this Mac's CarHost and optionally a
-  paired Mac
-  worker       Show whether this machine takes coding subtasks farmed out by peers
-  enroll       Enroll this machine as a fleet worker for the named repositories
-  build        Build the Cargo project on an available device
-  test         Test the Cargo project on an available device
-  sessions     Every supervised session on this machine and on every other device signed in to your
-  Parslee account
-  start        Start a session on any of your devices
-  stop         Stop a session on any of your devices
-  restart      Restart a session on any of your devices
-  logs         Print the recent output of a session on any of your devices
-  withdraw     Stop taking work from peers. Keeps the repository list for next time
-  run          Run one coding goal across the fleet: decompose it, place the independent subtasks on
-  the instances that have this repository, and gate the reassembly **here**
-  help         Print this message or the help of the given subcommand(s)
+  show                        Every agent, capability, and model across this daemon and every CAR
+  instance it can reach
+  roster                      Read the live collaboration roster here and on the named paired
+  devices
+  verify-sync                 Read a fresh Sync settings observation from this Mac's CarHost and
+  optionally a paired Mac
+  worker                      Show whether this machine takes builds, tests and coding subtasks from
+  your other devices, and who last turned builds on or off
+  shared-parslee-entitlement  Set whether this device uses shared admission for Parslee inference
+  enroll                      Enroll this machine as a fleet worker for the named repositories
+  build                       Build the Cargo project on an available device
+  test                        Test the Cargo project on an available device
+  job-status                  Read a remote build or test receipt without launching the job again
+  job-reconcile               Verify and retain the original worker's terminal result for an
+  unresolved fleet job
+  job-fence                   Request signed proof that the original worker closed an unresolved job
+  before admission
+  job-cancel                  Ask the original worker to cancel an admitted Cargo job
+  job-recover                 Recover an unresolved fleet job after the original worker closes
+  admission
+  inference-recover           Find a recent inference attempt or recover its original result
+  foreman-status              Inspect a pending Foreman subtask and verify the original worker's
+  receipt
+  foreman-resume              Verify the exact union of a saved Foreman plan once all its subtasks
+  have a verified patch
+  sessions                    Every supervised session on this machine and on every other device
+  signed in to your Parslee account
+  start                       Start a session on any of your devices
+  stop                        Stop a session on any of your devices
+  restart                     Restart a session on any of your devices
+  logs                        Print the recent output of a session on any of your devices
+  withdraw                    Stop taking coding subtasks from peers. Keeps the repository list for
+  next time, and leaves builds and tests from your devices as they are
+  run                         Run one coding goal across the fleet: decompose it, place the
+  independent subtasks on the instances that have this repository, and gate the reassembly **here**
+  help                        Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -7099,9 +7228,25 @@ Options:
 #### car fleet worker
 
 ```text
-Show whether this machine takes coding subtasks farmed out by peers
+Show whether this machine takes builds, tests and coding subtasks from your other devices, and who
+last turned builds on or off
 
 Usage: car fleet worker
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet shared-parslee-entitlement
+
+```text
+Set whether this device uses shared admission for Parslee inference
+
+Usage: car fleet shared-parslee-entitlement <ENABLED>
+
+Arguments:
+  <ENABLED>  Require a same-owner network lease before each managed dispatch [possible values: true,
+  false]
 
 Options:
   -h, --help  Print help
@@ -7116,7 +7261,7 @@ A real grant: a trusted peer may then run a coding CLI against those checkouts. 
 limited to CAR daemons whose key this host trusts, every dispatch is audited in
 `~/.car/fleet-work.jsonl`, and a dispatch for any other repository is declined.
 
-Usage: car fleet enroll [OPTIONS] --repo <REPOS>
+Usage: car fleet enroll [OPTIONS]
 
 Options:
       --repo <REPOS>
@@ -7125,6 +7270,12 @@ Options:
       --max-parallel <MAX_PARALLEL>
           Subtasks peers may run here at once (default 2). Concurrency, not spend — see
           `--dispatches-per-hour` for the budget
+
+      --interactive-reserve <INTERACTIVE_RESERVE>
+          Slots available for interactive work during a surge of new background work
+
+      --queue-wait-ms <QUEUE_WAIT_MS>
+          Peer queue wait in milliseconds (0 by default, maximum 15000)
 
       --dispatches-per-hour <DISPATCHES_PER_HOUR>
           Subtasks ONE peer may start here per hour (default 60). A peer that dispatches serially
@@ -7148,7 +7299,12 @@ Options:
           laptop, where a peer should not cause a fetch in a repository someone is working in.
 
       --build-jobs
-          Accept Cargo builds and tests from your Parslee devices instead of Foreman subtasks
+          Turn on Cargo builds and tests from your own Parslee devices (on by default; this turns it
+          back on after a person turned it off). Leaves coding subtasks as they are; add
+          `--subtasks` to also take those. Run it yourself in a terminal
+
+      --subtasks
+          With `--build-jobs`, also keep taking Foreman subtasks. Both share `--max-parallel`
 
       --fetch-remote <FETCH_REMOTE>
           Remote a runner fetches from. Defaults to `origin`
@@ -7162,11 +7318,23 @@ Options:
 ```text
 Build the Cargo project on an available device
 
-Usage: car fleet build [OPTIONS]
+Usage: car fleet build [OPTIONS] [-- <CARGO_ARGS>...]
+
+Arguments:
+  [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
+  refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>  Directory in the Git checkout. Defaults to the current directory
-  -h, --help         Print help
+      --repo <REPO>      Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>  Pin to local, a paired device name, a device ID, or a key fingerprint
+      --job-id <JOB_ID>  Stable UUID to look up the job even if the client loses its reply
+      --scheduled        Use the recorded CAR schedule execution ID and default to background
+      priority
+      --class <CLASS>    Scheduling class. Defaults to interactive for direct calls and background
+      for schedules [possible values: interactive, background]
+      --remote-only      Run only on another device; fail instead of running here when none takes
+      the job
+  -h, --help             Print help
 ```
 
 #### car fleet test
@@ -7174,10 +7342,148 @@ Options:
 ```text
 Test the Cargo project on an available device
 
-Usage: car fleet test [OPTIONS]
+Usage: car fleet test [OPTIONS] [-- <CARGO_ARGS>...]
+
+Arguments:
+  [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
+  refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>  Directory in the Git checkout. Defaults to the current directory
+      --repo <REPO>      Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>  Pin to local, a paired device name, a device ID, or a key fingerprint
+      --job-id <JOB_ID>  Stable UUID to look up the job even if the client loses its reply
+      --scheduled        Use the recorded CAR schedule execution ID and default to background
+      priority
+      --class <CLASS>    Scheduling class. Defaults to interactive for direct calls and background
+      for schedules [possible values: interactive, background]
+      --remote-only      Run only on another device; fail instead of running here when none takes
+      the job
+  -h, --help             Print help
+```
+
+#### car fleet job-status
+
+```text
+Read a remote build or test receipt without launching the job again
+
+Usage: car fleet job-status [OPTIONS] <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+      --device <DEVICE>  Read the specified worker directly. Omit to reconcile from the originating
+      daemon
+      --recorded-only    Read the origin journal without contacting the worker
+  -h, --help             Print help
+```
+
+#### car fleet job-reconcile
+
+```text
+Verify and retain the original worker's terminal result for an unresolved fleet job
+
+Usage: car fleet job-reconcile <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet job-fence
+
+```text
+Request signed proof that the original worker closed an unresolved job before admission
+
+Usage: car fleet job-fence <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet job-cancel
+
+```text
+Ask the original worker to cancel an admitted Cargo job
+
+Usage: car fleet job-cancel <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet job-recover
+
+```text
+Recover an unresolved fleet job after the original worker closes admission
+
+Usage: car fleet job-recover [OPTIONS] <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+      --repo <REPO>      Directory in the clean checkout of the original Cargo workspace
+      --device <DEVICE>  Replace the prior placement pin with this device
+  -h, --help             Print help
+```
+
+#### car fleet inference-recover
+
+```text
+Find a recent inference attempt or recover its original result
+
+Usage: car fleet inference-recover [OPTIONS] [ATTEMPT_ID]
+
+Arguments:
+  [ATTEMPT_ID]
+
+Options:
+      --recent  List recent attempts on this origin without reading their results
+  -h, --help    Print help
+```
+
+#### car fleet foreman-status
+
+```text
+Inspect a pending Foreman subtask and verify the original worker's receipt
+
+Usage: car fleet foreman-status [OPTIONS] <RUN_ID> <SUBTASK_ID>
+
+Arguments:
+  <RUN_ID>
+  <SUBTASK_ID>
+
+Options:
+      --retain                Save the original worker's verified terminal receipt for offline
+      inspection
+      --fence                 Release an inactive origin attempt if its original worker proves it
+      never admitted the request
+      --recover-patch <REPO>  Replay a signed completed patch in an isolated worktree from this
+      repository
+  -h, --help                  Print help
+```
+
+#### car fleet foreman-resume
+
+```text
+Verify the exact union of a saved Foreman plan once all its subtasks have a verified patch
+
+Usage: car fleet foreman-resume --repo <REPO> <RUN_ID>
+
+Arguments:
+  <RUN_ID>
+
+Options:
+      --repo <REPO>
   -h, --help         Print help
 ```
 
@@ -7264,12 +7570,15 @@ Options:
 #### car fleet withdraw
 
 ```text
-Stop taking work from peers. Keeps the repository list for next time
+Stop taking coding subtasks from peers. Keeps the repository list for next time, and leaves builds
+and tests from your devices as they are
 
-Usage: car fleet withdraw
+Usage: car fleet withdraw [OPTIONS]
 
 Options:
-  -h, --help  Print help
+      --build-jobs  Stop taking builds and tests from your own devices instead. Only a person can:
+      run it yourself in a terminal and confirm
+  -h, --help        Print help
 ```
 
 #### car fleet run
@@ -7310,8 +7619,64 @@ Options:
       --json
           Print the raw run report JSON
 
+      --run-id <RUN_ID>
+          Optional UUID to use for this distributed submission and subsequent recovery
+
   -h, --help
           Print help (see a summary with '-h')
+```
+
+### car harness
+
+```text
+Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this
+machine's config; `set` goes through the daemon so your other machines converge on the same values
+over sync
+
+Usage: car harness <COMMAND>
+
+Commands:
+  prefs  Show one harness's CAR preferences, or every harness's
+  set    Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`,
+  `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this
+  machine's file and publishes the change so your other machines converge
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car harness prefs
+
+```text
+Show one harness's CAR preferences, or every harness's
+
+Usage: car harness prefs [OPTIONS] [ID]
+
+Arguments:
+  [ID]  Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`, `pi`)
+
+Options:
+      --json  Print machine-readable JSON
+  -h, --help  Print help
+```
+
+#### car harness set
+
+```text
+Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`, `policy` (off,
+normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this machine's file and
+publishes the change so your other machines converge
+
+Usage: car harness set <ID> [VALUE]...
+
+Arguments:
+  <ID>        Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`,
+  `pi`)
+  [VALUE]...  `key=value` pairs
+
+Options:
+  -h, --help  Print help
 ```
 
 ### car machine

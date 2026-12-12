@@ -1,6 +1,6 @@
 ---
 name: car-collaboration
-description: Coordinate an authorized task with other CAR agents or coding-assistant sessions, including peer findings, task delegation, and multiplayer Git handoffs. Use for collaboration through CAR in Claude Code, Codex, Antigravity, Grok or Kiro.
+description: Coordinate an authorized task with other CAR agents or coding-assistant sessions, including peer findings, task delegation, and multiplayer Git handoffs. Use for collaboration through CAR in Claude Code, Codex, Antigravity, Grok, Kiro or Muse.
 ---
 
 # Collaborate through CAR

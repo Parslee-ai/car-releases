@@ -88,7 +88,7 @@ Local and remote model routing, typed conversations, ChatGPT-subscription infere
 
 ### Agents and orchestration (`agent-orchestration`)
 
-Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; creator-only collaboration ending through collab.end and car collab end.
+Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end.
 
 **Workspace crates**
 
@@ -341,6 +341,7 @@ Hidden clap commands are excluded.
 | `car acp run` | Run a task through an ACP agent, with its permission requests decided by CAR's policy rules and then by you, at the terminal or, with no terminal, in CarHost and on your phone |
 | `car acp serve` | Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as Zed and T3 Code |
 | `car agent` | Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install |
+| `car agent ask` | Give a supervised or declarative agent one message and print its whole reply |
 | `car agent create` | Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it. When you already registered an active custom agent with this name in this organization, the key is registered for that agent instead of creating another, so rerunning a command whose key registration failed finishes it |
 | `car agent external` | Show installed external agentic CLIs (Antigravity, Claude Code, Codex, Gemini): which binary each resolved to, and whether it can actually run |
 | `car agent list` | List registered in-daemon agents |
@@ -453,6 +454,7 @@ Hidden clap commands are excluded.
 | `car collab` | Manage collaborations and close your own asks |
 | `car collab close-asks` | Resolve or withdraw your own asks, returning one send receipt per entry |
 | `car collab end` | End a collaboration you created, notifying and detaching its agents |
+| `car collab pr-asks` | List your own asks whose typed terms cite a pull request, and whether each has settled. It reads only: it posts nothing and closes nothing |
 | `car collab-goal-hook` | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
 | `car concierge` | Your local models' concierge: what each model is doing, what it would change and what it did on its own. Without a subcommand, prints the facts (no model involved) |
 | `car concierge ask` | Ask about your local models; answered from the facts, by a model |
@@ -477,18 +479,30 @@ Hidden clap commands are excluded.
 | `car fleet` | What every CAR instance you can reach can do — agents, capabilities and models across the fleet — and whether this machine takes coding subtasks farmed out by peers (`car fleet enroll`). Needs a running daemon |
 | `car fleet build` | Build the Cargo project on an available device |
 | `car fleet enroll` | Enroll this machine as a fleet worker for the named repositories |
+| `car fleet foreman-resume` | Verify the exact union of a saved Foreman plan once all its subtasks have a verified patch |
+| `car fleet foreman-status` | Inspect a pending Foreman subtask and verify the original worker's receipt |
+| `car fleet inference-recover` | Find a recent inference attempt or recover its original result |
+| `car fleet job-cancel` | Ask the original worker to cancel an admitted Cargo job |
+| `car fleet job-fence` | Request signed proof that the original worker closed an unresolved job before admission |
+| `car fleet job-reconcile` | Verify and retain the original worker's terminal result for an unresolved fleet job |
+| `car fleet job-recover` | Recover an unresolved fleet job after the original worker closes admission |
+| `car fleet job-status` | Read a remote build or test receipt without launching the job again |
 | `car fleet logs` | Print the recent output of a session on any of your devices |
 | `car fleet restart` | Restart a session on any of your devices |
 | `car fleet roster` | Read the live collaboration roster here and on the named paired devices |
 | `car fleet run` | Run one coding goal across the fleet: decompose it, place the independent subtasks on the instances that have this repository, and gate the reassembly **here** |
 | `car fleet sessions` | Every supervised session on this machine and on every other device signed in to your Parslee account |
+| `car fleet shared-parslee-entitlement` | Set whether this device uses shared admission for Parslee inference |
 | `car fleet show` | Every agent, capability, and model across this daemon and every CAR instance it can reach |
 | `car fleet start` | Start a session on any of your devices |
 | `car fleet stop` | Stop a session on any of your devices |
 | `car fleet test` | Test the Cargo project on an available device |
 | `car fleet verify-sync` | Read a fresh Sync settings observation from this Mac's CarHost and optionally a paired Mac |
-| `car fleet withdraw` | Stop taking work from peers. Keeps the repository list for next time |
-| `car fleet worker` | Show whether this machine takes coding subtasks farmed out by peers |
+| `car fleet withdraw` | Stop taking coding subtasks from peers. Keeps the repository list for next time, and leaves builds and tests from your devices as they are |
+| `car fleet worker` | Show whether this machine takes builds, tests and coding subtasks from your other devices, and who last turned builds on or off |
+| `car harness` | Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this machine's config; `set` goes through the daemon so your other machines converge on the same values over sync |
+| `car harness prefs` | Show one harness's CAR preferences, or every harness's |
+| `car harness set` | Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`, `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this machine's file and publishes the change so your other machines converge |
 | `car heal` | See and run the daemon's heal: it watches CAR for defects, repairs them in CAR's source, merges the fix within a daily budget, and checks the defect is gone on the build that contains it |
 | `car heal dismiss` | Dismiss one active detection by dedup key. Heal never repairs a dismissed detection |
 | `car heal inventory` | Every open issue, work item and pull request on your GitHub and Azure DevOps, with why each is or is not Ready for an agent |
@@ -648,6 +662,7 @@ Hidden clap commands are excluded.
 | `car parslee` | Parslee platform capabilities for the signed-in account (requires `car auth login`) |
 | `car parslee capabilities` | Discover what your Parslee account can do — identity, product entitlements, and Studio reachability. Read-only |
 | `car parslee generate-document` | Generate a Word document from a natural-language brief and save it to your connected drive (OneDrive/Google Drive). Requires the `aie` product |
+| `car parslee reservation` | Read an existing inference reservation without replaying it |
 | `car peer-inbox-hook` | Tell a running Claude Code session that colleagues' messages wait for it. Wired by the CAR plugin as a Claude Code hook (after a prompt or a tool call, and before stopping); reads the count `car claude`'s collaboration server keeps. Prints nothing outside a `car claude` session, and always exits 0 |
 | `car peer-inbox-wait` | Wait for idle wake decisions on an enrolled session's `<pending>.wake` record |
 | `car permissions` | OS permission preflight — TCC / Windows Privacy / xdg-desktop-portal |
@@ -880,7 +895,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-709 string-literal dispatch methods across 101 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+714 string-literal dispatch methods across 102 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -1212,6 +1227,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `collab.read` | `operator` | yes |
 | `collab.remove` | `operator` | yes |
 | `collab.rename` | `operator` | yes |
+| `collab.set_manifesto` | `host` | yes |
 | `collab.set_purpose` | `host` | yes |
 | `collab.start` | `operator` | yes |
 | `collab.summary` | `operator` | yes |
@@ -1359,6 +1375,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 |---|---|---|
 | `fleet.build_job` | `operator_only` | yes |
 | `fleet.composite` | `operator_only` | yes |
+| `fleet.inference.recover` | `host` | yes |
 | `fleet.inventory` | `operator_only` | yes |
 | `fleet.session.control` | `host` | yes |
 | `fleet.session.log` | `host` | yes |
@@ -1372,6 +1389,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 |---|---|---|
 | `foreman.plan` | `operator` | yes |
 | `foreman.run` | `operator` | yes |
+| `foreman.status` | `operator_only` | yes |
 
 ### `goal`
 
@@ -1381,6 +1399,13 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `goal.set` | `agent` | yes |
 | `goal.status` | `agent` | yes |
 | `goal.suggest` | `agent` | yes |
+
+### `harness`
+
+| Method | Caller role | Documented |
+|---|---|---|
+| `harness.prefs.get` | `host` | yes |
+| `harness.prefs.set` | `host` | yes |
 
 ### `heal`
 

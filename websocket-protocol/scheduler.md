@@ -43,6 +43,8 @@
   From a supervised agent's session the task is not stored, as for
   `scheduler.run`.
 
+Recorded command tasks expose `CAR_SCHEDULE_EXECUTION_ID` to the child. It matches the saved execution and contains a full UUID after the `timer-` or `os-` prefix. A child can use that UUID when submitting a fleet attempt so a lost reply can be reconciled against the same job. The receiving daemon still checks authorization before dispatch.
+
 #### Durable OS-level scheduling (`scheduler.os_*`)
 
 `scheduler.run`/`run_loop` use in-process timers: if the daemon is down when a task is due, the run is missed. These methods delegate the *trigger* to the OS scheduler (`launchd` on macOS, `crontab` on Linux), which fires a command even with no CAR process running. Only `interval` and `cron` triggers are OS-schedulable (`once`/`manual`/`file_watch` are rejected). `program` + `args` are the command the OS runs to re-enter CAR and execute the task once (the caller owns this — e.g. a `car`/`car-server` invocation). Schedules are labeled `ai.parslee.car.task.<task_id>`.

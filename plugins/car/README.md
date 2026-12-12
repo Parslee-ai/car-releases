@@ -23,6 +23,7 @@ these setup instructions have not been verified on Windows.
 | Codex | Native marketplace; shared CAR skills/MCP plus Codex hooks | Requires a CLI exposing `codex plugin`; hooks may require trust in `/hooks`. |
 | Antigravity | Native local-directory plugin | Requires `agy plugin`; no CAR auto-install is implied. |
 | Grok | Native marketplace and plugin | Requires `grok plugin`; idle notifications do not start turns. |
+| Muse | Native local-directory plugin | Requires `muse plugins`; hooks and MCP servers wait for approval after every update. |
 | Kiro | MCP/hook configuration, reference skills | Native discovery/schema acceptance and skill placement are not verified. |
 | Gemini CLI | Hooks configuration and MCP command | Native discovery/schema acceptance are not verified; no CAR-native extension. |
 | Cursor | Native hooks configuration only | Native discovery/schema acceptance are not verified; no CAR session enrollment or stop hold. |
@@ -111,6 +112,25 @@ grok plugin install ./plugins/grok/car --trust
 Grok receives three workflow skills, native hooks and MCP configuration, not
 Claude's command/subagent set. It does not run CAR's asynchronous stop waiter;
 subagents share their parent session identity.
+
+## Muse
+
+From that public checkout:
+
+```bash
+muse plugins validate ./plugins/muse/car
+muse plugins install ./plugins/muse/car
+muse plugins approve car
+muse plugins list
+```
+
+This installs the native `.muse-plugin/plugin.json` manifest with three
+workflow skills, twelve hooks and three MCP servers. Hooks and MCP servers
+wait for review until approved, and every update returns changed definitions
+to review: run `muse plugins approve car` again after updating. There is no
+asynchronous stop waiter, and no per-call identity: sessions prove their
+session only. Installation does not prove that MCP servers run or that a CAR
+session has enrolled.
 
 ## Configuration-only tools: preserve existing settings
 

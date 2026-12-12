@@ -1384,6 +1384,9 @@ class CarRuntime:
     def fleet_build_job(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `fleet.build_job` (operator_only).
 
+    def foreman_status(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `foreman.status` (operator_only).
+
     def goal_clear(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `goal.clear` (agent).
 
@@ -2828,6 +2831,7 @@ class CarRuntime:
         allowed_tools: list[str] | None = ...,
         fetch_missing_base: bool | None = ...,
         fetch_remote: str | None = ...,
+        build_jobs: bool | None = ...,
     ) -> str:
         """Enroll (or withdraw) this instance as a fleet worker.
 
@@ -2841,7 +2845,10 @@ class CarRuntime:
         and ``allowed_tools`` is intersected with whatever the dispatch
         requests. ``fetch_missing_base`` makes this machine a **runner**: rather
         than decline a base commit it lacks, it fetches from ``fetch_remote``
-        (its own, default ``origin``). Returns ``{ config, profile }`` JSON."""
+        (its own, default ``origin``). ``build_jobs`` turns serving your own
+        devices' Cargo builds and tests on or off; the daemon accepts it only
+        from a person and records who and when. Returns ``{ config, profile }``
+        JSON."""
         ...
 
     # --- Tools & policies ---------------------------------------------
@@ -5088,6 +5095,9 @@ class HostClient:
     def collab_guests(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.guests`.
 
+    def collab_set_manifesto(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.set_manifesto`.
+
     def collab_set_purpose(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.set_purpose`.
 
@@ -5151,6 +5161,9 @@ class HostClient:
     def diagnostics_secret_store_activity(self, params_json: str) -> str: ...
     # Generated host wrapper for `diagnostics.secret_store_activity`.
 
+    def fleet_inference_recover(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.inference.recover`.
+
     def fleet_session_control(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.session.control`.
 
@@ -5159,6 +5172,12 @@ class HostClient:
 
     def fleet_sessions(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.sessions`.
+
+    def harness_prefs_get(self, params_json: str) -> str: ...
+    # Generated host wrapper for `harness.prefs.get`.
+
+    def harness_prefs_set(self, params_json: str) -> str: ...
+    # Generated host wrapper for `harness.prefs.set`.
 
     def host_fixes(self, params_json: str) -> str: ...
     # Generated host wrapper for `host.fixes`.
@@ -7524,9 +7543,13 @@ def agents_invoke_external(
     instead of running unchecked. A mini-swe-agent run is checked the same
     way through an environment class CAR writes for the run, and an
     Antigravity run through CAR's Antigravity plugin when it is installed and
-    enabled. A run with no policies, and Gemini runs, get no hook
-    (``policy_gated: False``). Every call that hook refuses or asks about is
-    listed in ``policy_decisions``, in the order it decided them (car#8199).
+    enabled. On Unix, a Gemini CLI 0.72.0+ run gets a per-run ``BeforeTool``
+    hook when the selected ``car`` executable passes CAR's policy-hook
+    enforcement probe; older Gemini versions, unsupported ``car`` executables,
+    Windows, and runs with no policies run unchecked (``policy_gated: False``).
+    Every call that hook refuses or asks about is listed in
+    ``policy_decisions``, in the order it decided them (car#8199, car#9980,
+    car#10182).
 
     Each invocation burns subscription quota. Callers are responsible
     for rate limiting.

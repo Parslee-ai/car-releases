@@ -40,7 +40,7 @@
     ],
     "BeforeTool": [
       {
-        "matcher": "run_shell_command|write_file|read_file|web_fetch",
+        "matcher": "*",
         "hooks": [
           {
             "name": "car-policy",

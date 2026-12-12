@@ -137,7 +137,7 @@ Clients that require this exact override surface must include `permissions.agent
   `infer` error from a model call carries `data.kind`, taken from the daemon's
   error variant and never from the message text: `model_not_found`,
   `auth_rejected`, `quota_exhausted`, `rate_limited`, `transient`, `timeout`,
-  `content_refused`, `cancelled`, `unsupported`, `resource_blocked`,
+  `content_refused`, `cancelled`, `entitlement_unconfirmed`, `unsupported`, `resource_blocked`,
   `configuration`, `invalid_request` or `failed`, with `data.status` when the
   provider sent an HTTP status. A `resource_blocked` error (a local model CAR
   would not start) also carries `data.verdict`, the admission verdict

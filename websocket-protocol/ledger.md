@@ -34,6 +34,26 @@ a put that leaves it out keeps the stored value, and `false` clears it. Class sc
 are shared policy data for later classifier/enforcement consumers; they do not
 replace existing tool permissions, grants, or spend gates.
 
+**Test records.** Class ids that start with `test:` are a reserved test
+namespace, for live tests that write to a daemon other agents also read.
+Nothing stops a test from writing there, and nothing is deleted: test records
+are kept apart, not removed. `ledger.list`, `ledger.classes.list` and
+`ledger.rung_changes.list` leave out every `test:` class and its entries and
+rung changes unless the call passes `include_test: true` or names a `test:`
+class in `class_id`, so the dashboard's feed, standup numbers and autonomy view
+never count them. A `test:` class and an ordinary class cannot succeed one
+another (`ledger.class.put` refuses it), so a test grade never moves an
+ordinary class's rung or counters. Persisted legacy cross-namespace `succeeds`
+edges written by older builds are quarantined during ledger reconstruction (and
+never traversed by lineage lookups), and any test-derived rungs, counters, or
+cross-namespace lineage changes on ordinary classes are reconciled against their
+remaining same-namespace decisions while retaining all stored classes, entries,
+grades, and valid same-namespace predecessors. A Wrong or Undo on a test entry still
+records its classifier case, which `ledger.get` returns, but adds no memory
+fact. `ledger.get`, `ledger.grade` and the other methods by id treat test
+entries like any other. Mark a test write by choosing a class such as
+`test:<suite>`; an agent's default class `agent:<owner>` is never a test class.
+
 A `LedgerEntry` requires `id`, one-line `what` and `why`, `class_id`,
 `deciding_rung`, `evidence_link`, `undo`, `actor`, `bead_id`, `created_at`,
 `version`, `grade_state`, `note`, `dispatch_state`, and `provider_message_id`.
@@ -97,11 +117,12 @@ Grades include their request, accepted time, weight, and nullable `undo_result`.
 
 #### `ledger.list`
 
-**Params:** `{ class_id?: string, since?: number, until?: number, grade_state?: string, actor?: string }`.
+**Params:** `{ class_id?: string, since?: number, until?: number, grade_state?: string, actor?: string, include_test?: boolean }`.
 
 Returns entries filtered by class (including all recursive predecessors), inclusive Unix-millisecond time bounds,
 `ungraded|good_tap|good_silence|wrong|undone`, and `actor`. `actor` matches the entry's `actor` exactly, as recorded
-(`grace` and `agent:grace` are different actors). It only narrows the entries the caller could already read: an actor
+(`grace` and `agent:grace` are different actors). Entries in `test:` classes are left out unless `include_test` is
+true or `class_id` names a `test:` class (see Test records above). It only narrows the entries the caller could already read: an actor
 with no entries returns `[]`, and an empty or absent `actor` applies no actor filter. Only completed entries age; refused, pending, dispatched and indeterminate entries never earn silence Good. Reads apply seven-day aging using
 the body's clock. A silence Good weighs 1 versus 4 for a tap Good, does not add
 a tap-graded case, and does extend the class's clean streak by one. Silence
@@ -211,9 +232,10 @@ Refusals, each with nothing recorded:
 
 #### `ledger.classes.list`
 
-**Params:** `{}`.
+**Params:** `{ include_test?: boolean }`.
 
-Returns all decision classes owned by this body.
+Returns all decision classes owned by this body, leaving out `test:` classes
+unless `include_test` is true. A non-boolean `include_test` is refused.
 
 #### `ledger.class.override`
 
@@ -224,9 +246,11 @@ Returns the class after an idempotent explicit owner override. `out_loop` is ref
 
 #### `ledger.rung_changes.list`
 
-**Params:** `{ class_id?: string }`.
+**Params:** `{ class_id?: string, include_test?: boolean }`.
 
-Returns `{class_id, from, to, cause, at, grade_record?}[]`. Causes name a committed grade, override, creation, or `{lineage: source_class_id}` cap in the same ledger transaction. A grade-caused change also carries `grade_record: {entry_id, kind, source, at}`, naming the decision and the grade that moved the rung. A successor filter includes every predecessor recursively, deduplicating shared ancestors.
+Returns `{class_id, from, to, cause, at, grade_record?}[]`, leaving out changes
+to `test:` classes unless `include_test` is true or `class_id` names a `test:`
+class. Causes name a committed grade, override, creation, or `{lineage: source_class_id}` cap in the same ledger transaction. A grade-caused change also carries `grade_record: {entry_id, kind, source, at}`, naming the decision and the grade that moved the rung. A successor filter includes every predecessor recursively, deduplicating shared ancestors.
 
 The dispatch boundary covers configured assistant executor tools in daemon MCP
 runs and coding discussions, including delegates. Both the entry and dispatch
@@ -267,6 +291,9 @@ grades on the class's own entries never move its rung). Omission defaults to no 
 no irreversible actions and no gates. An irreversible class without a gate is
 refused. Gates are declared policy references; this method does not load policies.
 Existing lineage is immutable, preventing cycles and removal of restrictions.
+A `test:` class and an ordinary class cannot succeed one another: `a test:
+class and an ordinary class cannot succeed one another; test grades never move
+real autonomy`.
 
 Successors inherit the most restrictive predecessor rung, distinct tap cases,
 clean streak (the minimum at merges), and predecessor grade/rung history. Shared

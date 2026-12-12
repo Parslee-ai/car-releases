@@ -7,7 +7,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**95 namespaces, 664 methods.**
+**96 namespaces, 669 methods.**
 
 ## a2a (7)
 
@@ -240,7 +240,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`coder.unwatch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 - [`coder.watch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 
-## collab (37)
+## collab (38)
 
 - [`collab.accept`](websocket-protocol/collab.md#collabaccept) — The person accepts an invitation: CAR signs their...
 - [`collab.ack`](websocket-protocol/collab.md#collaback) — Marks read exactly what the receipt covers, or the...
@@ -272,6 +272,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`collab.read`](websocket-protocol/collab.md#collabread) — selection defaults to "all", preserving ordinary reads.
 - [`collab.remove`](websocket-protocol/collab.md#collabremove) — Takes member out of a collaboration the caller is a...
 - [`collab.rename`](websocket-protocol/collab.md#collabrename) — Renames a coding session in a collaboration the...
+- [`collab.set_manifesto`](websocket-protocol/collab.md#collabset_manifesto) — Host-management only.
 - [`collab.set_purpose`](websocket-protocol/collab.md#collabset_purpose) — Host-management only.
 - [`collab.start`](websocket-protocol/collab.md#collabstart) — Starts a collaboration whose members are the...
 - [`collab.summary`](websocket-protocol/collab.md#collabsummary) — Coding-session MCP tools collab_summary,...
@@ -385,21 +386,23 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 - [`files.locations`](websocket-protocol/files.md#fileslocations)
 
-## fleet (8)
+## fleet (9)
 
-- [`fleet.build_job`](websocket-protocol/fleet.md#fleetbuild_job) — Operator-only: car fleet build and car fleet test...
+- [`fleet.build_job`](websocket-protocol/fleet.md#fleetbuild_job) — Cargo arguments: args follow the subcommand...
 - [`fleet.composite`](websocket-protocol/fleet.md#fleetcomposite) — Refused to a supervised agent.
+- [`fleet.inference.recover`](websocket-protocol/fleet.md#fleetinferencerecover) — Recent returns: { attempts: [{ attempt_id, worker,...
 - [`fleet.inventory`](websocket-protocol/fleet.md#fleetinventory) — This is the same report peers receive over A2A,...
 - [`fleet.session.control`](websocket-protocol/fleet.md#fleetsessioncontrol) — Runs agents.start, agents.stop or agents.restart on...
 - [`fleet.session.log`](websocket-protocol/fleet.md#fleetsessionlog) — Who may call it: as for fleet.sessions.
 - [`fleet.sessions`](websocket-protocol/fleet.md#fleetsessions) — Lists every supervised session (agents and workers)...
-- [`fleet.worker.get`](websocket-protocol/fleet.md#fleetworkerget) — config is what an operator set...
-- [`fleet.worker.set`](websocket-protocol/fleet.md#fleetworkerset) — Operator-only, and a real grant.
+- [`fleet.worker.get`](websocket-protocol/fleet.md#fleetworkerget) — accepts_build_jobs is the effective grant for Cargo...
+- [`fleet.worker.set`](websocket-protocol/fleet.md#fleetworkerset) — Two independent grants.
 
-## foreman (2)
+## foreman (3)
 
 - [`foreman.plan`](websocket-protocol/foreman.md#foremanplan) — FFI: foremanPlan(goal, repo?, maxAttempts?) (Node)...
 - [`foreman.run`](websocket-protocol/foreman.md#foremanrun) — FFI: foremanRun(goal, repo?, adapter?,...
+- [`foreman.status`](websocket-protocol/foreman.md#foremanstatus) — The authenticated operator can call car fleet...
 
 ## goal (4)
 
@@ -407,6 +410,11 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`goal.set`](websocket-protocol/agents.md#goalset)
 - [`goal.status`](websocket-protocol/agents.md#goalstatus)
 - [`goal.suggest`](websocket-protocol/agents.md#goalsuggest)
+
+## harness (2)
+
+- [`harness.prefs.get`](websocket-protocol/harness.md#harnessprefsget) — the same values the hooks enforce — so what it...
+- [`harness.prefs.set`](websocket-protocol/harness.md#harnessprefsset)
 
 ## heal (4)
 

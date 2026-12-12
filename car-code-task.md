@@ -483,7 +483,20 @@ check cannot open another process's `/dev/ttys*` device for writing. The Git
 common directory remains closed, so builder writes cannot reach its
 `config`, `hooks`, or `info`. `TMPDIR`, `CAR_CHECK_TMPDIR`,
 `CARGO_TARGET_DIR`, `CLANG_MODULE_CACHE_PATH`, and the package-manager cache
-variables point into the session-private state. SwiftPM's PATH shims pass its
+variables point into the session-private state. Every sandboxed or protected
+check and builder shell, and heal's sandboxed scripts, also get
+`GGML_CCACHE=OFF`, and the check's recorded `env` says so. whisper.cpp's CMake
+(built through `whisper-rs-sys`) then compiles directly instead of through an
+`sccache` it finds on PATH. On macOS a coder check may still reach loopback
+services other than the daemon's own ports, so a cache server already running
+outside the sandbox would compile, and share cached objects, outside it. Where
+no server is reachable (no server on its port, or `car evaluate-contract`,
+whose checks are denied loopback too), the `sccache` client tries to start one
+under the check's long `TMPDIR` and every C/C++ compile fails with
+`path must be shorter than SUN_LEN`. Only whisper.cpp's ggml looks for a
+compiler cache on its own among the C/C++ build scripts CAR compiles. A check
+command that sets `GGML_CCACHE` itself keeps its value.
+SwiftPM's PATH shims pass its
 supported `--cache-path`, `--config-path`, and `--security-path` flags; plain
 `swift --version`, `swift -frontend`, and `swiftc` receive none of them.
 Swift Build also creates Foundation atomic-save directories under the Darwin
@@ -1346,7 +1359,7 @@ consumer must tolerate types it does not know.
  "deadline_clamped":false,"credentials_allowed":false,"network_isolation":"sandboxed",
  "evidence_dir":"/…/evidence/1/build",
  "evidence_files":["/…/evidence/1/build/result.json","/…/evidence/1/build/stderr.txt","/…/evidence/1/build/stdout.txt"],
- "env":{"CAR_CHECK_EVIDENCE_DIR":"/…/evidence/1/build","CAR_CHECK_TMPDIR":"/…/evidence/1/build/tmp","CAR_HOME":"/…/evidence/1/build/car-home","PATH":"/…","PYTHONDONTWRITEBYTECODE":"1"},
+ "env":{"CAR_CHECK_EVIDENCE_DIR":"/…/evidence/1/build","CAR_CHECK_TMPDIR":"/…/evidence/1/build/tmp","CAR_HOME":"/…/evidence/1/build/car-home","GGML_CCACHE":"OFF","PATH":"/…","PYTHONDONTWRITEBYTECODE":"1"},
  "cwd":"/…/worktree"}
 {"type":"interceptor_group_close","group":"cc-coder-…","success":true,"detail":"closed","trigger":"contract_pass"}
 {"type":"provider_error","status":429,"retry_after_ms":60000,"message":"…"}
@@ -1915,10 +1928,15 @@ A hand-written contract that declares
 with no `protected_paths` stays in the undeclared mode above. For that contract the daemon log carries one warning that names each
 helper treated as product and the file that runs it.
 
-`editable_paths` opts matching protected files out of the overlay, so checks
-run the builder's copy. Only the operator writes it: a model revision keeps the
-prior contract's `editable_paths`, for every source. Those changes are still
-recorded as allowed and shown to the verifier and auditor. An ordinary
+`editable_paths` opts exact named protected files out of the overlay (directory
+names and globs do not unlock descendants), so checks run the builder's copy
+only for the files the operator named. Only the operator writes it: a model
+revision keeps the prior contract's `editable_paths`, for every source. Besides
+a supplied contract, a person grants it at the contract review with the verbatim
+revision `/editable path [path ...]`, which no model interprets; the daemon
+accepts only exact protected file paths (refusing directories, globs, and
+unprotected paths) and journals the grant (car#8542, car#10082). Those changes
+are still recorded as allowed and shown to the verifier and auditor. An ordinary
 builder-added test file outside a protected directory is not protected,
 reported, or overwritten because it did not exist in the start commit.
 
@@ -2102,15 +2120,16 @@ checkout cannot have (`origin/…`, `refs/remotes/…`, `refs/heads/…` or
 `refs/tags/…` in a `git` diagnostic such as `bad revision` or `unknown
 revision`, with git's own exit 128; the baseline runs in a checkout that
 imports only the start commit, so such a ref is missing there even when your
-repository has it), reports an operation the sandbox refuses (`Operation not
+repository has it, except `origin/<base>`, which points at the start commit), reports an operation the sandbox refuses (`Operation not
 permitted`; when the command runs only `git`, only with git's exit 128), or is a usage error with that program's own usage exit (2 or 64
 for a listed tool or cargo subcommand, 129 for git) and a `usage:` line or an
 unrecognized, unknown, invalid, illegal or unexpected option or argument.
 
 Two baseline failures also hold a check that runs through a wrapper or a
 script, such as `scripts/ci-local.sh --preflight` (car#9128). The baseline
-checkout imports only the start commit, with no remote-tracking refs, and runs
-with its network sandboxed, so these fail there at the start commit. They are
+checkout imports only the start commit, with no remote-tracking ref except
+the base branch's (see "Every check grades the same repository" below), and
+runs with its network sandboxed, so these fail there at the start commit. They are
 recognised by the shape of the output alone, which can be wrong: a script can
 end on a tolerated `curl … || true` after a real failure, a task can be to make
 a script work offline, and a fixture repository can lack an `origin/…` ref
@@ -2121,7 +2140,7 @@ gates the delivery if it passes there.
   last line of its output is git's own `fatal:` missing-ref diagnostic (`Not a
   valid object name`, `bad revision`, `unknown revision` or `couldn't find
   remote ref`) naming an `origin/…` or `refs/remotes/…` ref, for example
-  `fatal: Not a valid object name origin/main`. A missing `refs/heads/…` or
+  `fatal: Not a valid object name origin/release`. A missing `refs/heads/…` or
   `refs/tags/…` ref is not held this way, because a fixture repository can lack
   it because of the code. Not when any segment of the command starts a program
   named `git` from inside the repository, points git at another repository
@@ -2222,10 +2241,7 @@ way, at most five of them. After a promotion the verifier's frozen copy, and
 any later refresh of the review, restore the promoted check's own
 session-start files too, so they grade the same bytes the re-run passed on. A held check that
 reaches the network, a baseline capture and a differential check are not run
-again. Because the frozen copy has no remote-tracking refs either, a check
-that needs only `origin/main` to exist fails there the same way and stays
-under Not verified, as it does without this re-run; giving the copy that ref
-is car#9147. What the re-run recovers is a check the work itself fixes, such
+again. What the re-run recovers is a check the work itself fixes, such
 as a script made to work offline or a fixture repository given the ref it
 lacked. What remains: an environment-shaped defect the coder leaves unfixed
 ships disclosed under Not verified, as any held check already could
@@ -2237,6 +2253,62 @@ revisions, and is never sent back for repair. If every check is held, confirm
 asks you to revise the contract to add a check that can run here. A check that
 could not start at all (exit 126 or 127, a missing interpreter module) still
 stops the task as unable to run.
+
+**Every check grades the same repository** (car#9147, car#9593). A check
+sees the same git repository at baseline, in the loop, in the held re-run and
+in the independent verifier's `run_check`:
+- `HEAD` is the session's start commit, and `refs/remotes/origin/<base>`
+  points at that start commit too. `<base>` is recorded once, when the session
+  records its start commit, from your checkout and never from the coder's
+  worktree: the target of `origin/HEAD`, else `main`, else `master`, the first
+  that exists as `refs/remotes/origin/<name>`. So `git merge-base origin/main
+  HEAD` and `git diff origin/main` work in every place a check runs, and a
+  preflight that needs `origin/main` is no longer held for a missing ref.
+  A checkout with no such branch, and a session saved before this change,
+  records none and keeps the earlier behaviour.
+- The work is uncommitted on top of the start commit, the shape of the coder's
+  worktree. The work's new files are marked intent-to-add (`git add -N`)
+  before checks run, so `git diff <base>` and `git diff --diff-filter=A`
+  list them. While checks run they no longer appear in `git ls-files
+  --others`. In the loop the marks go into the coder's worktree index only for
+  the evaluation, in the same order as the frozen copies: after the pristine
+  contract files are restored, every file that is untracked then is marked,
+  so a protected file the work added is hidden and never marked. When the
+  evaluation ends, on every exit path, the marks that are still intent-to-add
+  are removed (including a marked file a check deleted), so the files stay on
+  disk and anything staged meanwhile (by you or by a check) is left alone. A
+  change a check itself makes to the index stays. If git cannot remove the
+  marks after a few tries (for example, another process holds `index.lock`),
+  the session says which files are still marked and how to clear them. When
+  the evaluation is cancelled or panics instead of finishing, a failure to
+  remove the marks is only logged as a warning in the daemon log and the
+  session is not told; if the daemon is killed during an evaluation, the
+  marks stay.
+- In the frozen copies (the held re-run and the verifier) the start commit is
+  a rewritten commit with the same tree, so commit IDs and messages differ
+  from your checkout while diffs are the same. When your real
+  `origin/<base>` tip is not the start commit (a session started on a feature
+  branch), a check sees the start commit there, not your tip. The check's
+  repository index carries no file stat data, so its first `git status` or
+  `git diff` rehashes every file, and it holds its own copy of the start
+  commit's objects, so each verifier check run costs that much more disk until
+  the run's directory is removed.
+
+**A refused process spawn is held, not graded** (car#9147). A sandboxed check
+whose every failure verdict carries a refused process spawn (a line with
+`spawn` and `Operation not permitted` or `EPERM`, such as `posix_spawn
+'/bin/ps'`) is held under Not verified at baseline and runs again on the
+finished work like any held check. Verdicts are lines starting `FAIL`, `---
+FAIL` or `not ok`, or containing `FAILED`, `panicked at` or `AssertionError`;
+the refusal must be on the verdict line or before the next verdict in the same
+stream. This reads the check's full `stdout.txt` and `stderr.txt` evidence,
+not only the 4 KiB tail, and holds only when both were read whole: a stream
+that is missing, cannot be read, is longer than 16 MiB, or was withheld by the
+evidence writer (over 64 MiB) leaves the check graded. Only a check with no
+evidence directory at all is judged from its tail. A real failure that also prints a
+refused spawn stays a gate, and so does output with no failure verdict. The
+reason reads `the check sandbox refused to start a process:` followed by the
+line and the exit code.
 
 A plain-English revision is drafted with each current check's baseline result as
 data: its name, whether it passed before any change, its exit code, and the

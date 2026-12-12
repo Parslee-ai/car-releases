@@ -29,14 +29,19 @@ JSON-RPC error shape.
 memory, CAR asks the owner's other devices instead of failing: one that has
 the model's weights on its disk, room for it and is not overloaded serves it,
 preferring one with the model already loaded, then a Thunderbolt link. The
-result then carries `served_by: { device, link: "thunderbolt" | "lan",
+result then carries `served_by: { device, link: "thunderbolt" | "lan" | "parslee_relay",
 sentence }`, for example "Using Maximum Effort's GPU over Thunderbolt.". The
 request and answer are sealed end to end, the serving Mac runs it local-only
 from weights already on its disk (it never downloads, never calls a paid
 route and never borrows again), and it stays awake until the request ends.
 When no device can serve it, the error is the local refusal followed by why
-each device declined. Only the owner's own devices take part (see
-`car/fleetInfer` in the fleet reference). `infer_stream` borrows the same way; a borrowed stream delivers the answer as one `text` event and one `usage` event rather than token by token, and its result carries `served_by` too. When no single device can hold the model, CAR splits it across this Mac and the owner's other Macs that hold the same weights and are joined to it by a Thunderbolt cable (never over Wi-Fi), each holding a share of the layers under its own allocation; `served_by.sentence` then reads, for example, "Split across this Mac and Maximum Effort over Thunderbolt." (see `car/fleetSplitRank`). A model one Mac can hold is never split, and a model family MLX cannot split is refused with that reason.
+each device declined. A model this device has never registered (model
+registrations do not sync between devices) is borrowed the same way when
+another own device holds and admits it, but only over direct links
+(Thunderbolt or the network, never the Parslee relay), so a mistyped id
+still fails in seconds with "model not found" followed by why no device
+could serve it; such a request is never split (car#10349). Only the owner's own devices take part (see
+`car/fleetInfer` in the fleet reference). `infer_stream` borrows the same way; a borrowed stream delivers the answer as one `text` event and one `usage` event rather than token by token, and its result carries `served_by` too. When no single device can hold the model, CAR splits it across this Mac and the owner's other Macs that hold the same weights and are joined to it by a Thunderbolt cable (never over Wi-Fi), each holding a share of the layers under its own allocation; `served_by.sentence` then reads, for example, "Split across this Mac and Maximum Effort over Thunderbolt." (see `car/fleetSplitRank`). CAR can also choose a Thunderbolt cluster when recent comparable requests predict it will finish sooner than the best measured eligible whole-device route. A ready cluster is checked before reuse. Starting a cold cluster requires measurements for the same signed devices, links, model snapshot and layer assignment, and the estimate includes startup. CAR can reuse that measured layout if it still fits, including when one of its devices has since gained enough headroom to run the model whole. The estimate includes request-size-adjusted model time and observed time outside the backend, such as transfer and relay delivery. When multiple connections reach the same authorized device, CAR keeps separately verified Thunderbolt and LAN routes and can choose either from recent completion evidence. A relay with comparable evidence is verified before submission. A connection failure before delivery permits another route. An uncertain dispatch stops fallback until its outcome can be confirmed. Without comparable measurements, CAR uses the whole-device ranking and builds a new ring only if no individual route can serve the model. A model family MLX cannot split is refused with that reason.
 
 For a buffered `infer` call, pass `explain_route: true` to include the
 optional `routing_reason` in the result when the daemon recorded the

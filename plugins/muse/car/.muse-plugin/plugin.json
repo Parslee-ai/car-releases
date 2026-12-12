@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "name": "car",
+  "displayName": "CAR",
+  "version": "0.72.0",
+  "description": "Common Agent Runtime \u2014 personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "car-collaboration",
+        "path": "skills/car-collaboration/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "car-team-admin",
+        "path": "skills/car-team-admin/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "car-work-board",
+        "path": "skills/car-work-board/SKILL.md",
+        "enabledDefault": true
+      }
+    ],
+    "commands": [],
+    "hooks": [
+      {
+        "id": "board-start",
+        "event": "SessionStart",
+        "command": [
+          "sh",
+          "-c",
+          "car board-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Loading CAR work board"
+      },
+      {
+        "id": "goal-start",
+        "event": "SessionStart",
+        "command": [
+          "sh",
+          "-c",
+          "car collab-goal-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Loading CAR collaboration goals"
+      },
+      {
+        "id": "inbox-prompt",
+        "event": "UserPromptSubmit",
+        "command": [
+          "sh",
+          "-c",
+          "car peer-inbox-hook; exit 0"
+        ],
+        "timeoutMs": 5000,
+        "statusMessage": "Checking CAR peer inbox"
+      },
+      {
+        "id": "board-prompt",
+        "event": "UserPromptSubmit",
+        "command": [
+          "sh",
+          "-c",
+          "car board-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Checking CAR work board"
+      },
+      {
+        "id": "goal-prompt",
+        "event": "UserPromptSubmit",
+        "command": [
+          "sh",
+          "-c",
+          "car collab-goal-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Checking CAR collaboration goals"
+      },
+      {
+        "id": "policy",
+        "event": "PreToolUse",
+        "command": [
+          "sh",
+          "-c",
+          "car policy-check-hook; exit 0"
+        ],
+        "timeoutMs": 15000,
+        "statusMessage": "Checking CAR policy"
+      },
+      {
+        "id": "inbox-tool",
+        "event": "PostToolUse",
+        "command": [
+          "sh",
+          "-c",
+          "car peer-inbox-hook; exit 0"
+        ],
+        "timeoutMs": 5000,
+        "statusMessage": "Checking CAR peer inbox"
+      },
+      {
+        "id": "inbox-stop",
+        "event": "Stop",
+        "command": [
+          "sh",
+          "-c",
+          "car peer-inbox-hook; exit 0"
+        ],
+        "timeoutMs": 5000,
+        "statusMessage": "Checking CAR peer inbox"
+      },
+      {
+        "id": "goal-stop",
+        "event": "Stop",
+        "command": [
+          "sh",
+          "-c",
+          "car collab-goal-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Checking CAR collaboration goals"
+      },
+      {
+        "id": "session-end",
+        "event": "SessionEnd",
+        "command": [
+          "sh",
+          "-c",
+          "car session-end-hook; exit 0"
+        ],
+        "timeoutMs": 10000,
+        "statusMessage": "Leaving CAR collaborations"
+      },
+      {
+        "id": "signal-permission",
+        "event": "PermissionRequest",
+        "command": [
+          "sh",
+          "-c",
+          "car session-signal-hook; exit 0"
+        ],
+        "timeoutMs": 5000,
+        "statusMessage": "Recording CAR session signal"
+      },
+      {
+        "id": "signal-failure",
+        "event": "StopFailure",
+        "command": [
+          "sh",
+          "-c",
+          "car session-signal-hook; exit 0"
+        ],
+        "timeoutMs": 5000,
+        "statusMessage": "Recording CAR session signal"
+      }
+    ],
+    "mcpServers": [
+      {
+        "id": "car",
+        "transport": "stdio",
+        "command": [
+          "car-mcp"
+        ]
+      },
+      {
+        "id": "car-collaboration",
+        "transport": "stdio",
+        "command": [
+          "car-mcp",
+          "--collaboration"
+        ]
+      },
+      {
+        "id": "car-local-peers",
+        "transport": "stdio",
+        "command": [
+          "car-mcp",
+          "--local-peers"
+        ]
+      }
+    ],
+    "reminders": []
+  }
+}

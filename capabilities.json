@@ -147,7 +147,7 @@
     {
       "id": "agent-orchestration",
       "name": "Agents and orchestration",
-      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; creator-only collaboration ending through collab.end and car collab end.",
+      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end.",
       "crates": [
         {
           "name": "car-agents",
@@ -799,6 +799,10 @@
       "description": "Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install"
     },
     {
+      "path": "agent ask",
+      "description": "Give a supervised or declarative agent one message and print its whole reply"
+    },
+    {
       "path": "agent create",
       "description": "Create a custom agent account in a Parslee organization and register an externally generated Ed25519 public key for it. When you already registered an active custom agent with this name in this organization, the key is registered for that agent instead of creating another, so rerunning a command whose key registration failed finishes it"
     },
@@ -1247,6 +1251,10 @@
       "description": "End a collaboration you created, notifying and detaching its agents"
     },
     {
+      "path": "collab pr-asks",
+      "description": "List your own asks whose typed terms cite a pull request, and whether each has settled. It reads only: it posts nothing and closes nothing"
+    },
+    {
       "path": "collab-goal-hook",
       "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
     },
@@ -1343,6 +1351,38 @@
       "description": "Enroll this machine as a fleet worker for the named repositories"
     },
     {
+      "path": "fleet foreman-resume",
+      "description": "Verify the exact union of a saved Foreman plan once all its subtasks have a verified patch"
+    },
+    {
+      "path": "fleet foreman-status",
+      "description": "Inspect a pending Foreman subtask and verify the original worker's receipt"
+    },
+    {
+      "path": "fleet inference-recover",
+      "description": "Find a recent inference attempt or recover its original result"
+    },
+    {
+      "path": "fleet job-cancel",
+      "description": "Ask the original worker to cancel an admitted Cargo job"
+    },
+    {
+      "path": "fleet job-fence",
+      "description": "Request signed proof that the original worker closed an unresolved job before admission"
+    },
+    {
+      "path": "fleet job-reconcile",
+      "description": "Verify and retain the original worker's terminal result for an unresolved fleet job"
+    },
+    {
+      "path": "fleet job-recover",
+      "description": "Recover an unresolved fleet job after the original worker closes admission"
+    },
+    {
+      "path": "fleet job-status",
+      "description": "Read a remote build or test receipt without launching the job again"
+    },
+    {
       "path": "fleet logs",
       "description": "Print the recent output of a session on any of your devices"
     },
@@ -1361,6 +1401,10 @@
     {
       "path": "fleet sessions",
       "description": "Every supervised session on this machine and on every other device signed in to your Parslee account"
+    },
+    {
+      "path": "fleet shared-parslee-entitlement",
+      "description": "Set whether this device uses shared admission for Parslee inference"
     },
     {
       "path": "fleet show",
@@ -1384,11 +1428,23 @@
     },
     {
       "path": "fleet withdraw",
-      "description": "Stop taking work from peers. Keeps the repository list for next time"
+      "description": "Stop taking coding subtasks from peers. Keeps the repository list for next time, and leaves builds and tests from your devices as they are"
     },
     {
       "path": "fleet worker",
-      "description": "Show whether this machine takes coding subtasks farmed out by peers"
+      "description": "Show whether this machine takes builds, tests and coding subtasks from your other devices, and who last turned builds on or off"
+    },
+    {
+      "path": "harness",
+      "description": "Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this machine's config; `set` goes through the daemon so your other machines converge on the same values over sync"
+    },
+    {
+      "path": "harness prefs",
+      "description": "Show one harness's CAR preferences, or every harness's"
+    },
+    {
+      "path": "harness set",
+      "description": "Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`, `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this machine's file and publishes the change so your other machines converge"
     },
     {
       "path": "heal",
@@ -2025,6 +2081,10 @@
     {
       "path": "parslee generate-document",
       "description": "Generate a Word document from a natural-language brief and save it to your connected drive (OneDrive/Google Drive). Requires the `aie` product"
+    },
+    {
+      "path": "parslee reservation",
+      "description": "Read an existing inference reservation without replaying it"
     },
     {
       "path": "peer-inbox-hook",
@@ -4048,6 +4108,11 @@
           "role": "operator"
         },
         {
+          "method": "collab.set_manifesto",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "collab.set_purpose",
           "documented": true,
           "role": "host"
@@ -4523,6 +4588,11 @@
           "role": "operator_only"
         },
         {
+          "method": "fleet.inference.recover",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "fleet.inventory",
           "documented": true,
           "role": "operator_only"
@@ -4566,6 +4636,11 @@
           "method": "foreman.run",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "foreman.status",
+          "documented": true,
+          "role": "operator_only"
         }
       ]
     },
@@ -4591,6 +4666,21 @@
           "method": "goal.suggest",
           "documented": true,
           "role": "agent"
+        }
+      ]
+    },
+    {
+      "namespace": "harness",
+      "methods": [
+        {
+          "method": "harness.prefs.get",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "harness.prefs.set",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
