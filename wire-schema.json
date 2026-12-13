@@ -445,7 +445,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 715,
+      "total": 716,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -704,6 +704,7 @@
           "fleet.build_job",
           "fleet.composite",
           "fleet.inference.recover",
+          "fleet.inference.run",
           "fleet.session.control",
           "fleet.session.log",
           "fleet.sessions",
@@ -990,7 +991,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 715,
+      "total": 716,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1297,6 +1298,7 @@
         "fleet.build_job",
         "fleet.composite",
         "fleet.inference.recover",
+        "fleet.inference.run",
         "fleet.inventory",
         "fleet.session.control",
         "fleet.session.log",

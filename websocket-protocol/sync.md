@@ -34,19 +34,15 @@ automatically distribute this sync passphrase.
 
 No JSON-RPC parameters, reply fields, or wrapper signatures change.
 
-**Personal sync without a host pumping it.** With a Parslee login and a sync
-passphrase the daemon opens Parslee personal sync and pumps it itself every 60
-seconds, so its own devices' endpoints arrive and their keys are trusted with no
-client calling `sync.pump` (a phone host still pumps more often while in the
-foreground). It starts only once the daemon holds a Parslee session, which only
-an authoritative credential read installs (`auth.status`, a managed agent's
-`parslee.auth`, a sign-in), so boot still reads no credential. Without a sync
-passphrase it opens nothing, so it never starts a cleartext journal that would
-later stop Parslee sync from opening. A sync opened before the daemon knew
-of any login uses the separate pre-login journal; the first login the daemon
-learns of closes that journal, and the next use opens Parslee sync with no
-restart. `car auth status` and `car doctor` say when a signed-in CAR has no sync
-passphrase, which is the one thing linking own devices needs from the person.
+**Personal sync after sign-in.** The first device creates a random account
+key. A new device with no key waits for a linked device online on the same
+Parslee account. The daemon pumps the journal every 60 seconds after it opens.
+The filesystem relay passphrase is unnecessary for this path. Existing local
+history still requires explicit migration. A new sign-in can read personal
+history, so sign out lost devices and revoke their credentials. Updating all
+devices is important because earlier versions can still redistribute legacy
+provider keys. Explicitly share a key again from an updated CAR to bind a new
+revision to the current set of devices.
 
 **Agent sessions bound to a work context** also reach `secret.get` (the agent's policy still applies, and reserved OAuth slots are still refused) and `browser.producer.register` (the agent's own browser stream). Daemon-global calls such as `models.list`, `host.devices` and `host.notify` stay refused.
 
@@ -105,9 +101,17 @@ device-local store for that agent in that context:
 
 #### `sync.join_status`
 - **Params**: `{}`
-- **Returns**: `{ joins: Array<{ role: "joining", account: string, code: string | null, since_ms: number, last_failure: string | null } | { role: "approving", account: string, device: string, name: string, fingerprint: string, received_ms: number }> }`
+- **Returns**: `{ joins: Array<{ role: "joining", account: string, automatic: boolean, code: string | null, since_ms: number, last_failure: string | null } | { role: "approving", account: string, device: string, name: string, fingerprint: string, received_ms: number }> }`
 - Joining a device to the owner's personal sync without a sync passphrase (car#8766). The first device signed in to an account whose stream is empty creates the account's sync key and keeps it in the secret store. A later device asks the devices already syncing for it. A device that syncs under a different key (an older passphrase) asks to join when the owner runs `sync.join_start` there. It then re-encrypts what it wrote under its old key into the account's stream and marks its old chain retired, so other devices stop reporting that chain as unreadable.
-- A `joining` row is this device waiting for a key. `code` is the six-digit one-time code to type on a device that already syncs. It never leaves this device and is not logged. `null` means it has not been drawn yet (the next relay pass draws it). A wrong code spends the request, and the device draws a new code (`last_failure` says so). After three wrong codes it stops asking until `sync.join_start`.
+- A `joining` row with `automatic: true` waits for a linked device on the same Parslee account. Its code is null. A linked device checks both certificates against the current directory and seals the journal key to the joining device over encrypted own-device mail. A compromised sign-in can therefore receive history. Provider key sharing is separate. New shares bind the eligible device IDs and public keys in the signed version. Later devices require a new explicit share. Older versions can still open existing copies.
+- For manual recovery (`automatic: false` or absent), `code` is the six-digit one-time code to type on a device that already syncs. It never leaves this device and is not logged. `null` means it has not been drawn yet (the next relay pass draws it). A wrong code spends the request, and the device draws a new code (`last_failure` says so). After three wrong codes it stops asking until `sync.join_start`.
+- A manual rejoin may include one optional `journal_id` in the authenticated
+  `car/syncJoinRequest` payload when the open personal journal for that
+  account has local writes. It is `device-` followed by a lowercase hyphenated
+  UUIDv4. Older senders omit it and unknown or malformed hints are ignored.
+  Only `host.fixes` uses the claim for display. It does not establish who
+  wrote the records or change enrollment, request selection or key grants.
+  The `device` below remains the certificate ID.
 - An `approving` row is another device signed in as the owner asking this one for the key, kept in memory for 30 minutes, at most four per account. `fingerprint` identifies the asking device's key.
 - Host-only. The CLI is `car sync join` (and `car sync approve` with no code lists approving rows). FFI: none.
 
@@ -132,9 +136,9 @@ device-local store for that agent in that context:
 - The devices that sync this account, as they announce themselves inside the account's encrypted stream: each device's key and the key a new sync key is sealed to. A new sync key is sealed only to a device that is both listed here and certified by Parslee for this account with the same keys, so neither Parslee nor a removed device holding the old key can add a recipient. `moving` names the sync device ids that still write under the account's previous sync key after a removal; they move on their own when they next sync, and until then sync reports them here rather than as a failure. `removed` marks a device the owner removed whose removal the remaining devices have not yet acted on. `removed_from_sync` is true on a device the other devices removed. `last_error` says why the last move to a new sync key did not finish. Host-only. The CLI is `car sync devices`. FFI: none.
 
 #### `sync.remove_device`
-- **Params**: `{ device: string }`
-- **Returns**: `{ removed: string, name: string, rotates: string, retired_identity?: true }`
-- Removes a device from this account's personal sync (car#8766). `device` is a key, a device id, a name from `sync.devices`, or a prefix that names one device. When `device` names none of those but names an identity whose endpoint your account announced and whose key is not on `sync.devices` (its key, device id, announced name, or at least the first 8 hex digits of its fingerprint as `car fleet show` prints it), it retires that identity instead and returns `retired_identity: true`: your devices stop listing and dialing it, and no sync key moves. This is for an earlier identity of a Mac that now syncs under a new key (car#10252). A CAR that still runs as that identity is listed again when it next announces itself. A device id from `sync.devices` `moving` instead stops this account's devices waiting for what that device wrote under the previous sync key (use it for a device that will not come back). Nothing moves to a new key while this device cannot read Parslee's device directory; `sync.devices` `last_error` says so. A device cannot remove itself. The remaining devices then move to a new sync key without being asked: the remaining device with the lowest key makes it (any remaining device does once the removal has waited an hour), seals one copy to each remaining device, and signs the record. Each device adopts it about two minutes after it first sees it, carries what it wrote into the new key, and stops waiting for the removed device's records. The removed device finds no copy for itself, so it cannot read what is written after the move. It can still read what it already held. A device that was offline adopts the new key when it next syncs. Also sign the removed device out of Parslee, so it leaves the relay too. Host-only. The CLI is `car sync remove <device>`. FFI: none.
+- **Params**: `{ device: string, set_aside_only?: boolean }`
+- **Returns**: `{ removed: string, name: string, rotates: string, retired_identity?: true, set_aside_records?: number }`
+- Removes a device from this account's personal sync (car#8766). `device` is a key, a device id, a name from `sync.devices`, or a prefix that names one device. When `device` names none of those but names an identity whose endpoint your account announced and whose key is not on `sync.devices` (its key, device id, announced name, or at least the first 8 hex digits of its fingerprint as `car fleet show` prints it), it retires that identity instead and returns `retired_identity: true`: your devices stop listing and dialing it, and no sync key moves. This is for an earlier identity of a Mac that now syncs under a new key (car#10252). A CAR that still runs as that identity is listed again when it next announces itself. When `device` is an id whose records do not decrypt here and that no device on `sync.devices` or the announced endpoints is (`host.fixes` `sync_unlisted_writer`, and `car fleet show` names it), it sets those records aside through the last one it holds and returns `set_aside_records`: they stop failing personal sync, nothing is deleted (acknowledgement stays withheld and the journal is not compacted while they remain, as before), no key moves, and a record that id writes later is reported again. It refuses while that id wrote anything in the last day, since a device may still be using it. With `set_aside_only: true` it only ever sets records aside: when `device` is not such an id (for example it joined since `host.fixes` listed it) it refuses and removes nothing, rather than removing or retiring a device. `host.fixes` sends it in the `sync_unlisted_writer` action so a click on a stale row cannot remove a device. A device id from `sync.devices` `moving` instead stops this account's devices waiting for what that device wrote under the previous sync key (use it for a device that will not come back). Nothing moves to a new key while this device cannot read Parslee's device directory; `sync.devices` `last_error` says so. A device cannot remove itself. The remaining devices then move to a new sync key without being asked: the remaining device with the lowest key makes it (any remaining device does once the removal has waited an hour), seals one copy to each remaining device, and signs the record. Each device adopts it about two minutes after it first sees it, carries what it wrote into the new key, and stops waiting for the removed device's records. The removed device finds no copy for itself, so it cannot read what is written after the move. It can still read what it already held. A device that was offline adopts the new key when it next syncs. Also sign the removed device out of Parslee, so it leaves the relay too. Host-only. The CLI is `car sync remove <device>`. FFI: none.
 
 #### `sync.append`
 - **Params**: `{ surface: "knowledge" | "skill" | "declagent" | "conversation" | "routing" | "trajectory" | "run" | "intent" | "registry:<kind>", payload: object, scope?: "personal" | { org: string } }`

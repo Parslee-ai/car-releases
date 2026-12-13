@@ -449,6 +449,8 @@ class CollabSendResult(TypedDict):
     member's CAR can't read surface records yet) also carries
     ``surface_sentence``, saying so; the body was posted."""
     surface_sentence: NotRequired[str]
+    offline_sessions: NotRequired[List[str]]
+    """Local sessions addressed by the post that CAR knows are offline."""
 
 
 class CollabDeliveryUpdate(TypedDict):
@@ -5163,6 +5165,9 @@ class HostClient:
 
     def fleet_inference_recover(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.inference.recover`.
+
+    def fleet_inference_run(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.inference.run`.
 
     def fleet_session_control(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.session.control`.

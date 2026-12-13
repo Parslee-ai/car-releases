@@ -20,4 +20,5 @@ the reported job ID and device to identify the attempt before running it again.
 Your own devices serve each other's builds and tests by default. When a device
 declines, CAR prints its reason. If it says a person turned builds off, report
 who and when and the fix it names; do not turn it back on yourself. Only a
-person can, with `car fleet enroll --build-jobs` in a terminal on that device.
+person can, in CarHost > Machine & Fleet or with `car fleet enroll --build-jobs` in
+a terminal.

@@ -9,6 +9,40 @@
 
 `car models openrouter-zero-cost` checks OpenRouter’s public catalog and the exact model’s endpoint prices without a key or an inference request. It reports published zero prices for text separately for `:free` and standard model IDs. It also identifies CAR’s reviewed free routes, names models whose endpoint prices could not be verified with the reason, and checks at most 40 candidates in ID order, listing any beyond that as not checked instead of failing. The scan starts with text-output models whose catalog pricing qualifies, so it covers that candidate set. Zero prompt and completion rates alone do not establish a zero total when a request or media output has a separate fee. Catalog pricing alone does not give CAR dispatch authority.
 
+The JSON report also lists exact media model IDs under `media_unavailable`.
+Each row uses the same public snapshot (`price_source: "/models"`).
+`output_price_status` distinguishes `missing`, explicit `null`, `invalid`,
+`unsupported` (video), `zero` and `paid`. The numeric rate stays null when
+unknown. Across the listing, `listing_status` is `paid` if any published
+charge is positive, `listed_zero` if the zero test below passes, and
+`incomplete` otherwise. For example, Lyria can list zero token prices
+while its description quotes a song fee. Video can have separate positive
+per-second SKUs. CAR neither parses descriptions into rates nor fetches
+dedicated catalogs.
+
+Every media row reports `access_checked: false`, `output_ceiling_verified: false`
+and `media_quality_calibrated: false`. The existing `dispatch_blocker` is a
+listing diagnostic. The command does not check credentials or connectivity.
+Human output shows the same rates, listing status and dispatch restrictions.
+
+The [OpenRouter schema](https://openrouter.ai/openapi.json) defines the
+`/models` image rates per image and audio rates per audio token. A null
+rate means unknown. These are not quotes for the separate
+[Images API](https://openrouter.ai/docs/guides/overview/multimodal/image-generation)
+or [video jobs](https://openrouter.ai/docs/guides/overview/multimodal/video-generation).
+[Chat audio](https://openrouter.ai/docs/guides/overview/multimodal/audio)
+streams PCM16 and does not establish text-to-speech support.
+
+`listed_zero` requires an explicit zero output rate and zero charges across
+the listing. No media request is sent, even for a zero listing. Provider
+`max_price` documents `image` and `audio` but does not establish coverage
+of `image_output` and `audio_output`. CAR has no reviewed media endpoint
+with an enforceable output ceiling, no corresponding Parslee route, and
+no calibration from category-specific Design Arena Elo to CAR media grades.
+The raw Elo is informational. Automatic image and video selection stays
+local. An explicit OpenRouter selector matching the current cached media
+catalog returns the blocker without attempting paid fallback.
+
 #### `models.list`
 - **Params**: `{}`
 - **Returns**: legacy local-only catalog — `[ { name, hf_repo, hf_filename, tokenizer_repo, role, param_count, quantized_size_mb, downloaded }, ... ]`. Limited to the built-in Qwen3 GGUF catalog. Prefer `models.list_unified` for the full registry.
@@ -39,7 +73,8 @@
 #### `models.resource_policy.get`
 - **Params**: `{}` (unknown fields rejected).
 - **Returns**: `{ policy, evaluated_budget, hardware_total_mb, source, warning, admission_memory? }`. `policy.custom_max_model_mb` is exact integer MB. `source` is `loaded`, `missing_default`, or `corrupt_default`.
-- Everyday evaluates to a host-memory admission ceiling of total memory minus 16 GB, at least 40% and at most 75% of total memory, and recommends automatically up to that same ceiling. Local-focused evaluates to an 80% ceiling and target. Custom accepts exact 512 MB (0.5 GB) increments, including zero. The emergency reserve is the larger of 10% of total memory and 2048 MB. These are CAR admission limits, not kernel-enforced RSS caps.
+- Everyday evaluates to a host-memory admission ceiling of total memory minus the app headroom, at least 40% and at most 75% of total memory, and recommends automatically up to that same ceiling. The app headroom is learned per machine: the daemon samples memory used by everything except CAR's own local models at most every 10 minutes, and once at least 3 distinct days of the last 7 have samples, the headroom is the 95th percentile of that use, rounded up to the next GB. Until then it is 16 GB. The history is `model-resource-policy.headroom.json` under the state root, at most 7 days of 1 GB bins up to 1 TB and never more than 64 KB; a missing or unreadable file means 16 GB. Local-focused evaluates to an 80% ceiling and target. Custom accepts exact 512 MB (0.5 GB) increments, including zero. The emergency reserve is the larger of 10% of total memory and 2048 MB. These are CAR admission limits, not kernel-enforced RSS caps.
+- `evaluated_budget.app_headroom` is `{ basis: "learned"|"default", headroom_mb, days }` and is present only for Everyday. `basis` says whether `headroom_mb` came from this machine's history or the 16 GB default; `days` counts the distinct days of the last 7 with samples. Clients that do not know the field can ignore it.
 
 - `admission_memory` is sampled from the active local model admission ledger in this daemon process. `host` and `accelerator` each report `resident_or_teardown_mb` and `active_reservations_mb` in MiB. `host_model_ceiling_headroom_mb` subtracts current host charges from `host_model_ceiling_mb` and floors the result at zero. Allocations are counted in the pool the local admission gate charges. These values describe CAR's accounting. Physical memory availability and pressure come from `machine.capacity`. Use `sampled_at_ms` and `stale_after_ms` to age the reading.
 
@@ -50,7 +85,8 @@
 
 #### `models.preflight`
 - **Params**: `{ model_id: string, context_tokens?: integer }`.
-- **Returns**: `LocalLoadPreflight` without downloading or loading: `{ model_id, estimate, configured_ceiling_mb, resident_model_mb, active_reservations_mb, estimated_incremental_mb, accelerator_total_mb?, accelerator_resident_mb?, accelerator_incremental_mb?, live_available_mb?, emergency_reserve_mb, verdict, releases_idle? }`. `verdict` is `allowed`, `live_memory_unknown`, `disabled_by_policy`, `exceeds_configured_ceiling`, `insufficient_live_memory`, `model_maintenance`, or `pending_teardown`. Tombstoned models fail until reinstalled. Only `allowed` authorizes Use in CAR Chat. This is a read-only snapshot; the actual launch atomically rechecks current reservations, residency, and live memory before admitting the allocation, so a later launch can still be rejected. When the model is over the budget only because idle loaded models hold part of it, and it fits the budget on its own (host memory, no VRAM pool), the verdict is the one it would get with them released (`allowed` when live memory allows) and `releases_idle` lists the models the launch will let go of, least recently used first, as `[{ model_id, mb }]`. A model with a running request, a supervised server mid-dispatch, or a loaded handle in use is never listed. The preflight itself releases nothing; the launch does, then checks once more. `releases_idle` is omitted when empty. The estimate re-reads the installed checkpoint's `config.json` whenever its mtime or length changes, so a replaced or removed checkpoint is reflected without restarting the daemon.
+- **Returns**: `LocalLoadPreflight` without downloading or loading: `{ model_id, estimate, configured_ceiling_mb, resident_model_mb, pending_teardown_mb, active_reservations_mb, estimated_incremental_mb, accelerator_total_mb?, accelerator_resident_mb?, accelerator_incremental_mb?, live_available_mb?, emergency_reserve_mb, verdict, releases_idle? }`. `verdict` is `allowed`, `live_memory_unknown`, `disabled_by_policy`, `exceeds_configured_ceiling`, `insufficient_live_memory`, `model_maintenance`, or `pending_teardown`. Tombstoned models fail until reinstalled. Only `allowed` authorizes Use in CAR Chat. This is a read-only snapshot; the actual launch atomically rechecks current reservations, residency, and live memory before admitting the allocation, so a later launch can still be rejected. When the model is over the budget only because idle loaded models hold part of it, and it fits the budget on its own (host memory, no VRAM pool), the verdict is the one it would get with them released (`allowed` when live memory allows) and `releases_idle` lists the models the launch will let go of, least recently used first, as `[{ model_id, mb }]`. A model with a running request, a supervised server mid-dispatch, or a loaded handle in use is never listed. The preflight itself releases nothing; the launch does, then checks once more. `releases_idle` is omitted when empty. The estimate re-reads the installed checkpoint's `config.json` whenever its mtime or length changes, so a replaced or removed checkpoint is reflected without restarting the daemon.
+- For `exceeds_configured_ceiling`, offer a retry when the incremental request fits a nonzero ceiling on its own and adding resident memory and active reservations pushes it over the ceiling. Saturate additions at the unsigned 64-bit maximum. Do not add `pending_teardown_mb` separately. A preflight carries the counters directly. A later `infer` refusal carries `error.data.kind = "resource_blocked"`, `verdict` and `held_by_others`. Use that newer evidence for recovery. A missing flag does not establish contention. Retry checks the installed model again before use.
 
 #### `models.storage_roots`
 - **Params**: `{}` (host-management role required; WebSocket-only).
@@ -169,8 +205,9 @@
 - **Takes effect at once**, like `models.register`: the row leaves the running daemon's registry in the same call. When the removed row had displaced another row with the same id (a signed-catalog row, a cached provider-discovered row, or a model directory on disk), that row comes back, so the running registry matches what a restart would load. One exception: a retained (deprecated) signed-catalog row is not brought back until the next restart.
 
 #### `models.pull`
-- **Host-management only. Params**: exactly one of `{ name: string }`, `{ id: string }`, or `{ model: string }`. Each accepts an optional `prepare_media_runtime: boolean` (default false) to set up the local image, video, or speech runtime before downloading weights. Unknown fields are rejected.
+- **Host-management only. Params**: exactly one of `{ name: string }`, `{ id: string }`, or `{ model: string }`. Each accepts an optional `prepare_media_runtime: boolean` (default false) to set up the local image, video, or speech runtime before downloading weights, or an optional `cancel: boolean` (default false). Unknown fields are rejected.
 - **Returns**: `{ path: string, storage_mode?: "resident" | "ssd_offload" }`
+- **Cancel**: `{ name, cancel: true }` stops every running pull of that model, from any client, and returns `{ cancelled: boolean }` at once (`false` when none was running). Each stopped pull's own request then fails with a message saying it was cancelled. Files already downloaded stay in the Hugging Face cache, so a later pull resumes, and the next pull of that model clears the stopped pull's staging folder. CarHost shows a **Cancel download** button while a download runs, and the CLI's form is `car models pull <id> --cancel`.
 - The daemon owns the install transaction after authorization, so a client disconnect does not cancel a partially published receipt or tombstone reversal. CAR downloads into a private staging directory and atomically publishes only a new CAR-owned projection; a pre-existing unreceipted same-name directory is never promoted into deletion ownership. The one exception is the residue of an earlier pull of the same model that was interrupted before its weights arrived — links into the Hugging Face cache and small manifest files, no resolvable weights — which the pull clears (the cache itself is untouched) and then installs over; anything else at that path is still refused with `pre-existing unreceipted artifact`. External `vllm_mlx` and runtime-only sources are not pullable. A successful response confirms the install transaction, not an allowed launch; clients still refresh the unified row and preflight before Use.
 - Managed Qwen 4 installs include `storage_mode` after successful generation and publication of the CAR-owned checkpoint.
 

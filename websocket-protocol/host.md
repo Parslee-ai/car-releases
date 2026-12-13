@@ -97,7 +97,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   the question, `details` is the pending view's row for it (`kind`,
   `source`, `from`, `collaboration`, and the rest below), `options`,
   `status` (`pending` or `resolved`), `created_at` (when it was asked),
-  `resolved_at` and `resolution` once settled, `presented: true`,
+  `resolved_at` and `resolution` once settled, `presented` (false for quiet conversational asks),
   `subscribed: false` and `answerable: true`. `resolution` is the answer as
   this CAR holds it: the option or words the person chose, the reply that
   settled a thread question, `accept` or `decline` for a board item
@@ -122,7 +122,16 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   [lattice](lattice.md#account-scope). `attention_count` counts the rows that can
   raise an attention badge. Ledger approvals include `presented` in their row.
   A false value keeps the approval listed and answerable. Other asks and older
-  rows default to presented. A pending ledger approval whose requesting coding
+  rows default to presented. On each read, a direct decision, Lattice request
+  or own-session question or decision waiting at least 168 hours gets
+  `presented: false`. It stays pending and answerable. Missing, zero or future
+  timestamps never quiet a row. A Lattice question from another device
+  (`source: "lattice"`, `origin: "device"`) uses the request ledger's
+  `asked_at_ms` just like a local question. Fleet snapshots carry only
+  ledger approvals (`source: "agent"`, `kind: "approval"`). Their
+  `asked_at_ms` is the approval's creation time, distinct from the snapshot's
+  `as_of_ms`. Board items, collaboration questions and ledger approvals
+  keep their own lifecycles. A pending ledger approval whose requesting coding
   session has ended carries `asker_ended: true`: the session that filed it
   (as the daemon recorded the filer, never an `agent_id` the caller only
   claimed) is no longer running, the session-end sweep has noted it, and no
@@ -187,9 +196,18 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     two-second read budget), CAR still reads each device on the last known
     roster directly. Those rows are current (`stale: false`) but
     `answerable: false`, because answering re-checks the device against the
-    live roster. The `device` gap names how long sync has been busy, in
-    whole minutes once it passes one. A device that could not be read shows
-    its cached rows as stale, with its own gap row.
+    live roster. The roster-wide `device` gap (no `device` field) and each
+    current remote row blocked by that read carry the same optional
+    `roster_busy` object, for example
+    `{"holder":"a personal sync pass","minutes":3}`. Minutes measure the
+    observed busy interval in whole minutes (zero means under a minute),
+    which can span multiple holders. The holder is a fixed activity label
+    from that roster snapshot or `"unknown"`. Treat unrecognized labels as
+    unknown. Older daemons omit the object. Never infer a cause from the
+    sentence. An unreachable device has its own gap and its cached rows
+    stay stale, without this marker. CarHost can show the roster status
+    even with no requests. Device gaps do not add to the badge or make
+    the list partial.
   - With `collaboration` (a handle from `collab.list`), only that
     collaboration's asks. A plain @-mention is never an ask, and a question
     asking someone else, a resolved approval or an answered question is not
@@ -205,7 +223,11 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     own row, `{ source: "certificate", org, account, email, sentence, parslee_sign_in }`
     (`account` is the account id of the login whose sign-in renews it, to pass
     as `auth.start` `account`; `email` is that login's email, or null),
-    and never marks another source's row (car#10175).
+    and never marks another source's row (car#10175). A board read blocked
+    by that same certificate is shown once for the organization and login.
+    Independent failures, including rate limits and service outages, keep
+    their own rows even in that organization. CarHost warns when it cannot
+    read an `unavailable` list or row, even alongside readable failures.
   - Only the person's own two surfaces read it: the host client and the
     signed-in dashboard. Any other session is refused with a JSON-RPC error
     ("Only the person answers their own asks…").
@@ -218,7 +240,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 
 #### `host.fixes`
 - **Params**: `{}`
-- **Returns**: `{ fixes: [{ key, kind, area, sentence, account?, devices?, count?, org?, channel?, since_ms?, detail?, car_version?, failures?, log? }], unsettled: string[] }`
+- **Returns**: `{ fixes: [{ key, kind, area, sentence, account?, devices?, count?, device_id?, records?, newest_ms?, retirable?, action?, org?, channel?, since_ms?, detail?, car_version?, failures?, log? }], unsettled: string[] }`
 - What only the person can fix, for CarHost's Needs You (car#8925). Each row
   is read from state CAR already keeps when this is called and is keyed by
   its cause (`key`), so the same cause is one row however often it is read,
@@ -231,9 +253,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   A cause is over only when its key is in neither list.
 - `kind: "sync_key_mismatch"` (`key: "sync.key_mismatch"`, `area: "sync"`):
   records from `count` of the person's other devices do not decrypt here,
-  because those devices sync under a different key. `devices` names the ones
-  this device knows by name; a device it never decrypted is counted but not
-  named. `account` is the login whose sync it is; a client signed in as
+  because those devices sync under a different key. `devices` names them.
+  Records from an id that no device on the sync device list wrote are not
+  counted here: each such id is its own `sync_unlisted_writer` row. `account` is the login whose sync it is; a client signed in as
   another account does not show it. It ends when every device's records decrypt; a sync pass that
   fails for another reason does not end it. While this login's devices are
   withdrawn (sign-out, or its credentials cannot be listed) the key is
@@ -242,6 +264,25 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   there is no personal sync to wait for, so the key is in neither list; the
   same holds for a withdrawn login once that hint says signed out. Sessions are told only
   that those items are not in the board's view (`board.list` `not_in_view`).
+- `kind: "sync_unlisted_writer"` (`key: "sync.unlisted_writer:<device_id>"`,
+  `area: "sync"`): `records` records in this account's sync came from
+  `device_id`, which no device on `sync.devices` or the announced endpoints
+  is, and do not decrypt here, so CAR cannot tell which device wrote them (an
+  old smoke test, or a device that never synced under this key). `newest_ms`
+  is the newest one's stamp. `action` is `{ method: "sync.remove_device",
+  params: { device, set_aside_only: true }, label }`: it sets those records
+  aside, and refuses rather than removing a device if the id is no longer an
+  unlisted writer by the time it is called; `retirable`
+  says whether it will be accepted now (only once the id has written nothing
+  for a day). Setting aside deletes nothing; a record the id writes after it
+  raises the row again. `account` is as for `sync_key_mismatch`, and it ends
+  the same way, or when its records are set aside.
+  Optional `pending_join: { device: string, name: string }` names one current
+  manual request on this account claiming this writer. Its `device` is the
+  certificate ID from `sync.join_status`. The row and Set aside action keep the
+  journal ID. Missing, expired or ambiguous matches omit the field. Treat the
+  name and claim as display context only. Verify the device and code through
+  the normal manual flow. A claim proves no ownership and grants no authority.
 - `kind: "relay_unreachable"` (`key: "relay.unreachable:<org>"`,
   `area: "relay"`): this CAR's inbox pulls from `org`'s Parslee relay have
   failed for at least an hour, since `since_ms`, through transport failures,

@@ -140,6 +140,12 @@ export interface AgentLoopOptions {
 export interface AgentChatTurnOptions {
   /** Return `{ text, run_id }` instead of the backward-compatible bare text. */
   includeRunId?: boolean;
+  /**
+   * The daemon's `turn_id` from the turn's `agent.chat` params. When set (and
+   * the runtime has `chatTurnEvent`), every event of the turn names it, so the
+   * daemon drops the events of a turn it already ended. `serveChat` passes it.
+   */
+  turnId?: string;
 }
 
 export interface AgentChatTurnResult {
@@ -231,6 +237,8 @@ export interface CollabSendResult {
    * (a member's CAR can't read surface records yet). The body was posted.
    */
   surface_sentence?: string;
+  /** Local sessions addressed by the post that CAR knows are offline. */
+  offline_sessions?: string[];
 }
 
 /** A later change to a send the caller made, in `collab.read`'s `delivery_updates`. */
@@ -5337,6 +5345,9 @@ export class HostClient {
   /** Generated host wrapper for `fleet.inference.recover`. */
   fleetInferenceRecover(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `fleet.inference.run`. */
+  fleetInferenceRun(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `fleet.session.control`. */
   fleetSessionControl(paramsJson: string): Promise<string>;
 
@@ -5875,7 +5886,11 @@ export function registerVoiceEventHandler(
  *
  * `handlerFn(paramsJson)` receives `{"session_id":"...","prompt":"...",
  * "attachments":[...]?,"context":{...}?,"history":[...]?,"history_omitted":n?,
- * "cwd":"..."?}` as a JSON string. Run one conversational turn — keep a
+ * "cwd":"..."?,"turn_id":"..."?,"last_accepted_turn_id":string|null?}` as a JSON string.
+ * When present, `last_accepted_turn_id` identifies the last retained terminal
+ * accepted by the daemon on this connection for this session, or null if unknown.
+ * Only promote a pending turn that matches it. A resolved `chatTurnEvent`
+ * promise alone provides no acceptance evidence. Run one conversational turn — keep a
  * per-`session_id` message thread, run the agent loop, and stream the reply
  * back via `CarRuntime.chatEvent` — then return. `history` is the chat's earlier
  * turns (`{ role: "user" | "assistant", content }`, oldest first), sent when

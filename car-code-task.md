@@ -282,7 +282,7 @@ rules, with only a byte count to say so.
 ## The property that matters
 
 **The runtime, not the model, decides the work is done.** After the coding loop
-finishes, the command re-runs the whole outcome contract itself in the worktree
+finishes, the command re-runs the gating checks in the worktree
 and observes the exit codes. Only then can anything be delivered. The
 `contract_evaluated` event carries `"by": "runtime"` and is emitted immediately
 before `delivery_started`, so the log proves the ordering rather than asserting
@@ -487,15 +487,18 @@ variables point into the session-private state. Every sandboxed or protected
 check and builder shell, and heal's sandboxed scripts, also get
 `GGML_CCACHE=OFF`, and the check's recorded `env` says so. whisper.cpp's CMake
 (built through `whisper-rs-sys`) then compiles directly instead of through an
-`sccache` it finds on PATH. On macOS a coder check may still reach loopback
-services other than the daemon's own ports, so a cache server already running
-outside the sandbox would compile, and share cached objects, outside it. Where
-no server is reachable (no server on its port, or `car evaluate-contract`,
-whose checks are denied loopback too), the `sccache` client tries to start one
-under the check's long `TMPDIR` and every C/C++ compile fails with
-`path must be shorter than SUN_LEN`. Only whisper.cpp's ggml looks for a
-compiler cache on its own among the C/C++ build scripts CAR compiles. A check
-command that sets `GGML_CCACHE` itself keeps its value.
+`sccache` it finds on PATH. On macOS CAR denies the daemon's own ports and known
+host compiler-cache ports (`4226`, `4227`, `SCCACHE_SERVER_PORT`,
+`CAR_SCCACHE_DEFAULT_PORT`, and any port recorded in
+`$CAR_BUILD_SLOTS_DIR/sccache-basedirs-<port>`) so a check cannot reach the
+host compiler-cache server outside the sandbox, while still allowing a check to
+reach ephemeral loopback services it starts itself. Where no server is reachable
+(no server on its port, or `car evaluate-contract`, whose checks are denied
+loopback too), the `sccache` client tries to start one under the check's long
+`TMPDIR` and every C/C++ compile fails with `path must be shorter than SUN_LEN`.
+Only whisper.cpp's ggml looks for a compiler cache on its own among the C/C++
+build scripts CAR compiles. A check command that sets `GGML_CCACHE` itself keeps
+its value.
 SwiftPM's PATH shims pass its
 supported `--cache-path`, `--config-path`, and `--security-path` flags; plain
 `swift --version`, `swift -frontend`, and `swiftc` receive none of them.
@@ -509,8 +512,19 @@ cache-write warning on a cold lookup without widening the boundary.
 On macOS a contract check, the builder's or the verifier's `run_check`, writes
 the shared `/tmp`, `/var/tmp` and Darwin user temporary directory only by the
 names tools that ignore `TMPDIR` create there: bash here-document spools
-(`sh-thd-<digits>`) and `mktemp`'s `tmp.<random>` files and folders. Any other
-write there fails, and the check's output names the path and says to write
+(`sh-thd-<digits>`) and `mktemp`'s `tmp.<random>` files and folders. In `/tmp`
+it may also create an sccache startup folder (`sccache` and six letters or
+digits) and connect to the socket inside it: `sccache --start-server` makes that
+folder in `$TMPDIR`, and a build that hands its long-lived cache server a
+durable `TMPDIR=/tmp` (the build governor does) would fail macOS's 104-byte
+`SUN_LEN` limit inside a session-private directory under `~/.car/coder/` and
+could not start the server in a check otherwise. A name of any of these shapes
+that already existed when the check started stays write-denied, and so does an
+sccache socket inside one. While this `/tmp/sccacheXXXXXX` grant remains in
+place, a check could watch `/tmp` for a new `sccacheXXXXXX` directory created
+by another session or the operator and connect to or unlink its startup socket
+first, causing that cache start to fail so the other build runs uncached
+without leaking secrets or data across the sandbox. Any other write there fails, and the check's output names the path and says to write
 under `$TMPDIR` instead. The model's own shell gets none of these names. On
 Linux, where Landlock grants by path and cannot match a name, a contract check
 gets none of the shared temporary directories at all: the verifier's
@@ -1363,6 +1377,7 @@ consumer must tolerate types it does not know.
  "cwd":"/…/worktree"}
 {"type":"interceptor_group_close","group":"cc-coder-…","success":true,"detail":"closed","trigger":"contract_pass"}
 {"type":"provider_error","status":429,"retry_after_ms":60000,"message":"…"}
+{"type":"delivery_rule_checks","results":[{"name":"fragment","command":"test -f changelog.d/example.md","status":"failed","exit_code":1,"evidence_dir":"/…/evidence/4/fragment"}]}
 {"type":"contract_evaluated","passed":true,"by":"runtime","iteration":3,"results":[…]}
 {"type":"delivery_started","branch":"goalpool/g_1","draft":true,"base":"main"}
 {"type":"artifact_excluded","path":"car_runtime/car_runtime.abi3.so","reason":"compiled_binary","size_bytes":127926272}
@@ -1671,6 +1686,78 @@ A recognized network check without it is refused: `car code-task` rejects the
 file before any model call and names the checks, and `car code` cancels the
 session because the daemon held them under Not verified. Any other unapproved
 check runs with network denied.
+
+### Repository delivery rules run once at delivery
+
+A check with `"delivery_rule": true` grades a rule the repository imposes on
+every delivery rather than the behaviour you asked for: a CI or preflight
+script its instructions require (`scripts/ci-local.sh --preflight`), a
+changelog fragment, a team-lesson entry (car#10012). Such checks often cannot
+pass in the network-denied check sandbox whatever the change does, and a gate
+that can never go green holds every correct delivery. Both `car code` and
+`car code-task` exclude these checks from the coding loop.
+
+When the requested work includes a changelog fragment or team lesson, its
+check gates. CAR assigns repository conventions their own outcome IDs during
+derivation. Merging a requested file check into a convention keeps the gate.
+For unattended delivery (`car code --yes`, headless daemon sessions and
+`car code-task`), a model-generated file check without exclusive repository
+provenance also needs a passing result. This includes a contract submitted as
+`contract_source: "derived"`. Renaming a check or reformatting its command
+preserves the original assertion for the same request. The repository
+enumerator receives repository evidence without the task or discussion text.
+A changed request cannot inherit a convention by reusing a name or command.
+A required check held under Not verified still blocks unattended delivery
+unless an equivalent gate passes or the operator removes the requirement. Operator-supplied labels still take precedence.
+Interactive review retains the choice for checks of uncertain origin.
+
+- The baseline, the builder's repair loop, review readiness and the
+  independent verifier leave them out. Only the behaviour checks decide
+  whether the work is done.
+- They run once at delivery, after the behaviour checks are green and
+  verification is ready, with the same integrity as the gate: the session's
+  work authority is checked first, and protected contract files run from
+  their pristine start-commit copies, so a checker the builder edited is not
+  the one graded. Each rule runs in its own disposable copy of the gated tree,
+  and the sandbox confines its writes to that copy and its evidence folders,
+  so it cannot change the task's files, its ignored files, or the
+  repository's Git metadata (config, attributes, hooks, refs) that delivery
+  and every later Git call read. The delivered tree is exactly the one that
+  was gated and verified. On a host whose sandbox cannot confine writes, the
+  rules are not run and are disclosed as could not run. Each result is
+  disclosed as passed, failed or could not run, with its evidence directory:
+  in the review summary, in the task record (`delivery_rule_results`) and on
+  the event stream (`delivery_rule_checks`). A failed or unrunnable one never
+  stops delivery; one refused for a linked delivery file (below) fails the run. You read it and decide.
+- The model that derives a check may propose the flag, but the runtime keeps
+  it only where a fixed rule identifies a delivery rule of this repository:
+  the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d`; or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule, and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
+  gates whatever the model labelled it, and a check that grades a delivery
+  rule together with anything else gates too. A contract you supply keeps the
+  flags you wrote. A contract started with `contract_source: "derived"` is a model's, so the rule classifies it. A `/check NAME COMMAND` edit that replaces a check's command clears its flag, so the new command gates. A contract with delivery rules is never abandoned as already satisfied, since they do not run at baseline. The proposed contract shows each one as "delivery rule: runs once at delivery, disclosed, not a
+  gate", so you see which checks gate before you confirm, and you can change
+  the flag there. A mislabel is the risk: an outcome whose only check is a
+  delivery rule is not gated by anything, so the confirm summary opens with a
+  "No check gates this" line for each such outcome. Press c and clear the flag
+  if it is the behaviour you asked for.
+- At review, a failed or could-not-run delivery-rule result is printed first,
+  before the engine and cost lines, with the count that did not pass. The runtime holds some floors: a baseline capture, a
+  differential and a `ci` check always gate; a derived check that the critic
+  merged with a gating check keeps gating; a model revision cannot turn a
+  check that gated into a delivery rule; a contract whose every check is a
+  delivery rule is invalid, because nothing would grade the requested
+  behaviour.
+
+For `car code-task`, branch and PR delivery run the rules once. Both the
+initial and updated PR body list each rule and its status. The JSON stream
+reports `passed`, `failed` or `could_not_run` in `delivery_rule_checks`.
+When a failed command's redacted output tail shows a network failure with
+networking disabled or a denied Git ref write under confinement, the event
+adds a fixed `sandbox_note`. Both PR bodies and the terminal show the note.
+The status stays `failed` because the command may also have found a real
+regression. Missing diagnostics alone establish no denial.
+Only gates emit `check_started` and `check_completed`. With `--deliver none`
+there is no delivery step and the rules do not run.
 
 ### The contract's checks are immutable
 
@@ -2250,9 +2337,16 @@ derived contract, and the revision's message names each check it held. It never
 applies to a supplied contract, an agent project, or a check set with `/check`:
 a `/check` check keeps its command for the rest of the session, through later
 revisions, and is never sent back for repair. If every check is held, confirm
-asks you to revise the contract to add a check that can run here. A check that
-could not start at all (exit 126 or 127, a missing interpreter module) still
-stops the task as unable to run.
+asks you to revise the contract to add a check that can run here. A derived
+check that could not start at all (exit 126 or 127, a missing interpreter
+module, such as a `mapfile` builtin under the bash 3.2 that `/bin/sh` is on
+macOS) first goes through the one baseline reassessment; a check that still
+could not start after it, or one in a supplied contract, stops the task as
+unable to run (car#10013). If reassessment removes a check that exited 127
+and leaves other runnable checks, the task continues with those checks. The
+removed outcome appears under **Not verified** with the reason “its check
+was removed when the contract was revised” (`REMOVED_WHEN_REVISED`). It
+does not count as a pass.
 
 **Every check grades the same repository** (car#9147, car#9593). A check
 sees the same git repository at baseline, in the loop, in the held re-run and
@@ -2347,7 +2441,12 @@ Outcome prose that promises specific printed or displayed text must have an
 `output_contains` assertion or a grep/test/diff-style output assertion in its
 command. The normal contract repair loop receives `check <name> must assert the
 output its outcome claims`; if repair still omits the assertion, that outcome
-moves to Not verified. Internal repair and reassessment prompts use neutral
+moves to Not verified. A check the runtime would refuse to run is handled the
+same way: every repair reply, in derivation, the all-green repair and the
+baseline reassessment, is checked against the runtime's admission rules again,
+and a reply that still has a refused check is sent back with the refusal for the
+rest of the attempt budget. Only a check still refused after that moves to Not
+verified (car#10014). Internal repair and reassessment prompts use neutral
 fallback outcome prose and prompt-marker linting prevents them from appearing
 in the outcomes file.
 

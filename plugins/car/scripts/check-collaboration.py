@@ -59,7 +59,7 @@ SCHEMAS = {
     "collab_goal_consent": ({"collaboration":"string", "proposal":"string", "accept":"boolean", "reason":"string", "client_id":"string"}, ["collaboration", "proposal", "accept"]),
     "collab_goal_assess": ({"collaboration":"string", "criterion":"string", "verdict":"string", "confidence":"integer", "evidence":"array", "missing":"string", "note":"string", "round":"integer", "version":"string", "client_id":"string"}, ["collaboration", "criterion", "verdict"]),
     "collab_goal_evidence": ({"collaboration":"string", "criterion":"string", "note":"string", "verbatim_signal":"string", "cites":"array", "commit":"string", "client_id":"string"}, ["collaboration", "criterion"]),
-    "collab_goal_check_result": ({"collaboration":"string", "criterion":"string", "passed":"boolean", "grounded":"boolean", "summary":"string", "client_id":"string"}, ["collaboration", "criterion", "passed", "summary"]),
+    "collab_goal_check_result": ({"collaboration":"string", "criterion":"string", "passed":"boolean", "fleet_job":"string", "summary":"string", "client_id":"string"}, ["collaboration", "criterion", "passed", "summary"]),
     "collab_goal_round": ({"collaboration":"string", "criterion":"string", "client_id":"string"}, ["collaboration", "criterion"]),
     "collab_insight": ({"collaboration":"string"}, ["collaboration"]),
     "collab_goal_next": ({"collaboration":"string"}, []),

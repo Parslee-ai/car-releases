@@ -67,7 +67,8 @@ entry), so the ledger still holds one entry per item and `intake.status`
 `after_seq` pollers observe the replacement outcome; `Disposed` receipts and
 non-scope drops remain permanently final across generations. A receipt
 is dropped only while its channel's kind stamps each item with the source's own
-time (today `messages`, and `slack` when an item carries a canonical Slack
+time (today `messages`, dated `mail`, `calendar` with stable per-state
+observation times, and `slack` when an item carries a canonical Slack
 identity whose explicit `at_ms` matches the `ts` creation time), and only if
 its item was read or recorded under that same naming of the channel. Any change
 to a channel's target or kind starts a new naming, so a receipt from before the
@@ -91,8 +92,12 @@ item sent with `channels.event` and no `at_ms` gets the current time and keeps
 its receipt on the conservative path. Slack items with missing, unparseable,
 synthetic/mismatched, unscoped, or excluded-conversation identities keep their
 receipts in full, as does every other external kind (`teams`, `bee`, `granola`,
-`wiki`), plus `mail` (#7802) and `calendar` (#7803) where the gate cannot tell
-a repeat from a new item. A receipt stays while a pass still holds it.
+`wiki`). Undated mail keeps `at_ms: 0`, explicit unknown arrival, and an
+unmarked durable receipt across absences of any length. Dated mail keeps the
+backend arrival time. Calendar cursors retain the first observation time of
+each fingerprint while its event can return in the sweep range, including
+A → B → A and temporary absences. Legacy snapshot fingerprints have unknown
+observation time and use zero; their absent history stays conservative. A receipt stays while a pass still holds it.
 Retiring a channel — whether by `channels.retire` or automatically when its
 `ends_at_ms` passes — durably purges that channel's intake state: its
 enrollment, any open pass (releasing its intake lease), queued inbox offers,

@@ -426,7 +426,8 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
   state, so it works across daemon restart and `client_id` churn —
   `agent_id` is the durable key.
 - An agent with no runs returns `{ agent_id, runs: [] }` (the empty state,
-  not an error).
+  not an error). A failed history read or pending summary repair returns an
+  RPC error. Listing again retries the pending repair.
 - **Authorization (R16)** — see the section intro. An agent-bound session
   may pass its own bound `agent_id` and receives its own durable runs. Passing
   any other agent id is rejected before any directory is read; the param is

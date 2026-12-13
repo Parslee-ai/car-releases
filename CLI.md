@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.73.0 (2026-12-12). Every subcommand the installed binary reports is
+> 0.74.0 (2026-12-13). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 108 top-level commands, 281 nested subcommands
+> 109 top-level commands, 285 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 108 subcommands spanning several different jobs:
+`car` is one binary with 109 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -191,7 +191,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car code-room`](#car-code-room) | Add a named native coder to one collaboration with a local model |
 | [`car code-room-ask`](#car-code-room-ask) | Give a coding ask to an eligible seat in a collaboration |
 | [`car coder-ab`](#car-coder-ab) | A/B-test CAR's coder against an external agent (Codex / Claude Code) over a corpus, and grow that corpus from git history — the productionized dogfooding loop (docs/proposals/coder-ab-dogfood.md) |
-| [`car coder`](#car-coder) | Manage operator-controlled repository trust for CarCoder |
+| [`car coder`](#car-coder) | Manage CarCoder repository trust and inspect retained native sessions |
 | [`car coder-overlays`](#car-coder-overlays) | Show the approved harness overlays — system-prompt and tool-description text applied through `evolution.run` — that every native coder session starts with, or clear them. Nothing removes an applied overlay on its own; `--clear` is how one is taken out of force. Reads the local coder state directory; no daemon needed |
 | [`car keys`](#car-keys) | Store cloud-provider API keys in CAR's secret store, so a native-app user never sets an environment variable (docs/proposals/native-secrets-no-env.md). Runtime reads process env first, then the secret store |
 | [`car sync`](#car-sync) | Multi-device sync through Parslee |
@@ -211,13 +211,14 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car video`](#car-video) | Generate a video with a local MLX model |
 | [`car embed`](#car-embed) | Generate embeddings for text |
 | [`car skills`](#car-skills) | Manage learned skills (SkillRL-inspired) |
+| [`car statusline`](#car-statusline) | One line for the harness status bar: CAR plus ready board items and asks waiting on you. Prints nothing without a daemon, and always exits 0 |
 | [`car reason`](#car-reason) | Reason about code: diagnose, suggest fixes, explain |
 | [`car eval`](#car-eval) | Evaluate agent improvement from stored trajectories |
 | [`car identity`](#car-identity) | Show or change the name your assistant answers to — in conversation, in the host apps, and as its voice wake word |
 | [`car init`](#car-init) | Initialize a .car/ project directory for team-shared configuration |
 | [`car doctor`](#car-doctor) | Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseable `~/.car` state files, version skew, and leftover files from a previous install. Runs entirely against the local filesystem — no daemon required, so it works even when `car-server` won't start |
 | [`car feedback`](#car-feedback) | Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, the `car doctor` report, bounded log tails, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first |
-| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — regardless of how they were installed. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced |
+| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost requires local installation consent and cannot pin a version. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced |
 | [`car purge`](#car-purge) | Remove this CAR install's own state under `~/.car` (config, logs, managed models, binaries) and reap any OS-level schedules CAR installed — for a clean slate before a reinstall. On macOS this also clears CarHost.app's user-level state and resets its privacy (TCC) permissions, so a reinstall really does re-run permission onboarding. NEVER touches the shared HuggingFace model cache (other tools use it); managed models are symlinks into it, so only the links are removed, not the multi-GB blobs. (To uninstall a single contributed agent instead, use `car uninstall <id>`.) |
 | [`car code`](#car-code) | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
 | [`car board`](#car-board) | Fullscreen supervision board for coder sessions — one screen for every run on this host, whoever started it (`car code`, CarHost, milo, another board). Attach to a run's full history, confirm its outcome contract, answer its questions, approve its diff, or scope work in a repo-grounded discussion first. It shows and acts on every run, authenticating with CAR's local host key; a board launched by an agent cannot. Closing the board never stops a run |
@@ -1232,13 +1233,14 @@ Options:
 ### car coder
 
 ```text
-Manage operator-controlled repository trust for CarCoder
+Manage CarCoder repository trust and inspect retained native sessions
 
 Usage: car coder <COMMAND>
 
 Commands:
-  trust  Manage repositories allowed to use the macOS login keychain
-  help   Print this message or the help of the given subcommand(s)
+  trust             Manage repositories allowed to use the macOS login keychain
+  session-receipts  Print a task's retained native session receipts as JSON
+  help              Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -1261,6 +1263,21 @@ Commands:
 
 Options:
   -h, --help  Print help
+```
+
+#### car coder session-receipts
+
+```text
+Print a task's retained native session receipts as JSON
+
+Usage: car coder session-receipts [OPTIONS] <TASK_ID>
+
+Arguments:
+  <TASK_ID>  CAR coding task ID
+
+Options:
+      --org <ORG>  Inspect from this organization if it owns the task
+  -h, --help       Print help
 ```
 
 ### car coder-overlays
@@ -1375,7 +1392,9 @@ Commands:
   decline  Drop a device's pending request to join your sync without answering it
   devices  List the devices that sync your account
   remove   Remove a device from your sync. Your other devices then move to a new sync key on their
-  own, so the removed device cannot read what they write next
+  own, so the removed device cannot read what they write next. Given the id of records CAR cannot
+  read that no listed device wrote, and that has written nothing for a day, it sets those records
+  aside instead: nothing is deleted and no key moves
   help     Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1456,12 +1475,15 @@ Options:
 
 ```text
 Remove a device from your sync. Your other devices then move to a new sync key on their own, so the
-removed device cannot read what they write next
+removed device cannot read what they write next. Given the id of records CAR cannot read that no
+listed device wrote, and that has written nothing for a day, it sets those records aside instead:
+nothing is deleted and no key moves
 
 Usage: car sync remove <DEVICE>
 
 Arguments:
-  <DEVICE>  The device's name, key, or id from `car sync devices`
+  <DEVICE>  The device's name, key, or id from `car sync devices`, or an id `car fleet show` names
+  as writing records CAR cannot read
 
 Options:
   -h, --help  Print help
@@ -2175,6 +2197,9 @@ Options:
       --with-runtime  For an image or video model, also install the pinned engine CAR runs it with
       (CarHost's Set up button does the same). `car video` refuses an engine that is not the version
       CAR expects
+      --cancel        Stop a pull of this model that is already running (one started from another
+      terminal or from CarHost). Files already downloaded stay in the Hugging Face cache, so a later
+      pull resumes
   -h, --help          Print help
 ```
 
@@ -2617,6 +2642,7 @@ Arguments:
 
 Options:
   -m, --model <MODEL>              Pin a model by catalog ID or name
+      --device <DEVICE>            Run on this paired device using CAR's measured link selection
       --image <IMAGE>              Local image path to include for vision-language inference. May be
       repeated
       --workload <WORKLOAD>        Workload class for routing: interactive, batch, or background
@@ -2749,6 +2775,19 @@ Arguments:
 Options:
   -d, --domain <DOMAIN>  Filter by domain
   -h, --help             Print help
+```
+
+### car statusline
+
+```text
+One line for the harness status bar: CAR plus ready board items and asks waiting on you. Prints
+nothing without a daemon, and always exits 0
+
+Usage: car statusline [OPTIONS]
+
+Options:
+      --harness <HARNESS>  Harness id for preferences (default: claude-code)
+  -h, --help               Print help
 ```
 
 ### car reason
@@ -2908,7 +2947,8 @@ Options:
 
 ```text
 Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or
-`--version <X.Y.Z>`), in place — regardless of how they were installed. Reconciles the drift that
+`--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled.
+CarHost requires local installation consent and cannot pin a version. Reconciles the drift that
 otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its
 bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI
 `car-runtime` client packages are separate — this command never touches them; `car doctor` reports
@@ -3750,8 +3790,7 @@ Usage: car worktree <COMMAND>
 
 Commands:
   acquire  Lease a slot checked out on BRANCH and print its path (the only line on stdout)
-  release  Give a slot back: park it detached on the base, keep its build output, lock it, and drop
-  the lease
+  release  Give a slot back: park it detached on the base, lock it, and drop the lease
   status   Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is
   gone, since when), and this repo's other worktrees
   reclaim  Free leases whose holder process is gone (clean slots only, unless --archive-dirty)
@@ -3788,8 +3827,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3861,8 +3900,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3875,7 +3914,11 @@ Exit codes:
 #### car worktree release
 
 ```text
-Give a slot back: park it detached on the base, keep its build output, lock it, and drop the lease
+Give a slot back: park it detached on the base, lock it, and drop the lease
+
+Below warm_min_free_gb, release tries to clear idle warm output before returning. A process in a
+slot keeps its output and is reported by PID. If process inspection fails, release reports the
+completed release and exits 2. Retry cleanup with `car worktree reclaim --clear-warm`.
 
 Refused while the slot has uncommitted or untracked files, ignored files that are not build output,
 an unfinished rebase, merge, cherry-pick, revert or bisect, or commits only a detached HEAD holds.
@@ -3929,8 +3972,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3975,8 +4018,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -3991,29 +4034,45 @@ Exit codes:
 ```text
 Free leases whose holder process is gone (clean slots only, unless --archive-dirty)
 
+With --clear-warm or below the warm disk floor, failed process inspection leaves affected warm
+output and dead leases intact and exits 2. Other slots can still be reclaimed. --keep-build-output
+skips warm cleanup.
+
 Usage: car worktree reclaim [OPTIONS]
 
 Options:
-      --repo <DIR>                   Any path inside the repository (default: the current directory)
-      --archive-dirty                Also free dead holders' dirty slots: save the work first (tag
-      `archive/wt/...` plus `<parent>/<repo>-archive/<name>/`), then reset the slot to a clean
-      detached base. A failed save leaves it as it is, and a slot with no lease is never touched
-      (see --archive-free)
-      --archive-dirty-after <HOURS>  With --archive-dirty, save and free a dead holder's dirty slot
-      only once nothing in it has changed for this many hours; a slot edited more recently stays
-      leased. Without it, --archive-dirty acts at once
-      --archive-free <SLOT>          Save the work in this one slot that nobody leases (tag
-      `archive/wt/...` plus `<parent>/<repo>-archive/<name>/`), then reset it to a clean detached
-      base so acquire can use it again. Refused for a leased slot, one a process runs in, and any
-      folder that is not a slot of this pool; a failed save leaves it as it is. Nothing else is
-      reclaimed
-      --keep-build-output            Free leases only and leave every slot's release_clears output
-      in place, for a caller (the build-output sweep) that clears it through its own guarded pass
-      --base <REF>                   Reset archived slots to this ref (default: origin/HEAD's
-      target, else origin/main; with no origin, the main checkout's branch or commit)
-      --clear-warm                   Clear warm build output from all free slots regardless of
-      warm_slots budget
-  -h, --help                         Print help
+      --repo <DIR>
+          Any path inside the repository (default: the current directory)
+
+      --archive-dirty
+          Also free dead holders' dirty slots: save the work first (tag `archive/wt/...` plus
+          `<parent>/<repo>-archive/<name>/`), then reset the slot to a clean detached base. A failed
+          save leaves it as it is, and a slot with no lease is never touched (see --archive-free)
+
+      --archive-dirty-after <HOURS>
+          With --archive-dirty, save and free a dead holder's dirty slot only once nothing in it has
+          changed for this many hours; a slot edited more recently stays leased. Without it,
+          --archive-dirty acts at once
+
+      --archive-free <SLOT>
+          Save the work in this one slot that nobody leases (tag `archive/wt/...` plus
+          `<parent>/<repo>-archive/<name>/`), then reset it to a clean detached base so acquire can
+          use it again. Refused for a leased slot, one a process runs in, and any folder that is not
+          a slot of this pool; a failed save leaves it as it is. Nothing else is reclaimed
+
+      --keep-build-output
+          Free leases only and leave every slot's release_clears output in place, for a caller (the
+          build-output sweep) that clears it through its own guarded pass
+
+      --base <REF>
+          Reset archived slots to this ref (default: origin/HEAD's target, else origin/main; with no
+          origin, the main checkout's branch or commit)
+
+      --clear-warm
+          Clear warm build output from all free slots regardless of warm_slots budget
+
+  -h, --help
+          Print help (see a summary with '-h')
 
 Turn the pool on for a repo by committing .car/worktree-pool.toml with `enabled = true`.
 
@@ -4038,8 +4097,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -4097,8 +4156,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -4168,8 +4227,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -4226,8 +4285,8 @@ is on its branch's upstream (the remote branch it tracks, else origin/<branch>).
 A slot with an unpushed commit, an uncommitted change, a stash from its branch
 or a process running in it is never taken. Nothing is lost: the branch and the
 slot's build output stay, apart from the paths the repo's release_clears lists,
-which every release, reclaim and eviction deletes. `status` lists a released branch for a day, and
-its
+which are subject to the warm budget and safety checks. `status` lists a released branch for a day,
+and its
 holder's next acquire of it says what happened.
 
 Exit codes:
@@ -4277,6 +4336,15 @@ Arguments:
           The ACP agent command and its arguments
 
 Options:
+      --native-session-receipt <FILE>
+          Save the native session and workspace to a new private file before sending prompts
+
+      --load-receipt <FILE>
+          Replay a saved session only in its original workspace with the same agent command
+
+      --resume-receipt <FILE>
+          Continue a saved session with the same workspace and agent command, without replay
+
       --capabilities-only
           Show the agent's advertised session controls without opening a session
 
@@ -4438,13 +4506,13 @@ Options:
 ```text
 Read an existing inference reservation without replaying it
 
-Usage: car parslee reservation --api-base <API_BASE> --account <ACCOUNT> --organization
-<ORGANIZATION> <CALL_ID>
+Usage: car parslee reservation [OPTIONS] <CALL_ID>
 
 Arguments:
   <CALL_ID>  Call ID from the CAR spend ledger
 
 Options:
+      --principal <PRINCIPAL>        Read the authority recorded for this spend principal
       --api-base <API_BASE>          API authority of the original call
       --account <ACCOUNT>            Parslee account that dispatched the call
       --organization <ORGANIZATION>  Parslee organization whose pool was charged
@@ -6665,17 +6733,21 @@ Arguments:
   <ID>  Agent id, or `<namespace>/<name>[@<version>]`
 
 Options:
-      --url <URL>  WebSocket URL of the running car-server daemon. Defaults to `CAR_DAEMON_URL`,
-      else the stable daemon at ws://127.0.0.1:9100
-  -y, --yes        Don't ask. CAR's local host key is then not used, so the daemon refuses the
-  command (it needs the host role). A script that means to act as the host passes --as-host instead;
-  a person runs it in their terminal and answers yes, or uses the CAR app
-      --as-host    Present CAR's local host key without asking, for an unattended deploy script run
-      by the server's owner. Needs the host-token file, and is refused for a process CAR launched as
-      a supervised agent. That refusal reads environment variables an agent controls, so the kernel
-      is what keeps the key from it: on Linux the agent's wall, on the Mac the profile every
-      unwalled agent runs under (car#3706)
-  -h, --help       Print help
+      --purpose <PURPOSE>  Declared purpose of this launch [possible values: build, test, debug,
+      serve, verify]
+      --pr <PR>            Declared pull request number
+      --branch <BRANCH>    Declared branch (up to 256 bytes). Only its SHA-256 digest is recorded
+      --url <URL>          WebSocket URL of the running car-server daemon. Defaults to
+      `CAR_DAEMON_URL`, else the stable daemon at ws://127.0.0.1:9100
+  -y, --yes                Don't ask. CAR's local host key is then not used, so the daemon refuses
+  the command (it needs the host role). A script that means to act as the host passes --as-host
+  instead; a person runs it in their terminal and answers yes, or uses the CAR app
+      --as-host            Present CAR's local host key without asking, for an unattended deploy
+      script run by the server's owner. Needs the host-token file, and is refused for a process CAR
+      launched as a supervised agent. That refusal reads environment variables an agent controls, so
+      the kernel is what keeps the key from it: on Linux the agent's wall, on the Mac the profile
+      every unwalled agent runs under (car#3706)
+  -h, --help               Print help
 ```
 
 ### car stop
@@ -6713,17 +6785,21 @@ Arguments:
   <ID>  Agent id, or `<namespace>/<name>[@<version>]`
 
 Options:
-      --url <URL>  WebSocket URL of the running car-server daemon. Defaults to `CAR_DAEMON_URL`,
-      else the stable daemon at ws://127.0.0.1:9100
-  -y, --yes        Don't ask. CAR's local host key is then not used, so the daemon refuses the
-  command (it needs the host role). A script that means to act as the host passes --as-host instead;
-  a person runs it in their terminal and answers yes, or uses the CAR app
-      --as-host    Present CAR's local host key without asking, for an unattended deploy script run
-      by the server's owner. Needs the host-token file, and is refused for a process CAR launched as
-      a supervised agent. That refusal reads environment variables an agent controls, so the kernel
-      is what keeps the key from it: on Linux the agent's wall, on the Mac the profile every
-      unwalled agent runs under (car#3706)
-  -h, --help       Print help
+      --purpose <PURPOSE>  Declared purpose of this launch [possible values: build, test, debug,
+      serve, verify]
+      --pr <PR>            Declared pull request number
+      --branch <BRANCH>    Declared branch (up to 256 bytes). Only its SHA-256 digest is recorded
+      --url <URL>          WebSocket URL of the running car-server daemon. Defaults to
+      `CAR_DAEMON_URL`, else the stable daemon at ws://127.0.0.1:9100
+  -y, --yes                Don't ask. CAR's local host key is then not used, so the daemon refuses
+  the command (it needs the host role). A script that means to act as the host passes --as-host
+  instead; a person runs it in their terminal and answers yes, or uses the CAR app
+      --as-host            Present CAR's local host key without asking, for an unattended deploy
+      script run by the server's owner. Needs the host-token file, and is refused for a process CAR
+      launched as a supervised agent. That refusal reads environment variables an agent controls, so
+      the kernel is what keeps the key from it: on Linux the agent's wall, on the Mac the profile
+      every unwalled agent runs under (car#3706)
+  -h, --help               Print help
 ```
 
 ### car tail-log
@@ -6781,19 +6857,20 @@ purge it from any later shell (macOS and Linux)
 Usage: car job <COMMAND>
 
 Commands:
-  start   Start a detached command and print its job id
-  status  Show a job's state (the newest job when no id is given). Changes nothing
-  list    List jobs, oldest first. Changes nothing
-  wait    Wait for a job to finish and exit with its code (70 when it was cancelled or lost).
+  start       Start a detached command and print its job id
+  provenance  Print the original launch evidence as JSON without checking liveness
+  status      Show a job's state (the newest job when no id is given). Changes nothing
+  list        List jobs, oldest first. Changes nothing
+  wait        Wait for a job to finish and exit with its code (70 when it was cancelled or lost).
   Changes nothing
-  logs    Print a job's output
-  purge   Remove finished jobs (drained, cancelled or lost, with nothing left running). Lists what
-  it would remove unless --apply; with --apply each job's outcome record is archived to
+  logs        Print a job's output
+  purge       Remove finished jobs (drained, cancelled or lost, with nothing left running). Lists
+  what it would remove unless --apply; with --apply each job's outcome record is archived to
   jobs/archive/ID.json before its folder is removed, and every removal is logged to jobs/purge.log.
   A job that is still running is never touched
-  cancel  Stop a job: TERM to its session, KILL after the grace period. A job that already finished
-  is left as it is; cancelling twice is fine
-  help    Print this message or the help of the given subcommand(s)
+  cancel      Stop a job: TERM to its session, KILL after the grace period. A job that already
+  finished is left as it is; cancelling twice is fine
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -6820,6 +6897,17 @@ Options:
           environment returns this job instead of running another; a different one exits 4. Scoped
           to your OS user
 
+      --purpose <PURPOSE>
+          Declared purpose of this launch
+
+          [possible values: build, test, debug, serve, verify]
+
+      --pr <PR>
+          Declared pull request number
+
+      --branch <BRANCH>
+          Declared branch (up to 256 bytes). Only its SHA-256 digest is recorded
+
       --cwd <CWD>
           Folder the command runs in
 
@@ -6832,6 +6920,20 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+#### car job provenance
+
+```text
+Print the original launch evidence as JSON without checking liveness
+
+Usage: car job provenance <ID>
+
+Arguments:
+  <ID>
+
+Options:
+  -h, --help  Print help
 ```
 
 #### car job status
@@ -6998,8 +7100,9 @@ List every scheduled task record and what runs it (os, daemon, orphaned, or none
 Usage: car schedule list [OPTIONS]
 
 Options:
-      --json  Emit raw JSON instead of a table
-  -h, --help  Print help
+      --json   Emit raw JSON instead of a table
+      --fleet  Include recorded fleet job status from the running daemon
+  -h, --help   Print help
 ```
 
 #### car schedule remove
@@ -7141,6 +7244,8 @@ running daemon
 Usage: car fleet <COMMAND>
 
 Commands:
+  update                      Ask CarHost here and on enrolled own devices. Installation requires
+  local consent
   show                        Every agent, capability, and model across this daemon and every CAR
   instance it can reach
   roster                      Read the live collaboration roster here and on the named paired
@@ -7153,6 +7258,8 @@ Commands:
   enroll                      Enroll this machine as a fleet worker for the named repositories
   build                       Build the Cargo project on an available device
   test                        Test the Cargo project on an available device
+  verify                      Run a fixed test suite on an opted-in remote worker. Never falls back
+  locally
   job-status                  Read a remote build or test receipt without launching the job again
   job-reconcile               Verify and retain the original worker's terminal result for an
   unresolved fleet job
@@ -7180,6 +7287,19 @@ Commands:
 
 Options:
   -h, --help  Print help
+```
+
+#### car fleet update
+
+```text
+Ask CarHost here and on enrolled own devices. Installation requires local consent
+
+Usage: car fleet update [OPTIONS]
+
+Options:
+      --check              Probe the configured feed without offering installation
+      --version <VERSION>  Compare the offered version only. Sparkle cannot pin an install
+  -h, --help               Print help
 ```
 
 #### car fleet show
@@ -7325,16 +7445,18 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>      Directory in the Git checkout. Defaults to the current directory
-      --device <DEVICE>  Pin to local, a paired device name, a device ID, or a key fingerprint
-      --job-id <JOB_ID>  Stable UUID to look up the job even if the client loses its reply
-      --scheduled        Use the recorded CAR schedule execution ID and default to background
+      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
+      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
+      --scheduled            Use the recorded CAR schedule execution ID and default to background
       priority
-      --class <CLASS>    Scheduling class. Defaults to interactive for direct calls and background
-      for schedules [possible values: interactive, background]
-      --remote-only      Run only on another device; fail instead of running here when none takes
-      the job
-  -h, --help             Print help
+      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      background for schedules [possible values: interactive, background]
+      --remote-only          Run only on another device; fail instead of running here when none
+      takes the job
+      --revision <REVISION>  Run the exact commit already present in this repository without
+      checking it out here
+  -h, --help                 Print help
 ```
 
 #### car fleet test
@@ -7349,16 +7471,45 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>      Directory in the Git checkout. Defaults to the current directory
-      --device <DEVICE>  Pin to local, a paired device name, a device ID, or a key fingerprint
-      --job-id <JOB_ID>  Stable UUID to look up the job even if the client loses its reply
-      --scheduled        Use the recorded CAR schedule execution ID and default to background
+      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
+      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
+      --scheduled            Use the recorded CAR schedule execution ID and default to background
       priority
-      --class <CLASS>    Scheduling class. Defaults to interactive for direct calls and background
-      for schedules [possible values: interactive, background]
-      --remote-only      Run only on another device; fail instead of running here when none takes
-      the job
-  -h, --help             Print help
+      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      background for schedules [possible values: interactive, background]
+      --remote-only          Run only on another device; fail instead of running here when none
+      takes the job
+      --revision <REVISION>  Run the exact commit already present in this repository without
+      checking it out here
+  -h, --help                 Print help
+```
+
+#### car fleet verify
+
+```text
+Run a fixed test suite on an opted-in remote worker. Never falls back locally
+
+Usage: car fleet verify [OPTIONS] <SUITE> [-- <CARGO_ARGS>...]
+
+Arguments:
+  <SUITE>          [possible values: python, node, go, dotnet, swift]
+  [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
+  refuses flags that move where Cargo reads or writes
+
+Options:
+      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
+      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
+      --scheduled            Use the recorded CAR schedule execution ID and default to background
+      priority
+      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      background for schedules [possible values: interactive, background]
+      --remote-only          Run only on another device; fail instead of running here when none
+      takes the job
+      --revision <REVISION>  Run the exact commit already present in this repository without
+      checking it out here
+  -h, --help                 Print help
 ```
 
 #### car fleet job-status

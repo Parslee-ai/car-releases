@@ -47,6 +47,17 @@ Start a new session. `/plugin` lists `car@car`; `/mcp` shows CAR's servers only
 when runtime prerequisites are met. The [Claude guide](https://car.parslee.ai/CLAUDE-CODE.md)
 covers updates, removal and switching an existing local marketplace deliberately.
 
+With mods enabled in Claude Code, run `/car-fleet-job <job-id>` to see the
+recorded device, dispatch route and outcome for a build or test from its
+originating CAR daemon. The pane identifies Cargo jobs and, on daemons that
+support them, Python, Node.js, Go, .NET and Swift verification suites.
+For Cargo tests the pane distinguishes a successful command from a confirmed
+test pass. Older receipts may lack execution evidence. For pending work the pane shows the current attempt's supervision
+and last available launch checkpoint. A change of worker process or a missing
+supervisor leaves the result unconfirmed. **Refresh** reads the same receipt
+again. The mod uses
+`car fleet job-status`, so use a CAR release with that command.
+
 ## Codex
 
 ```bash
