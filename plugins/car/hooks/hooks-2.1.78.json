@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car session-signal-hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

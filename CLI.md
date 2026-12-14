@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.74.0 (2026-12-13). Every subcommand the installed binary reports is
+> 0.75.0 (2026-12-14). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 109 top-level commands, 285 nested subcommands
+> 111 top-level commands, 301 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 109 subcommands spanning several different jobs:
+`car` is one binary with 111 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -175,6 +175,7 @@ commands on a cadence via launchd / cron / schtasks).
 | Command | Description |
 |---|---|
 | [`car collab`](#car-collab) | Manage collaborations and close your own asks |
+| [`car swarm`](#car-swarm) | Read and post to a collaboration's championship swarm: your participant view, your onboarding packet, one record, or (for a person) the observer view |
 | [`car beads`](#car-beads) | Git-backed work beads across enrolled repositories |
 | [`car info`](#car-info) | Show runtime and live machine state |
 | [`car conversation`](#car-conversation) | Inspect the owner's current question, waiting asks, and answer attributions |
@@ -198,6 +199,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car heal`](#car-heal) | See and run the daemon's heal: it watches CAR for defects, repairs them in CAR's source, merges the fix within a daily budget, and checks the defect is gone on the build that contains it |
 | [`car audit`](#car-audit) | Export the owner's record of what each agent did and who approved it |
 | [`car backup`](#car-backup) | Create, verify, and restore encrypted backups of CAR state |
+| [`car scout`](#car-scout) | The owner's cross-collaboration scouts: what they watch, what they opened, and how often you were glad they did |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car paid-inference`](#car-paid-inference) | Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task |
@@ -227,7 +229,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car peer-inbox-hook`](#car-peer-inbox-hook) | Tell a running Claude Code session that colleagues' messages wait for it. Wired by the CAR plugin as a Claude Code hook (after a prompt or a tool call, and before stopping); reads the count `car claude`'s collaboration server keeps. Prints nothing outside a `car claude` session, and always exits 0 |
 | [`car peer-inbox-wait`](#car-peer-inbox-wait) | Wait for idle wake decisions on an enrolled session's `<pending>.wake` record |
 | [`car board-hook`](#car-board-hook) | Brief a coding-assistant session from the shared work board. Wired by the CAR plugin as a Claude Code hook: at session start it adds the briefing (at most 30 lines), and on each prompt a line when items on the current branch changed. Prints nothing without a daemon, and always exits 0 |
-| [`car collab-goal-hook`](#car-collab-goal-hook) | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
+| [`car collab-goal-hook`](#car-collab-goal-hook) | Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. At session start it also adds one line for each chartered championship swarm the session takes part in: counts from its onboarding packet and a pointer at `collab_swarm`. Prints nothing outside an enrolled session or without a daemon, and always exits 0 |
 | [`car session-end-hook`](#car-session-end-hook) | Take a coding-assistant session out of every CAR collaboration it is a member of when it ends. Wired by the CAR plugin as the Claude Code and Codex `SessionEnd` hook: it leaves each collaboration as that session only, so its person and their other sessions stay members. Claude Code's `/clear` and `/resume` keep the session running and leave nothing. Acts only for the session enrolled under the assistant that fired the hook, prints nothing, gives up after a few seconds, and always exits 0 |
 | [`car session-signal-hook`](#car-session-signal-hook) | Record that a coding-assistant session is waiting on its person: a permission prompt or a question. Wired by the CAR plugin as Claude Code's `PermissionRequest` and `Notification` hooks and `PreToolUse` for `AskUserQuestion`, so CarHost can show the session as waiting on you. Records a tool name at most, prints nothing, decides nothing, and always exits 0 |
 | [`car session-permission-hook`](#car-session-permission-hook) | Let the person answer a coding session's permission prompt from CarHost or their phone. Wired by the CAR plugin as its own Claude Code `PermissionRequest` hook group: the prompt stays answerable at the keyboard, and after a pause CAR raises it as an approval. Prints the person's decision when they answer through CAR, and nothing otherwise |
@@ -339,6 +341,121 @@ Arguments:
 
 Options:
   -h, --help  Print help
+```
+
+### car swarm
+
+```text
+Read and post to a collaboration's championship swarm: your participant view, your onboarding
+packet, one record, or (for a person) the observer view
+
+Usage: car swarm <COMMAND>
+
+Commands:
+  view     Show your participant view of a collaboration's swarm: mission, goals, artifacts, cases,
+  lessons, gaps and signals
+  onboard  Show your onboarding packet: mission, required reading, goals, lessons, artifacts, open
+  challenges and what changed while you were away
+  post     Post one swarm record, tagged by `kind`; the daemon checks it and folds it against your
+  view before posting
+  observe  Show the observer projection: work measures, failure-mode signals, recurrence,
+  recruitment and capability. For a person in their own terminal only
+  export   Write a collaboration's swarm history as an evaluation episode for car-swarm-eval: the
+  constitution and every opened record in a time window. For a person in their own terminal only
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car swarm view
+
+```text
+Show your participant view of a collaboration's swarm: mission, goals, artifacts, cases, lessons,
+gaps and signals
+
+Usage: car swarm view [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  The collaboration's handle, as collab list shows it
+
+Options:
+      --org <ORG>  The organization the collaboration belongs to
+      --json       Print the daemon's reply as JSON
+  -h, --help       Print help
+```
+
+#### car swarm onboard
+
+```text
+Show your onboarding packet: mission, required reading, goals, lessons, artifacts, open challenges
+and what changed while you were away
+
+Usage: car swarm onboard [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  The collaboration's handle, as collab list shows it
+
+Options:
+      --scope <SCOPE>  A work scope you are joining for; ranks the lessons shown. Repeat for several
+      --org <ORG>      The organization the collaboration belongs to
+      --json           Print the daemon's reply as JSON
+  -h, --help           Print help
+```
+
+#### car swarm post
+
+```text
+Post one swarm record, tagged by `kind`; the daemon checks it and folds it against your view before
+posting
+
+Usage: car swarm post [OPTIONS] <--json <RECORD>|--file <PATH>> <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  The collaboration's handle, as collab list shows it
+
+Options:
+      --json <RECORD>  The record as a JSON object
+      --file <PATH>    A file holding the record as a JSON object; - reads standard input
+      --org <ORG>      The organization the collaboration belongs to
+  -h, --help           Print help
+```
+
+#### car swarm observe
+
+```text
+Show the observer projection: work measures, failure-mode signals, recurrence, recruitment and
+capability. For a person in their own terminal only
+
+Usage: car swarm observe [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  The collaboration's handle, as collab list shows it
+
+Options:
+      --org <ORG>  The organization the collaboration belongs to
+      --json       Print the daemon's reply as JSON
+  -h, --help       Print help
+```
+
+#### car swarm export
+
+```text
+Write a collaboration's swarm history as an evaluation episode for car-swarm-eval: the constitution
+and every opened record in a time window. For a person in their own terminal only
+
+Usage: car swarm export [OPTIONS] --out <PATH> <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>  The collaboration's handle, as collab list shows it
+
+Options:
+      --out <PATH>     Where to write the episode JSON
+      --since-ms <MS>  Only records ordered at or after this time, in milliseconds since the epoch
+      --until-ms <MS>  Only records ordered at or before this time; also the episode's end. Defaults
+      to now
+      --org <ORG>      The organization the collaboration belongs to
+  -h, --help           Print help
 ```
 
 ### car beads
@@ -840,8 +957,8 @@ Options:
           Pin the independent audit model for this session
 
       --max-iterations <MAX_ITERATIONS>
-          Set an explicit operator iteration cap. The default is unbounded; 0 is unbounded. A capped
-          run ends `budget_exhausted`, naming usage and cap
+          Set the iteration cap. Zero or an unset configuration gives the native loop 30 rounds.
+          Exhaustion ends the run with `budget_exhausted`
 
       --browser
           Expose the assistant's browser tools for this run. Off by default; calls remain
@@ -867,7 +984,8 @@ Options:
 
       --keep-workspace
           Keep the workspace on any non-zero exit (and on a green `--deliver none` run, where the
-          worktree is the only copy), for the next round to reuse
+          worktree is the only copy), for the next round to reuse. Native no-progress and iteration
+          stops retain unfinished edits automatically
 
       --transcript <TRANSCRIPT>
           Also mirror the JSONL event stream to this file
@@ -1378,27 +1496,45 @@ Multi-device sync through Parslee
 Usage: car sync <COMMAND>
 
 Commands:
-  enable   Start syncing this machine through Parslee, end-to-end encrypted under your sync
+  history-report  Check this login's current local journal for possible personal writes. Requires
+  local host access and a matching stored login. Does not contact the daemon, decrypt or transfer
+  records, or determine prior primary status
+  enable          Start syncing this machine through Parslee, end-to-end encrypted under your sync
   passphrase, when its journal holds history recorded on this machine only (car#4209). That history
   stays on disk on this machine, but CAR no longer shows or syncs what is in it (knowledge,
   transcripts, coder conversations): Parslee sync starts this machine as a new device. Restart the
   daemon afterwards if it says so
-  join     Ask your other devices for your account's sync key and show this device's one-time code
-  (car#8766). Use it on a device signed in to Parslee that has no sync key yet, or one whose key the
-  others cannot read (an older sync passphrase). Type the code this prints on one of them with `car
-  sync approve`. Waits up to a minute and a half for the code
-  approve  Give this device's sync key to the device showing `code` (run `car sync join` there).
-  With no code, list the devices asking to join
-  decline  Drop a device's pending request to join your sync without answering it
-  devices  List the devices that sync your account
-  remove   Remove a device from your sync. Your other devices then move to a new sync key on their
-  own, so the removed device cannot read what they write next. Given the id of records CAR cannot
-  read that no listed device wrote, and that has written nothing for a day, it sets those records
-  aside instead: nothing is deleted and no key moves
-  help     Print this message or the help of the given subcommand(s)
+  join            Ask your other devices for your account's sync key and show this device's one-time
+  code (car#8766). Use it on a device signed in to Parslee that has no sync key yet, or one whose
+  key the others cannot read (an older sync passphrase). Type the code this prints on one of them
+  with `car sync approve`. Waits up to a minute and a half for the code
+  approve         Give this device's sync key to the device showing `code` (run `car sync join`
+  there). With no code, list the devices asking to join
+  decline         Drop a device's pending request to join your sync without answering it
+  devices         List the devices that sync your account
+  remove          Remove a device from your sync. Your other devices then move to a new sync key on
+  their own, so the removed device cannot read what they write next. Given the id of records CAR
+  cannot read that no listed device wrote, and that has written nothing for a day, it sets those
+  records aside instead: nothing is deleted and no key moves
+  help            Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
+```
+
+#### car sync history-report
+
+```text
+Check this login's current local journal for possible personal writes. Requires local host access
+and a matching stored login. Does not contact the daemon, decrypt or transfer records, or determine
+prior primary status
+
+Usage: car sync history-report --account-id <ACCOUNT_ID> --api-base <API_BASE>
+
+Options:
+      --account-id <ACCOUNT_ID>  Exact source account ID, never an email or directory
+      --api-base <API_BASE>      API authority of that login
+  -h, --help                     Print help
 ```
 
 #### car sync enable
@@ -1811,6 +1947,143 @@ Options:
           Output machine-readable JSON
   -h, --help
           Print help
+```
+
+### car scout
+
+```text
+The owner's cross-collaboration scouts: what they watch, what they opened, and how often you were
+glad they did
+
+Usage: car scout <COMMAND>
+
+Commands:
+  watch        Name a watch, or change one you named. Scouts watch nothing by default
+  retire       Retire a watch you named
+  status       Show watches, explorations, why each watch waits, and the ledger
+  disposition  Record whether you were glad an exploration was opened
+  accept       Mark a watch known and accepted: quiet until the reading passes a new bound
+  configure    Set the organization scouts open collaborations in
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car scout watch
+
+```text
+Name a watch, or change one you named. Scouts watch nothing by default
+
+Usage: car scout watch [OPTIONS] --source <SOURCE> --subject <SUBJECT> --measure <MEASURE>
+--persist-minutes <PERSIST_MINUTES> --budget-micros <BUDGET_MICROS> --budget-hours <BUDGET_HOURS>
+<ID>
+
+Arguments:
+  <ID>  The watch's id
+
+Options:
+      --source <SOURCE>
+          What it reads [possible values: collab_usage, swarm_signals, board_staleness,
+          build_governor]
+      --subject <SUBJECT>
+          What it reads about: a collaboration id, an organization id or `personal`, or `local`
+      --measure <MEASURE>
+          The measure: `assistant_tokens`, a swarm signal such as `resource_scarcity`,
+          `stale_items`, or `queued_builds`
+      --unit <UNIT>
+          The measure's unit, as the scout's posts should name it [default: count]
+      --above <ABOVE>
+          Act when the reading is above this value
+      --below <BELOW>
+          Act when the reading is below this value
+      --persist-minutes <PERSIST_MINUTES>
+          How long the breach must persist, in minutes. Without --max-gap-minutes it must be at
+          least 40, since the daemon reads every 5 minutes and needs a gap of two reads
+      --max-gap-minutes <MAX_GAP_MINUTES>
+          The longest gap between readings that still counts as coverage, in minutes (at least 10).
+          Unset, a quarter of the persistence window
+      --budget-micros <BUDGET_MICROS>
+          The exploration's spend budget, in micro-dollars
+      --budget-hours <BUDGET_HOURS>
+          The exploration's time budget, in hours
+      --json
+
+  -h, --help
+          Print help
+```
+
+#### car scout retire
+
+```text
+Retire a watch you named
+
+Usage: car scout retire [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car scout status
+
+```text
+Show watches, explorations, why each watch waits, and the ledger
+
+Usage: car scout status [OPTIONS]
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car scout disposition
+
+```text
+Record whether you were glad an exploration was opened
+
+Usage: car scout disposition [OPTIONS] <EXPLORATION> <VERDICT>
+
+Arguments:
+  <EXPLORATION>
+  <VERDICT>      [possible values: glad, neutral, unwanted]
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car scout accept
+
+```text
+Mark a watch known and accepted: quiet until the reading passes a new bound
+
+Usage: car scout accept [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --above <ABOVE>
+      --below <BELOW>
+      --json
+  -h, --help           Print help
+```
+
+#### car scout configure
+
+```text
+Set the organization scouts open collaborations in
+
+Usage: car scout configure [OPTIONS]
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
 ```
 
 ### car ledger
@@ -3697,8 +3970,9 @@ Claude Code and Codex hook: before a stop, while a goal is not achieved and some
 this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that
 work differs from the last list it held on or the empty list it last saw, however many prompts
 arrive, and at most a few times between prompts; at session start and on each prompt it adds a line
-saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits
-0
+saying what waits. At session start it also adds one line for each chartered championship swarm the
+session takes part in: counts from its onboarding packet and a pointer at `collab_swarm`. Prints
+nothing outside an enrolled session or without a daemon, and always exits 0
 
 Usage: car collab-goal-hook
 
@@ -4424,7 +4698,9 @@ Options:
 
 Point an ACP client at `car acp serve` as an agent command. Sessions must be started with an empty
 mcpServers list: car does not yet connect MCP servers a client offers, and refuses a session that
-offers them. Earlier turns of a session are carried into each new run as text.
+offers them. On this connection, session/load replays completed prompts and answer summaries as
+text. session/resume continues without replay. Both require the original working directory.
+Session IDs expire when the connection closes. Tool events and permissions are never restored.
 ```
 
 ### car project
@@ -5194,7 +5470,7 @@ Report current grant state for a domain.
 On macOS a check that does not answer within 2 s (an app running but not answering Apple Events)
 reports status `not_responding` and exits 3.
 
-The running CAR daemon is asked first, so the answer is for the process that holds the app's grants.
+The running CAR daemon is asked first, so the answer is for the process that answered the request.
 With no daemon listening, this `car` process is checked instead. The `reported_for` field and a line
 on stderr say which: `daemon` or `this car process`.
 
@@ -7250,6 +7526,7 @@ Commands:
   instance it can reach
   roster                      Read the live collaboration roster here and on the named paired
   devices
+  compare-codex               Compare account-verified native Codex quota with one paired device
   verify-sync                 Read a fresh Sync settings observation from this Mac's CarHost and
   optionally a paired Mac
   worker                      Show whether this machine takes builds, tests and coding subtasks from
@@ -7257,9 +7534,12 @@ Commands:
   shared-parslee-entitlement  Set whether this device uses shared admission for Parslee inference
   enroll                      Enroll this machine as a fleet worker for the named repositories
   build                       Build the Cargo project on an available device
+  check                       Check the Cargo project on an available device
+  clippy                      Run Clippy on the Cargo project on an available device
   test                        Test the Cargo project on an available device
-  verify                      Run a fixed test suite on an opted-in remote worker. Never falls back
-  locally
+  verify                      Run a fixed build or test on an opted-in remote worker. Never falls
+  back locally
+  job-output                  Read the complete saved output log for a fleet job
   job-status                  Read a remote build or test receipt without launching the job again
   job-reconcile               Verify and retain the original worker's terminal result for an
   unresolved fleet job
@@ -7330,6 +7610,18 @@ Options:
       --org <ORG>         Organization ID for the collaboration
       --device <DEVICES>  Name or public key of a paired device. Repeat for more devices
   -h, --help              Print help
+```
+
+#### car fleet compare-codex
+
+```text
+Compare account-verified native Codex quota with one paired device
+
+Usage: car fleet compare-codex --device <DEVICE>
+
+Options:
+      --device <DEVICE>
+  -h, --help             Print help
 ```
 
 #### car fleet verify-sync
@@ -7445,18 +7737,88 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
-      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
-      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
-      --scheduled            Use the recorded CAR schedule execution ID and default to background
-      priority
-      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
+      fingerprint
+      --job-id <JOB_ID>            Stable UUID to look up the job even if the client loses its reply
+      --scheduled                  Use the recorded CAR schedule execution ID and default to
+      background priority
+      --class <CLASS>              Scheduling class. Defaults to interactive for direct calls and
       background for schedules [possible values: interactive, background]
-      --remote-only          Run only on another device; fail instead of running here when none
-      takes the job
-      --revision <REVISION>  Run the exact commit already present in this repository without
+      --remote-only                Run only on another device; fail instead of running here when
+      none takes the job
+      --revision <REVISION>        Run the exact commit already present in this repository without
       checking it out here
-  -h, --help                 Print help
+      --no-snapshot                Refuse sending a verified snapshot of uncommitted or unpushed
+      changes
+      --stream                     Stream live remote progress and output while the job runs
+      --report-file <REPORT_FILE>  Write the JSON report to this file and stream command
+      stdout/stderr directly to the terminal
+  -h, --help                       Print help
+```
+
+#### car fleet check
+
+```text
+Check the Cargo project on an available device
+
+Usage: car fleet check [OPTIONS] [-- <CARGO_ARGS>...]
+
+Arguments:
+  [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
+  refuses flags that move where Cargo reads or writes
+
+Options:
+      --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
+      fingerprint
+      --job-id <JOB_ID>            Stable UUID to look up the job even if the client loses its reply
+      --scheduled                  Use the recorded CAR schedule execution ID and default to
+      background priority
+      --class <CLASS>              Scheduling class. Defaults to interactive for direct calls and
+      background for schedules [possible values: interactive, background]
+      --remote-only                Run only on another device; fail instead of running here when
+      none takes the job
+      --revision <REVISION>        Run the exact commit already present in this repository without
+      checking it out here
+      --no-snapshot                Refuse sending a verified snapshot of uncommitted or unpushed
+      changes
+      --stream                     Stream live remote progress and output while the job runs
+      --report-file <REPORT_FILE>  Write the JSON report to this file and stream command
+      stdout/stderr directly to the terminal
+  -h, --help                       Print help
+```
+
+#### car fleet clippy
+
+```text
+Run Clippy on the Cargo project on an available device
+
+Usage: car fleet clippy [OPTIONS] [-- <CARGO_ARGS>...]
+
+Arguments:
+  [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
+  refuses flags that move where Cargo reads or writes
+
+Options:
+      --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
+      fingerprint
+      --job-id <JOB_ID>            Stable UUID to look up the job even if the client loses its reply
+      --scheduled                  Use the recorded CAR schedule execution ID and default to
+      background priority
+      --class <CLASS>              Scheduling class. Defaults to interactive for direct calls and
+      background for schedules [possible values: interactive, background]
+      --remote-only                Run only on another device; fail instead of running here when
+      none takes the job
+      --revision <REVISION>        Run the exact commit already present in this repository without
+      checking it out here
+      --no-snapshot                Refuse sending a verified snapshot of uncommitted or unpushed
+      changes
+      --stream                     Stream live remote progress and output while the job runs
+      --report-file <REPORT_FILE>  Write the JSON report to this file and stream command
+      stdout/stderr directly to the terminal
+  -h, --help                       Print help
 ```
 
 #### car fleet test
@@ -7471,45 +7833,73 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
-      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
-      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
-      --scheduled            Use the recorded CAR schedule execution ID and default to background
-      priority
-      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
+      fingerprint
+      --job-id <JOB_ID>            Stable UUID to look up the job even if the client loses its reply
+      --scheduled                  Use the recorded CAR schedule execution ID and default to
+      background priority
+      --class <CLASS>              Scheduling class. Defaults to interactive for direct calls and
       background for schedules [possible values: interactive, background]
-      --remote-only          Run only on another device; fail instead of running here when none
-      takes the job
-      --revision <REVISION>  Run the exact commit already present in this repository without
+      --remote-only                Run only on another device; fail instead of running here when
+      none takes the job
+      --revision <REVISION>        Run the exact commit already present in this repository without
       checking it out here
-  -h, --help                 Print help
+      --no-snapshot                Refuse sending a verified snapshot of uncommitted or unpushed
+      changes
+      --stream                     Stream live remote progress and output while the job runs
+      --report-file <REPORT_FILE>  Write the JSON report to this file and stream command
+      stdout/stderr directly to the terminal
+  -h, --help                       Print help
 ```
 
 #### car fleet verify
 
 ```text
-Run a fixed test suite on an opted-in remote worker. Never falls back locally
+Run a fixed build or test on an opted-in remote worker. Never falls back locally
 
 Usage: car fleet verify [OPTIONS] <SUITE> [-- <CARGO_ARGS>...]
 
 Arguments:
-  <SUITE>          [possible values: python, node, go, dotnet, swift]
+  <SUITE>          [possible values: python, node, go, dotnet, dotnet-build, swift]
   [CARGO_ARGS]...  Cargo arguments after the subcommand, such as `-p car-verify -- plan`. CAR
   refuses flags that move where Cargo reads or writes
 
 Options:
-      --repo <REPO>          Directory in the Git checkout. Defaults to the current directory
-      --device <DEVICE>      Pin to local, a paired device name, a device ID, or a key fingerprint
-      --job-id <JOB_ID>      Stable UUID to look up the job even if the client loses its reply
-      --scheduled            Use the recorded CAR schedule execution ID and default to background
-      priority
-      --class <CLASS>        Scheduling class. Defaults to interactive for direct calls and
+      --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
+      --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
+      fingerprint
+      --job-id <JOB_ID>            Stable UUID to look up the job even if the client loses its reply
+      --scheduled                  Use the recorded CAR schedule execution ID and default to
+      background priority
+      --class <CLASS>              Scheduling class. Defaults to interactive for direct calls and
       background for schedules [possible values: interactive, background]
-      --remote-only          Run only on another device; fail instead of running here when none
-      takes the job
-      --revision <REVISION>  Run the exact commit already present in this repository without
+      --remote-only                Run only on another device; fail instead of running here when
+      none takes the job
+      --revision <REVISION>        Run the exact commit already present in this repository without
       checking it out here
-  -h, --help                 Print help
+      --no-snapshot                Refuse sending a verified snapshot of uncommitted or unpushed
+      changes
+      --stream                     Stream live remote progress and output while the job runs
+      --report-file <REPORT_FILE>  Write the JSON report to this file and stream command
+      stdout/stderr directly to the terminal
+  -h, --help                       Print help
+```
+
+#### car fleet job-output
+
+```text
+Read the complete saved output log for a fleet job
+
+Usage: car fleet job-output [OPTIONS] <JOB_ID>
+
+Arguments:
+  <JOB_ID>
+
+Options:
+      --stream <STREAM>  Output stream to read (`stdout`, `stderr`, or `both`) [default: both]
+      [possible values: stdout, stderr, both]
+  -h, --help             Print help
 ```
 
 #### car fleet job-status
@@ -7805,7 +8195,8 @@ Show one harness's CAR preferences, or every harness's
 Usage: car harness prefs [OPTIONS] [ID]
 
 Arguments:
-  [ID]  Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`, `pi`)
+  [ID]  Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`, `pi`,
+  `cursor`, `copilot`)
 
 Options:
       --json  Print machine-readable JSON
@@ -7823,7 +8214,7 @@ Usage: car harness set <ID> [VALUE]...
 
 Arguments:
   <ID>        Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`,
-  `pi`)
+  `pi`, `cursor`, `copilot`)
   [VALUE]...  `key=value` pairs
 
 Options:
@@ -7985,13 +8376,15 @@ Arguments:
   <ITEM>
 
 Options:
-      --repo <REPO>      [default: .]
-      --remote <REMOTE>  [default: origin]
-      --engine <ENGINE>  `auto`, `native`, `external:<agent>` (e.g. `external:claude-code`), or
-      `foreman:<agent>`
+      --repo <REPO>                [default: .]
+      --remote <REMOTE>            [default: origin]
+      --engine <ENGINE>            `auto`, `native`, `external:<agent>` (e.g.
+      `external:claude-code`), or `foreman:<agent>`
       --model <MODEL>
-      --yes              Confirm the locked contract without asking
-  -h, --help             Print help
+      --yes                        Confirm without asking only when no locked checks are held
+      --accept-partial-protection  Accept, as a person, the partly protected lines the stage shows:
+      lines a check runs that the builder could edit
+  -h, --help                       Print help
 ```
 
 #### car mp publish
@@ -8151,6 +8544,9 @@ no-reply address of the account gh is signed in as, then reports covered hours, 
 parallelism, hour-of-day coverage and landed changes per covered hour, by scope. A fork is its own
 repository and scope. Git fetches nothing; unless --share or --team, the one request sent is `gh api
 user`, when gh is signed in.
+
+Also reports CAR Coder execution for this repository, including collaboration assignments.
+--no-collect skips this execution report.
 
 --share prints, for each organization this CAR holds a login for, the summary it would share (that
 organization's aggregates only, at most 2 KB), and publishes it on the organization's board for each

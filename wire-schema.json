@@ -445,7 +445,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 716,
+      "total": 727,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -663,6 +663,11 @@
           "collab.start",
           "collab.summary",
           "collab.summary_wait",
+          "collab.swarm",
+          "collab.swarm.export",
+          "collab.swarm.marginal",
+          "collab.swarm.observe",
+          "collab.swarm.post",
           "collab.wait",
           "collab.who",
           "concierge.actions",
@@ -887,6 +892,12 @@
           "scheduler.os_uninstall",
           "scheduler.run",
           "scheduler.run_loop",
+          "scout.accept",
+          "scout.configure",
+          "scout.disposition",
+          "scout.retire",
+          "scout.status",
+          "scout.watch",
           "session.auth",
           "session.bindSandbox",
           "session.bindSubstrate",
@@ -991,7 +1002,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 716,
+      "total": 727,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1218,6 +1229,11 @@
         "collab.start",
         "collab.summary",
         "collab.summary_wait",
+        "collab.swarm",
+        "collab.swarm.export",
+        "collab.swarm.marginal",
+        "collab.swarm.observe",
+        "collab.swarm.post",
         "collab.wait",
         "collab.who",
         "concierge.actions",
@@ -1566,6 +1582,12 @@
         "scheduler.os_uninstall",
         "scheduler.run",
         "scheduler.run_loop",
+        "scout.accept",
+        "scout.configure",
+        "scout.disposition",
+        "scout.retire",
+        "scout.status",
+        "scout.watch",
         "search",
         "secret.available",
         "secret.delete",
@@ -2773,14 +2795,14 @@
               "type": "string"
             },
             {
-              "description": "Line-delimited JSON of hash-chained [`AuditRecord`] rows.",
+              "description": "Line-delimited JSON of hash-chained `AuditRecord` rows.",
               "enum": [
                 "jsonl"
               ],
               "type": "string"
             },
             {
-              "description": "RFC 4180 CSV table of hash-chained [`AuditRecord`] rows.",
+              "description": "RFC 4180 CSV table of hash-chained `AuditRecord` rows.",
               "enum": [
                 "csv"
               ],
@@ -3568,7 +3590,7 @@
     },
     "rpc.feedback.compose_preview.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "description": "Params shared by `feedback.compose_preview` and `feedback.submit`. Unknown fields are ignored (tolerant mappers, PAR-7348 lesson) — and there is deliberately no path-shaped field to be tolerant ABOUT: a client-sent `path`/`log_tails` extra is inert. The preview-handle cache honors a `preview_id` only when the submit's [`ComposeKey`] (normalized description, toggle flags, screenshot byte hash, host version fields) EQUALS the previewed one — any real change refuses the handle with `PREVIEW_EXPIRED`.",
+      "description": "Params shared by `feedback.compose_preview` and `feedback.submit`. Unknown fields are ignored (tolerant mappers, PAR-7348 lesson) — and there is deliberately no path-shaped field to be tolerant ABOUT: a client-sent `path`/`log_tails` extra is inert. The preview-handle cache honors a `preview_id` only when the submit's `ComposeKey` (normalized description, toggle flags, screenshot byte hash, host version fields) EQUALS the previewed one — any real change refuses the handle with `PREVIEW_EXPIRED`.",
       "properties": {
         "description": {
           "type": "string"
@@ -5051,6 +5073,12 @@
               ],
               "description": "The dollar figure of a turn recovered from a discarded thinking pass, as CAR assembled it from two calls that may have run on different models. `None` on every other call. Omitted from the wire when absent."
             },
+            "recovery_counts_estimated": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "reported_cost_usd": {
               "description": "The provider's own dollar figure for this call, when its response carried one (OpenRouter's `usage.cost`, which CAR asks for). `None` means the provider sent no figure, never that the call was free; the call is then priced from the catalog ([`billing::call_cost`]). Holds only what a provider billed: a recovered turn never adds a catalog estimate to it (see [`Self::recovered_cost`]). Omitted from the wire when absent.",
               "format": "double",
@@ -6081,47 +6109,134 @@
     },
     "rpc.mail.send.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "account_id": {
-          "type": "string"
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ReplyEnvelope"
         },
-        "bcc": {
-          "items": {
-            "type": "string"
+        {
+          "properties": {
+            "account_id": {
+              "type": "string"
+            },
+            "bcc": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "body": {
+              "type": "string"
+            },
+            "cc": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "draft_only": {
+              "description": "When `true`, just save the message as a draft — don't send.",
+              "type": "boolean"
+            },
+            "reply": {
+              "not": {}
+            },
+            "subject": {
+              "type": "string"
+            },
+            "to": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
           },
-          "type": "array"
-        },
-        "body": {
-          "type": "string"
-        },
-        "cc": {
-          "items": {
-            "type": "string"
+          "required": [
+            "account_id",
+            "body",
+            "subject",
+            "to"
+          ],
+          "type": "object"
+        }
+      ],
+      "definitions": {
+        "NativeReply": {
+          "additionalProperties": false,
+          "properties": {
+            "mailbox": {
+              "type": "string"
+            },
+            "message_id": {
+              "type": "string"
+            },
+            "request": {
+              "$ref": "#/definitions/SendRequest"
+            }
           },
-          "type": "array"
+          "required": [
+            "mailbox",
+            "message_id",
+            "request"
+          ],
+          "type": "object"
         },
-        "draft_only": {
-          "description": "When `true`, just save the message as a draft — don't send.",
-          "type": "boolean"
-        },
-        "subject": {
-          "type": "string"
-        },
-        "to": {
-          "items": {
-            "type": "string"
+        "ReplyEnvelope": {
+          "additionalProperties": false,
+          "properties": {
+            "reply": {
+              "$ref": "#/definitions/NativeReply"
+            }
           },
-          "type": "array"
+          "required": [
+            "reply"
+          ],
+          "type": "object"
+        },
+        "SendRequest": {
+          "properties": {
+            "account_id": {
+              "type": "string"
+            },
+            "bcc": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "body": {
+              "type": "string"
+            },
+            "cc": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "draft_only": {
+              "description": "When `true`, just save the message as a draft — don't send.",
+              "type": "boolean"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "to": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "account_id",
+            "body",
+            "subject",
+            "to"
+          ],
+          "type": "object"
         }
       },
-      "required": [
-        "account_id",
-        "body",
-        "subject",
-        "to"
-      ],
-      "title": "SendRequest",
-      "type": "object"
+      "description": "A native reply has no top-level compose fields, so older readers reject it.",
+      "title": "SendParams"
     },
     "rpc.mail.send.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -6181,6 +6296,13 @@
             "null"
           ]
         },
+        "queued": {
+          "description": "On a confirmed Mail.app send, true means only a new Outbox match, false means a new match in the sending account's Sent. Absence (including older daemons) is not evidence of Sent.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "reason": {
           "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
           "type": [
@@ -6189,7 +6311,7 @@
           ]
         },
         "sent": {
-          "description": "`true` if the message was actually sent or drafted. A Mail.app send is `true` only once it shows in the Outbox or the sending account's Sent; one CAR could not check is `false` (car#4857).",
+          "description": "Legacy success flag for sends and drafts. A Mail.app send is `true` only once it shows in the Outbox or the sending account's Sent; one CAR could not check is `false` (car#4857).",
           "type": "boolean"
         }
       },
@@ -8211,6 +8333,18 @@
     "rpc.permissions.status.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "carhost_copy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "carhost_fda": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "domain": {
           "type": "string"
         },
@@ -8224,7 +8358,7 @@
       "required": [
         "domain"
       ],
-      "title": "PermParams",
+      "title": "PermStatusParams",
       "type": "object"
     },
     "rpc.policy.register.params": {
@@ -8891,7 +9025,7 @@
           "type": "string"
         }
       },
-      "description": "The `server.schema` result. Built and serialized by [`committed_payload`].",
+      "description": "The `server.schema` result. Built and serialized by `committed_payload`.",
       "properties": {
         "car_version": {
           "description": "The release this daemon binary is, read at serve time. Deliberately not part of the digested document — see the module header.",
@@ -9555,7 +9689,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "options": {
-          "description": "Optional [`car_ffi_common::voice::TtsStreamOptions`] as a raw JSON value (provider, voice_id, binary_frames)."
+          "description": "Optional `car_ffi_common::voice::TtsStreamOptions` as a raw JSON value (provider, voice_id, binary_frames)."
         },
         "stream_id": {
           "description": "Caller-chosen opaque id for this stream. Used both as the session_id wrapped onto each `voice.event` notification AND as the key for `voice.tts_stream.cancel`.",
@@ -9651,7 +9785,7 @@
           ]
         },
         "values": {
-          "description": "Handed-over secret values, `{ <declared name>: \"<value>\" }`. Taken as raw JSON and checked by [`handed_values`], so no parse error can quote a value back."
+          "description": "Handed-over secret values, `{ <declared name>: \"<value>\" }`. Taken as raw JSON and checked by `handed_values`, so no parse error can quote a value back."
         },
         "version": {
           "type": [

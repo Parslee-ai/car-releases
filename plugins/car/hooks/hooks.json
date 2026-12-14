@@ -116,52 +116,6 @@
         ]
       }
     ],
-    "WorktreeCreate": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-hook.sh\"",
-            "statusMessage": "CAR worktree",
-            "timeout": 700
-          }
-        ]
-      }
-    ],
-    "WorktreeRemove": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-hook.sh\"",
-            "statusMessage": "CAR worktree",
-            "timeout": 120
-          }
-        ]
-      }
-    ],
-    "StopFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "car session-signal-hook; exit 0",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "car delegate-hook; exit 0",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
     "SubagentStop": [
       {
         "hooks": [
@@ -190,26 +144,6 @@
             "type": "command",
             "command": "car session-end-hook >/dev/null 2>&1; exit 0",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "car session-signal-hook; exit 0",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "car session-permission-hook 2>/dev/null; exit 0",
-            "timeout": 7260
           }
         ]
       }

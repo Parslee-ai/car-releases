@@ -11,6 +11,33 @@ work loop composes — the session, the worktree executor, the native loop,
 contract evaluation, and PR delivery — **in the calling process**. No daemon is
 contacted and none needs to be running.
 
+### Measure CAR Coder execution
+
+Run `car sessions patterns` from a repository to see how many coding tasks
+have complete execution evidence. `--json` includes `coder_execution.window`
+for the selected dates and `first_100` for the first 100 retained tasks
+created with instrumentation, independent of the date window. The target
+is 95 fully attributed tasks. Snapshot retention applies. Older snapshots
+remain in the window, with missing fields counted as gaps.
+
+A task counts once across rounds. A failed task with known checks can have
+complete attribution. Completion requires a terminal state, positive elapsed
+time, recorded check results, a known engine and native builder responses
+covering all recorded attempts with identified routes, usage, and provider,
+local or subscription billing evidence. External execution, opaque gateway
+routes and estimates stay visible as incomplete. Local and subscription
+counts establish the source of billing only. They cannot establish hardware
+or subscription cost. Dollar subtotals in millionths cover builder responses
+only and keep provider charges separate from catalog estimates. Contract
+planning and audit calls are outside this measure.
+
+Collaboration tasks are scoped to the authenticated work context. The report
+uses the Git common directory across linked worktrees and checks exact result
+commits against first-parent history and recorded PR heads. Finishing a task,
+passing its checks and finding a commit in Git are separate observations.
+Missing Git matches may include squash merges. The report runs locally during
+collection, stays out of team sharing and is absent with `--no-collect`.
+
 ### Run the native coder in a collaboration
 
 Use an existing room where you are a member and a repository that resolves to
@@ -76,6 +103,18 @@ until the provider’s reported reset time.
 To let the room assign work to this seat, enable **Allow automatic assignment**
 in CarHost or enroll with `--offer-coding --room-member-asks on
 --max-asks-per-hour <number>`. A room member can ask CAR to select a seat.
+
+In CarHost, choose **Ask CAR Coder** above the message box in the collaboration.
+It appears when a coding agent offers a project for assignment. When more than
+one project is available, choose by agent names and the short Git root commit.
+Describe the change and how to check it, then choose **Assign task**. Everyone in
+the room can read the task. CAR selects one eligible agent for the project under
+its owner's settings. Delivery confirms the request arrived. Look for the
+agent's reply with the verified checks, local branch and commit before counting
+the work as done. If an offer disappears, assignment pauses until it returns
+or you cancel the assignment. A normal message never starts automatic routing.
+
+To request the work from the command line, run the following command.
 
 ```bash
 car code-room-ask --room <collaboration-handle> --repo /path/to/repo \
@@ -958,24 +997,33 @@ system can be starved rather than answered.
 | `--deliver <MODE>` | `pr` \| `branch` \| `none`. Defaults to `pr` with a target branch, else `branch`. Pull-request delivery selects GitHub for `github.com` origins and Azure DevOps for `dev.azure.com`, `ssh.dev.azure.com`, and `*.visualstudio.com` origins. GitHub requires an authenticated `gh` CLI; Azure DevOps requires the `azure-devops` extension for `az` plus `az login` or `AZURE_DEVOPS_EXT_PAT`. Set `CAR_CODER_FORGE=github` or `CAR_CODER_FORGE=azure-devops` for a self-hosted or otherwise unrecognized origin; an unknown origin fails before the delivery commit or push and names that override. GitLab, Bitbucket, and other forges are not supported. Use `branch` when an external orchestrator will open the review artifact. `branch` publishes a clean worktree whose HEAD is ahead of the base as a re-delivery, the same as `pr`; it fails only when the base already contains HEAD. |
 | `--model <ID>` | Pin the inference model. The pin governs every contract-derivation lane, and an unparseable-reply retry re-asks that model instead of rotating away from it. |
 | `--auditor-model <ID>` | Pin the independent audit model for this run. The configured selection applies when this flag is omitted. |
-| `--max-iterations <N>` | Optional explicit operator cap on contract-evaluation rounds. The default is unbounded (`default_max_iterations` unset or `0` in `~/.car/coder.toml`). Exhaustion is persisted as `failure_kind: "budget_exhausted"` and names the used iterations and cap. |
+| `--max-iterations <N>` | Cap on contract-evaluation rounds per native loop invocation. Zero selects 30 rounds. Omitting the flag uses `default_max_iterations` from `~/.car/coder.toml`, then zero. Exhaustion is persisted as `failure_kind: "budget_exhausted"` and names the used iterations and cap. |
 | `--max-session-wall-secs <N>` | Optional explicit operator cap on the baseline, loop, runtime re-run, and independent verification (a verifier still running at the cap is stopped). The default is unbounded (`max_session_wall_secs` unset or `0`). Exhaustion is persisted as `failure_kind: "budget_exhausted"` and names elapsed time and cap. |
 | `--max-check-timeout-secs <N>` | Optional explicit operator ceiling for **one** contract check. The default is unbounded (`max_check_timeout_secs` unset). A check that reaches the cap is killed and judged red. The model's own `shell` tool keeps its separate ceiling regardless. |
 | `--silence-window-secs <N>` | Stop the run when nothing makes progress for this many seconds. Default `900`; `0` disables it; a value from `1` to `29` is raised to the `30` second floor with a warning, because sandboxed start-up can take about 5 s under load. A silent check is killed and judged red. A silent session ends `stalled`; an external or foreman CLI that streams output for one window without changing its pinned worktree ends `no_progress`. Streamed lines alone are not progress. |
 | `--workspace-dir <PATH>` | Stable per-goal workspace. Reused when it is already a worktree of this repo. |
-| `--keep-workspace` | Keep the workspace on any non-zero exit, and on a green `--deliver none` run. A deadline-starved post-loop gate is always retained because the loop already verified that tree green; a stalled run is always retained for diagnosis. |
+| `--keep-workspace` | Keep the workspace on any non-zero exit, and on a green `--deliver none` run. A deadline-starved post-loop gate is always retained because the loop already verified that tree green; a stalled run is always retained for diagnosis. Native no-progress and iteration stops retain worktrees containing unfinished changes even without this flag. |
 | `--transcript <PATH>` | Mirror the JSONL stream to a file. A path that cannot be created or opened is a `config_error` refusal before any spend — never a silent downgrade to no transcript. |
 | `--json` | Emit the JSONL stream on stdout, one compact object per line. |
 | `--local-only` | Run on local models only, for a caller nobody is watching. Every remote dispatch is refused (`remote_in_local_only_scope`, and `remote_in_local_worker` from the restricted engine), routing chooses among on-device models, and `auditor_model = "auto"` picks the largest local text model from a vendor other than the builder's. Nothing is spent. |
 
-The three cap flags and their config keys are opt-in operator policy; none has a
-finite default. External-agent invocations likewise have no default wall-clock
+The session and check clocks have no finite default. External-agent invocations likewise have no default wall-clock
 stop; the silence watchdog and no-progress rule govern them unless an explicit
 session cap supplies the remaining timeout. An explicit cap remains
 authoritative. Separately,
 `no_progress_turn_limit` defaults to `30`: that many agent turns whose actions
-change nothing ends the run with `failure_kind: "no_progress"`. Set it to `0`
-to disable the native-loop rule. External and foreman engines instead compare
+change nothing trigger grading. If checks remain red, the run ends with
+`failure_kind: "no_progress"`. Set the limit to `0`
+to disable this turn limit. The native iteration cap and repeated-failure
+guard still apply. An unchanged candidate that fails identically for three
+rounds without successful tools or six rounds even with successful tools
+ends as `no_progress`. If the build governor refused every failing check,
+the stop reports `infra_setup` instead. Both stops retain unfinished work
+for review. The guard compares failing names, commands, exit codes
+and output tails after grading. Timeouts, missing exits and unknown worktree
+states break the streak, as does new operator guidance. Within a round, 30
+tool turns with unknown worktree state force grading. A confirmed new state
+resets that counter. External and foreman engines instead compare
 the worker's Git status-plus-diff fingerprint at most every five seconds. A
 streamed line does not count as progress; a worktree change does. Output inside
 the silence window that just elapsed ends `no_progress`; no output inside that
@@ -1036,7 +1084,7 @@ descendant process still held its output open.
 | Code | Meaning | What an orchestrator should do |
 |---|---|---|
 | `0` | Contract green and delivery succeeded (or `--deliver none`), **or** the session correctly concluded no code should change. | Progress. Read `status` to tell the two apart: `delivered` shipped a diff, `reported` shipped a conclusion. Do not retry either. |
-| `1` | Work not done: the contract stayed red, an explicit operator cap was exhausted, the session stalled, or the no-progress rule fired. | Read the terminal class and persisted `failure_kind`. A `stalled` run keeps its workspace for diagnosis; `budget_exhausted` names usage and cap; `no_progress` names either the native unchanged-turn limit or the external unchanged-chatter window. |
+| `1` | Work not done: the contract stayed red, a cap was exhausted, the session stalled, or the no-progress rule fired. | Read the terminal class and persisted `failure_kind`. A `stalled` run keeps its workspace for diagnosis; `budget_exhausted` names usage and cap; `no_progress` names either the native turn or repeated-failure limit or the external unchanged-chatter window. |
 | `2` | Retriable infrastructure, **or** an already-satisfied request. | Read `failure_class`: requeue infrastructure; do not retry `already_satisfied`. |
 | `3` | Non-retryable — bad invocation, unusable contract, missing credential, a vacuous contract, **or** a no-change finding that needs a human this command cannot reach. | Park it and quote the failure class. For `finding_needs_review`, a person reads the finding; re-running changes nothing. |
 | `130` / `143` / `129` | A prompt was interrupted — Ctrl-C, or Escape or Ctrl-D at a terminal (`130`), SIGTERM (`143`) or SIGHUP (`129`) — and the session was cancelled, with unfinished work retained. The same codes `car do` uses. | Not done and not a failure of the task: the operator or the system stopped it. Re-run only if the stop was not intended. |
@@ -1047,9 +1095,9 @@ descendant process still held its output open.
 
 | Persisted `failure_kind` | Trigger | Exit |
 |---|---|---|
-| `budget_exhausted` | An explicit iteration or session-wall operator cap is exhausted. The reason names elapsed/used and cap. | `1` |
+| `budget_exhausted` | The iteration cap or an explicit session-wall cap is exhausted. The reason names elapsed/used and cap. | `1` |
 | `stalled` | No runtime-owned progress for `silence_window_secs`, with no streamed external output during the window; the reason names the check, tool, model call, or runtime step. | `1` |
-| `no_progress` | Native: `no_progress_turn_limit` turns change nothing while work remains red. External/foreman: the silence window that just elapsed contains streamed output but no worktree fingerprint change. | `1` |
+| `no_progress` | Native: the unchanged-turn or repeated-failure limit is reached. External/foreman: the silence window that just elapsed contains streamed output but no worktree fingerprint change. | `1` |
 | `already_satisfied` | The repaired derived contract's ordinary checks all pass on untouched code. The session is `abandoned`; every passing check is named in `run_end.error`. | `2` |
 
 ## When the right answer is to change nothing
@@ -1160,6 +1208,21 @@ proceeds and delivery reports the listing failure as `stage: "pr", retriable: tr
 if it persists.
 
 ## Check evidence
+
+For an artifact verdict, the verifier must read a produced document in full
+with `read_file` before grading it `PASS`. A single read with `offset: 0`
+and `limit: 100` covers a three-line document. For a longer document, retry
+from the beginning with a limit at least as large as the reported line count,
+or omit both fields. A truncated result cannot establish a full read.
+
+The approved check must identify one changed document by a literal path.
+For example, `grep -Fx ready README.md` requires a full read of `README.md`.
+Reading a different changed file gives no credit. Pipelines, scripts and
+checks with multiple file operands leave the target unresolved. Without a
+contract, the verifier can use a single changed document only when there is
+one artifact outcome. A source file under `docs/` does not qualify by location
+alone. If the target is unresolved, grade the outcome `UNPROVEN` and specify
+the missing evidence as a manual prerequisite.
 
 Every contract evaluation writes check output beneath
 `<state dir>/<session-id>/evidence/<evaluation-n>/<check-name>/`: `stdout.txt`,
@@ -1947,7 +2010,11 @@ check command passes to the script it runs or reads itself
 it passes or reads the same way (`expected*`, `baseline*`, `*.golden`,
 `*.expected`, `*.snap`), is protected; a product
 file used the same way stays editable; non-test directories referenced inside
-scripts are ignored. Code a check feeds to an interpreter (a heredoc such as
+scripts are ignored. A file a check only syntax-checks with `bash -n`, `sh -n`,
+`zsh -n`, `dash -n` or `-o noexec` is inspected, not run, so it is classified
+like a `shellcheck` operand: a product file stays editable and a test-like one
+stays protected (car#11121). A later `+n` or `+o noexec` turns execution back
+on, so the file is then a script the check runs. Code a check feeds to an interpreter (a heredoc such as
 `python3 - <<'PY' … PY`, or `python3 -c`, `node -e`, `ruby -e`, `perl -e`;
 also `deno` and `bun`) lives in the contract, so it cannot be edited, and each
 path it names is classified by what the code does with it (car#8485). A script
@@ -2018,7 +2085,17 @@ helper treated as product and the file that runs it.
 `editable_paths` opts exact named protected files out of the overlay (directory
 names and globs do not unlock descendants), so checks run the builder's copy
 only for the files the operator named. Only the operator writes it: a model
-revision keeps the prior contract's `editable_paths`, for every source. Besides
+revision keeps the prior contract's `editable_paths`, for every source.
+CAR never adds a path itself. When the person's intent names, by exact path and
+outside a sentence that says to keep it, a file the checks protect only because
+its file name looks like a test (`scripts/lib/test_wait_bounds.py`, the
+wait-bound lint, reached through a script a check runs, a test-like operand, or
+inline code that names it), the proposal lists it under `protection_conflicts`
+with check `the request` and the exact `/editable <path>` line, and the CLI
+shows that line (car#11121). The suggestion does not block confirmation, and
+the file stays protected until a person enters the line. A file a check runs as
+its own script, and one in a test directory, test data, test configuration, a
+declared path or a protected directory, is never suggested. Besides
 a supplied contract, a person grants it at the contract review with the verbatim
 revision `/editable path [path ...]`, which no model interprets; the daemon
 accepts only exact protected file paths (refusing directories, globs, and
@@ -2380,7 +2457,21 @@ in the independent verifier's `run_check`:
   marks stay.
 - In the frozen copies (the held re-run and the verifier) the start commit is
   a rewritten commit with the same tree, so commit IDs and messages differ
-  from your checkout while diffs are the same. When your real
+  from your checkout while diffs are the same. The one tree difference is a
+  Git LFS file you did not change: where the session base holds an LFS
+  pointer and your checkout holds the object it names (same sha256 and size),
+  the start commit holds that object, so the file is not a change between
+  `start` and `delivered`, and every check reads the bytes your checkout has.
+  In a check's own repository, whose `HEAD` is the session base, CAR adds a
+  repository-local LFS clean filter that maps exactly those objects back to
+  their pointers, so `git status` and `git diff` show no change for such a
+  file, and any other bytes, such as a check rebuilding the file, show as a
+  change. A whole-tree diff against the
+  real session base in the verifier's copy (below) still shows such a file as
+  pointer against object; a diff against `start` does not. The verifier's
+  copy also holds the real session base commit, as `refs/car/source-base`,
+  so a shell probe that names it (`git diff <base> -- <path>`, `git show
+  <base>:<path>`, or its abbreviated id) resolves it as a check run does. When your real
   `origin/<base>` tip is not the start commit (a session started on a feature
   branch), a check sees the start commit there, not your tip. The check's
   repository index carries no file stat data, so its first `git status` or
@@ -2403,6 +2494,53 @@ evidence directory at all is judged from its tail. A real failure that also prin
 refused spawn stays a gate, and so does output with no failure verdict. The
 reason reads `the check sandbox refused to start a process:` followed by the
 line and the exit code.
+
+**`ps` runs inside the check sandbox** (car#11018). macOS refuses to start a
+setuid program, such as `/bin/ps`, from any sandboxed process, so a script
+that hides `ps`'s error and reads its empty output (a sweep that asks whether
+a lease holder is alive) failed at baseline and on the finished work alike.
+CAR puts an ad-hoc signed copy of `/bin/ps` without the setuid bit first on a
+sandboxed command's `PATH`, beside its other sandbox tool shims, and makes it
+again when `/bin/ps` changes. It reads only what an unprivileged program in
+the sandbox can already read. A command that names `/bin/ps` by its full path
+still gets the refusal, which the rule above covers. If `codesign` is missing
+or refuses, CAR logs a warning and `ps` stays refused.
+
+**A check no correct edit can satisfy is held, not graded** (car#11015). A
+derived check whose baseline failure is an assertion its own inline Python
+script raised before printing anything else (one traceback, every frame in
+`<stdin>` or `<string>`, ending in `AssertionError`) goes to one model review
+before the contract review, in preparation and after a `coder.revise_contract`
+re-baseline. The review sees the check's command, its output, the script line
+that failed, and the lines of the files the command names that share its
+identifiers. It answers, per check, whether some edit that correctly makes the
+requested change could make it pass. A check it answers no for, with a
+reason, is held under Not verified with the reason `its check fails at the
+start commit for a reason no edit that makes the requested change can remove`
+followed by the review's reason, and runs again on the finished work like an
+environment hold: it gates the delivery only if it passes there. Typical cases
+are an assertion about the start commit itself (`git show <commit>:<path>`)
+and a pattern that omits syntax the code needs (`label ==` where the code has
+`*label ==`). Every other failure keeps gating: a test runner's failure, a
+traceback from a repository file, a non-assertion exception, any output before
+the traceback, a check the review answers yes or unsure for, a reply that does
+not parse, and the operator's verbatim `/check` commands. Supplied contracts
+are never reviewed. A hold never leaves the contract with nothing to turn from
+red to green: when every check that fails at the start commit is one the review
+answered no for, those checks keep gating, and the contract description ends
+with `CHECKS NO EDIT CAN PASS —` naming each with the review's reason, so the
+person revises or drops them at the contract review.
+
+**An answer to the coder never changes a check** (car#11015). The contract is
+fixed while the task runs. Every `ask_user` question shows the person "Your
+answer guides the coder. It does not change this task's checks: they stay as
+you confirmed them.", and the answer reaches the model with a note that no
+check changed and that a check no correct edit can satisfy is reported with
+`report_blocked`, naming the check and the correction it needs. A question
+that names a protected file shows the `/editable <path>` answer instead, with
+a line saying that `/editable` keeps every check's command and expectation and
+that the checks then run the coder's copy of the files it names. After such a
+grant the model hears exactly that, with no `report_blocked` advice.
 
 A plain-English revision is drafted with each current check's baseline result as
 data: its name, whether it passed before any change, its exit code, and the

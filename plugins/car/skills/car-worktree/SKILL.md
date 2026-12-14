@@ -138,7 +138,8 @@ A lease belongs to an owner and lives as long as a holder process.
   work (car#9729). The CAR policy hook therefore refuses a subagent's
   `car worktree acquire` until it names its own owner:
   `WT_POOL_OWNER=<session>/agent-<id> car worktree acquire <branch>`. The
-  refusal gives the exact string. Set it on the acquire itself, or `export`
+  same rule covers `wt-pool.sh acquire`, which leases from the same pool
+  (car#11353). The refusal gives the exact string. Set it on the acquire itself, or `export`
   it earlier in the same command line. An acquire behind a wrapper such as
   `sudo`, `timeout`, `bash -c`, `eval` or `xargs` is refused, because the hook
   cannot confirm which owner that acquire gets. The parent's `acquire` of that branch is

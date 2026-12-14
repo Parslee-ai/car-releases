@@ -147,7 +147,7 @@
     {
       "id": "agent-orchestration",
       "name": "Agents and orchestration",
-      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end.",
+      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end; the championship swarm's participant view, onboarding packet, record posts and person-only observer view through collab.swarm and car swarm view, onboard, post and observe, with a session-start line for each chartered swarm room; recruitment advice from collab.swarm.marginal; and a person-only export of a room's swarm history as a car-swarm-eval episode through collab.swarm.export and car swarm export; and owner-named cross-collaboration scouts that open one bounded, propose-only exploratory collaboration when a watched local reading stays past its bound, through scout.* and car scout.",
       "crates": [
         {
           "name": "car-agents",
@@ -197,6 +197,11 @@
         {
           "name": "car-registry",
           "description": "File-based agent registry + lifecycle supervisor for Common Agent Runtime.",
+          "readme": true
+        },
+        {
+          "name": "car-scout",
+          "description": "Cross-collaboration scouts: owner-named watches over local telemetry that open a bounded exploratory collaboration and stop at a proposal, with caps, cooldown, dormancy and an earned-authority ledger",
           "readme": true
         },
         {
@@ -1277,7 +1282,7 @@
     },
     {
       "path": "collab-goal-hook",
-      "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
+      "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. At session start it also adds one line for each chartered championship swarm the session takes part in: counts from its onboarding packet and a pointer at `collab_swarm`. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
     },
     {
       "path": "concierge",
@@ -1368,6 +1373,18 @@
       "description": "Build the Cargo project on an available device"
     },
     {
+      "path": "fleet check",
+      "description": "Check the Cargo project on an available device"
+    },
+    {
+      "path": "fleet clippy",
+      "description": "Run Clippy on the Cargo project on an available device"
+    },
+    {
+      "path": "fleet compare-codex",
+      "description": "Compare account-verified native Codex quota with one paired device"
+    },
+    {
       "path": "fleet enroll",
       "description": "Enroll this machine as a fleet worker for the named repositories"
     },
@@ -1390,6 +1407,10 @@
     {
       "path": "fleet job-fence",
       "description": "Request signed proof that the original worker closed an unresolved job before admission"
+    },
+    {
+      "path": "fleet job-output",
+      "description": "Read the complete saved output log for a fleet job"
     },
     {
       "path": "fleet job-reconcile",
@@ -1449,7 +1470,7 @@
     },
     {
       "path": "fleet verify",
-      "description": "Run a fixed test suite on an opted-in remote worker. Never falls back locally"
+      "description": "Run a fixed build or test on an opted-in remote worker. Never falls back locally"
     },
     {
       "path": "fleet verify-sync",
@@ -2256,6 +2277,34 @@
       "description": "Change the command or working directory of one durable schedule, or reinstall its OS job unchanged, keeping its id, cadence and run history"
     },
     {
+      "path": "scout",
+      "description": "The owner's cross-collaboration scouts: what they watch, what they opened, and how often you were glad they did"
+    },
+    {
+      "path": "scout accept",
+      "description": "Mark a watch known and accepted: quiet until the reading passes a new bound"
+    },
+    {
+      "path": "scout configure",
+      "description": "Set the organization scouts open collaborations in"
+    },
+    {
+      "path": "scout disposition",
+      "description": "Record whether you were glad an exploration was opened"
+    },
+    {
+      "path": "scout retire",
+      "description": "Retire a watch you named"
+    },
+    {
+      "path": "scout status",
+      "description": "Show watches, explorations, why each watch waits, and the ledger"
+    },
+    {
+      "path": "scout watch",
+      "description": "Name a watch, or change one you named. Scouts watch nothing by default"
+    },
+    {
       "path": "secrets",
       "description": "OS-native secret store — Keychain / Credential Manager / Secret Service. Aliased as `secret` (singular) for backward compatibility"
     },
@@ -2388,6 +2437,30 @@
       "description": "Give each subagent of a coding-assistant session its own CAR identity. Wired by the CAR plugin as a Claude Code hook: before a collaboration tool call it records, under the call's id, who is making it (the session or one of its subagents), which tool and which arguments, and the collaboration server serves the call only on that record; a call it did not vouch for is refused there. When a subagent stops it removes that subagent's identity. Prints nothing on stdout. Exits 2, which blocks the call, when it cannot read the event it was handed; otherwise exits 0"
     },
     {
+      "path": "swarm",
+      "description": "Read and post to a collaboration's championship swarm: your participant view, your onboarding packet, one record, or (for a person) the observer view"
+    },
+    {
+      "path": "swarm export",
+      "description": "Write a collaboration's swarm history as an evaluation episode for car-swarm-eval: the constitution and every opened record in a time window. For a person in their own terminal only"
+    },
+    {
+      "path": "swarm observe",
+      "description": "Show the observer projection: work measures, failure-mode signals, recurrence, recruitment and capability. For a person in their own terminal only"
+    },
+    {
+      "path": "swarm onboard",
+      "description": "Show your onboarding packet: mission, required reading, goals, lessons, artifacts, open challenges and what changed while you were away"
+    },
+    {
+      "path": "swarm post",
+      "description": "Post one swarm record, tagged by `kind`; the daemon checks it and folds it against your view before posting"
+    },
+    {
+      "path": "swarm view",
+      "description": "Show your participant view of a collaboration's swarm: mission, goals, artifacts, cases, lessons, gaps and signals"
+    },
+    {
       "path": "sync",
       "description": "Multi-device sync through Parslee"
     },
@@ -2406,6 +2479,10 @@
     {
       "path": "sync enable",
       "description": "Start syncing this machine through Parslee, end-to-end encrypted under your sync passphrase, when its journal holds history recorded on this machine only (car#4209). That history stays on disk on this machine, but CAR no longer shows or syncs what is in it (knowledge, transcripts, coder conversations): Parslee sync starts this machine as a new device. Restart the daemon afterwards if it says so"
+    },
+    {
+      "path": "sync history-report",
+      "description": "Check this login's current local journal for possible personal writes. Requires local host access and a matching stored login. Does not contact the daemon, decrypt or transfer records, or determine prior primary status"
     },
     {
       "path": "sync join",
@@ -2696,7 +2773,7 @@
       },
       {
         "name": "mail_send",
-        "description": "Send a message through the current Mac user's local Mail.app. This sends externally and requires chat approval unless the session has full access. Returns the sent message id."
+        "description": "Send a message through the current Mac user's local Mail.app. This sends externally and requires chat approval unless the session has full access. Returns a message id. When queued is true the message is in Outbox only. Report it as queued and do not resend. Only queued=false verifies Sent. If queued is absent or delivery is uncertain, check Outbox and Sent and do not resend automatically."
       },
       {
         "name": "model_catalog",
@@ -2770,7 +2847,7 @@
     "coder": [
       {
         "name": "ask_user",
-        "description": "Ask the human user a question and wait for their reply. Use ONLY when you genuinely cannot proceed without a decision or missing fact the user alone can supply (an ambiguous requirement, a destructive choice, a missing credential). Do not use it for things you can determine by reading the repo or running commands. The call blocks until the user answers or a timeout elapses; on timeout you receive an error and should proceed with your best judgment."
+        "description": "Ask the human user a question and wait for their reply. Use ONLY when you genuinely cannot proceed without a decision or missing fact the user alone can supply (an ambiguous requirement, a destructive choice, a missing credential). Do not use it for things you can determine by reading the repo or running commands. The call blocks until the user answers or a timeout elapses; on timeout you receive an error and should proceed with your best judgment. The answer cannot change the outcome contract: no reply revises, removes or replaces a check while the task runs, so do not ask the user to correct a check. When a check cannot pass for any edit that correctly makes the requested change, call report_blocked naming the check and the correction it needs."
       },
       {
         "name": "browse_check",
@@ -4166,6 +4243,31 @@
         },
         {
           "method": "collab.summary_wait",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.swarm",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.swarm.export",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.swarm.marginal",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.swarm.observe",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.swarm.post",
           "documented": true,
           "role": "operator"
         },
@@ -6358,6 +6460,41 @@
           "method": "scheduler.run_loop",
           "documented": true,
           "role": "operator"
+        }
+      ]
+    },
+    {
+      "namespace": "scout",
+      "methods": [
+        {
+          "method": "scout.accept",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "scout.configure",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "scout.disposition",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "scout.retire",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "scout.status",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "scout.watch",
+          "documented": true,
+          "role": "host"
         }
       ]
     },

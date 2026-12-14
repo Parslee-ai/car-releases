@@ -1428,6 +1428,21 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.summary_wait` (operator). */
   collabSummaryWait(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.swarm` (operator). */
+  collabSwarm(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.swarm.export` (operator). */
+  collabSwarmExport(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.swarm.marginal` (operator). */
+  collabSwarmMarginal(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.swarm.observe` (operator). */
+  collabSwarmObserve(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.swarm.post` (operator). */
+  collabSwarmPost(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.wait` (operator). */
   collabWait(paramsJson: string): Promise<string>;
 
@@ -4375,7 +4390,9 @@ export class CarRuntime {
    *
    * Script shape: `{operations: [{op:"navigate",url:"..."}, {op:"observe"}, ...]}`
    * Supported ops: navigate, observe (`full_text: true` adds the page's
-   * uncut text, cross-site frames included), click, type, set_files
+   * uncut text, cross-site frames included; `elements: true` adds
+   * `elements`, one `{id, role, name, bounds, center, states, interactable}`
+   * per observed element, never a field's value), click, type, set_files
    * (absolute paths, read by the process running the browser;
    * `via_chooser: true` attaches through the file dialog the target opens),
    * select_option, set_checked, read_form (password values are always null),
@@ -4823,14 +4840,17 @@ export class CarRuntime {
    * Send or draft mail. `sendRequestJson` is `{account_id, to, cc?, bcc?,
    * subject, body, draft_only?}`; `draft_only: true` saves a draft in
    * `account_id`'s Drafts instead of sending. Returns JSON `{available,
-   * backend, reason?, sent, message_id, delivery?}`: `sent: false` with a `reason`
+   * backend, reason?, sent, message_id, delivery?, queued?}`: `sent: false` with a `reason`
    * (e.g. `sender_override_failed: …` or `drafts_unavailable: …`, saying
    * what to change in Mail's account settings) when Mail will not use
    * `account_id`'s address, or (for a draft) reports that account turned off
    * or lists Drafts mailboxes for other accounts but none for it — nothing
    * is sent or drafted from another account. On Mail.app a send Mail accepts
    * is confirmed only once it shows up in the Outbox or Sent (`sent: true`,
-   * `delivery: "confirmed"`); if Sent was read and it never did, `sent:
+   * `delivery: "confirmed"`). A confirmed result with `queued: true` matched
+   * only Outbox. With `queued: false` it matched Sent. Older daemons omit
+   * this field, leaving the location unknown. If neither matched and Sent
+   * was readable, `sent:
    * false`, `delivery: "unconfirmed"` and a `send_unconfirmed:` reason (it
    * may still go out: check Outbox and Sent before sending it again); if Sent
    * could not be read, or Mail did not say which account sent it, `sent:
@@ -5587,6 +5607,24 @@ export class HostClient {
 
   /** Generated host wrapper for `permission.set_tier`. */
   permissionSetTier(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.accept`. */
+  scoutAccept(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.configure`. */
+  scoutConfigure(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.disposition`. */
+  scoutDisposition(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.retire`. */
+  scoutRetire(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.status`. */
+  scoutStatus(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `scout.watch`. */
+  scoutWatch(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `session.clear_halt`. */
   sessionClearHalt(paramsJson: string): Promise<string>;
@@ -8107,6 +8145,12 @@ export function agentsHealthExternal(
  *                                      // only: scope the minted run
  *                                      // credential to these MCP tools
  *                                      // (car#4113). Ignored in-process.
+ *     "conversation_id"?: string,      // daemon's agents.invoke_external,
+ *                                      // host + stream only: continue one
+ *                                      // Claude Code session per chat.
+ *                                      // Ignored in-process.
+ *     "resume_task"?: string,          // daemon only: the request sent in
+ *                                      // place of the task on a resume.
  *     "attachments"?: [               // images attached to the prompt
  *       { "path": string,             // abs path on the daemon's fs
  *         "media_type"?: string }     // advisory; the runner derives

@@ -26,8 +26,8 @@ SCHEMAS = {
     "lattice_lane_release": ({"project":"string", "lease":"object", "items":"array"}, []),
     "lattice_wait": ({"message_id":"string", "timeout_secs":"integer", "answer_token":"string"}, ["message_id"]),
     "board_list": ({"project":"string", "state":"string", "kind":"string", "mine":"boolean", "related_to":"string", "include_closed":"boolean", "ready":"boolean", "dependency_eligible":"boolean", "limit":"integer", "cursor":"string", "lane":"string", "collaboration":"string", "person":"string", "label":"string", "text":"string", "waiting_on_me":"boolean", "stale":"boolean", "facets":"boolean"}, []),
-    "board_upsert": ({"id":"string", "create":"boolean", "project":"string", "title":"string", "kind":"string", "state":"string", "waiting_on":["string", "null"], "refs":"object", "artifact":"object", "note":["string", "null"], "description":["string", "null"], "labels":"array", "blocked_by":"array", "collaboration":"string", "version":"integer"}, []),
-    "board_transition": ({"id":"string", "state":"string", "note":["string", "null"], "waiting_on":["string", "null"], "artifact":"object", "version":"integer"}, ["id", "state"]),
+    "board_upsert": ({"id":"string", "create":"boolean", "project":"string", "title":"string", "kind":"string", "state":"string", "waiting_on":["string", "null"], "due_date":["string", "null"], "refs":"object", "artifact":"object", "note":["string", "null"], "description":["string", "null"], "labels":"array", "blocked_by":"array", "collaboration":"string", "version":"integer"}, []),
+    "board_transition": ({"id":"string", "state":"string", "note":["string", "null"], "waiting_on":["string", "null"], "due_date":["string", "null"], "artifact":"object", "version":"integer"}, ["id", "state"]),
     "board_comment": ({"id":"string", "body":"string", "review":"object"}, ["id"]),
     "board_history": ({"id":"string"}, ["id"]),
     "board_claim": ({"id":"string", "check_in_ms":"integer", "force":"boolean", "version":"integer"}, ["id"]),
@@ -63,6 +63,9 @@ SCHEMAS = {
     "collab_goal_round": ({"collaboration":"string", "criterion":"string", "client_id":"string"}, ["collaboration", "criterion"]),
     "collab_insight": ({"collaboration":"string"}, ["collaboration"]),
     "collab_goal_next": ({"collaboration":"string"}, []),
+    "collab_swarm": ({"collaboration":"string", "scopes":"array"}, ["collaboration"]),
+    "collab_swarm_marginal": ({"collaboration":"string", "task_class":"string", "team":"array", "offers":"array", "exclude":"array", "stakes":"object"}, ["collaboration", "task_class", "offers", "stakes"]),
+    "collab_swarm_post": ({"collaboration":"string", "record":"object", "client_id":"string"}, ["collaboration", "record"]),
     "collab_invitations": ({}, []),
     "collab_accept": ({"collaboration":"string"}, ["collaboration"]),
     "collab_decline": ({"collaboration":"string"}, ["collaboration"]),
@@ -87,6 +90,8 @@ BOUNDS = {
     ("collab_summary_wait", "timeout_ms"): (0, 300_000),
 }
 FIELD_CONSTRAINTS = {
+    ("board_upsert", "due_date"): {"format": "date"},
+    ("board_transition", "due_date"): {"format": "date"},
     ("peer_message", "attachment"): {
         "additionalProperties": False,
         "properties": {key: {"type": "string"} for key in ("name", "media_type", "data_base64")},
@@ -146,7 +151,7 @@ def validate_schema(tool: dict) -> None:
         raise ValueError(f"candidate {name} has an incompatible artifact shape")
     if name.startswith("board_") and name not in {"board_list", "board_history"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
-    if name in {"collab_close_asks", "collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_presence", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round"} and tool["annotations"].get("readOnlyHint") is not False:
+    if name in {"collab_close_asks", "collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_presence", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_swarm_post", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
     if name == "lattice_wait" and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError("candidate incorrectly declares reply consumption read-only")

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "car delegate-hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

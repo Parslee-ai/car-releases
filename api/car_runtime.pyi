@@ -1242,6 +1242,21 @@ class CarRuntime:
     def collab_summary_wait(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.summary_wait` (operator).
 
+    def collab_swarm(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.swarm` (operator).
+
+    def collab_swarm_export(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.swarm.export` (operator).
+
+    def collab_swarm_marginal(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.swarm.marginal` (operator).
+
+    def collab_swarm_observe(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.swarm.observe` (operator).
+
+    def collab_swarm_post(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.swarm.post` (operator).
+
     def collab_wait(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.wait` (operator).
 
@@ -4822,7 +4837,9 @@ class CarRuntime:
         """Run a JSON script of browser operations.
 
         Ops: navigate, observe (``full_text: true`` adds the page's uncut
-        text, cross-site frames included), click, type, set_files (absolute
+        text, cross-site frames included; ``elements: true`` adds
+        ``elements``, one ``{id, role, name, bounds, center, states,
+        interactable}`` per observed element, never a field's value), click, type, set_files (absolute
         paths, read by the process running the browser; ``via_chooser: true``
         attaches through the file dialog the target opens), select_option,
         set_checked, read_form (password values are always null), scroll,
@@ -5408,6 +5425,24 @@ class HostClient:
 
     def permission_set_tier(self, params_json: str) -> str: ...
     # Generated host wrapper for `permission.set_tier`.
+
+    def scout_accept(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.accept`.
+
+    def scout_configure(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.configure`.
+
+    def scout_disposition(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.disposition`.
+
+    def scout_retire(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.retire`.
+
+    def scout_status(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.status`.
+
+    def scout_watch(self, params_json: str) -> str: ...
+    # Generated host wrapper for `scout.watch`.
 
     def session_clear_halt(self, params_json: str) -> str: ...
     # Generated host wrapper for `session.clear_halt`.
@@ -7499,6 +7534,12 @@ def agents_invoke_external(
                                      # only: scope the minted run
                                      # credential to these MCP tools
                                      # (car#4113). Ignored in-process.
+        "conversation_id": str | None,  # daemon's agents.invoke_external,
+                                     # host + stream only: continue one
+                                     # Claude Code session per chat.
+                                     # Ignored in-process.
+        "resume_task": str | None,   # daemon only: the request sent in
+                                     # place of the task on a resume.
         "attachments": [             # images attached to the prompt
           {"path": str,             # abs path on the daemon's fs
            "media_type": str | None}  # advisory; runner derives from content

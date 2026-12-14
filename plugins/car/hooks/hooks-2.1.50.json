@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-hook.sh\"",
+            "statusMessage": "CAR worktree",
+            "timeout": 700
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree-hook.sh\"",
+            "statusMessage": "CAR worktree",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

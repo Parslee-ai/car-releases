@@ -10,6 +10,9 @@ No access to CAR's private source repository is required.
 
 - Install [Claude Code](https://code.claude.com/docs/en/setup) and Git. Use
   Claude Code 2.1.295 or newer for fail-closed collaboration hook startup.
+  Older releases still run every CAR hook they know: the core hook events date
+  from 2.0.12 (the oldest release checked is 2.1.77), and each newer event comes
+  in a file of its own, which an older release skips.
 - Install or update [CAR](https://github.com/Parslee-ai/car-releases/releases/latest).
   Both `car` and `car-mcp` must be on the PATH inherited by Claude Code.
   Run `car --version`, `car-mcp --help`, and `car doctor` to check them.

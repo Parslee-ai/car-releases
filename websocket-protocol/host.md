@@ -293,7 +293,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   nothing. Sends and directory reads do not end it. When no pull has failed
   for 30 minutes (CAR stopped pulling the org, say its relay certificate
   lapsed) the key moves to `unsettled`, and 24 hours after the last failure
-  it leaves both lists; a failure after that starts a new outage.
+  it leaves both lists. If failures resume before expiry, an earlier notice
+  stays unsettled until the new run qualifies for an hour or the relay
+  answers. A failure at or after expiry starts a new outage.
 - `kind: "messaging_down"` (`key: "messaging.down:<channel>"`,
   `area: "messaging"`, `channel: "slack" | "imessage"`): a messaging channel
   the person turned on cannot carry approval prompts to them (car#8924).
@@ -324,8 +326,8 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   neither list, because nothing has been tried that could fail; the one
   exception is a Slack with tokens but no channel that is already `Down`
   (say its token was refused), which is listed as down instead.
-- `kind: "board_key_missing"` (`key: "board.key_missing:<org>"`,
-  `area: "board"`, `org`, `since_ms`): this device has held no copy of the
+- `kind: "board_key_missing"` (`key: "board.key_missing:<account>:<org>"`,
+  `area: "board"`, `account`, `org`, `since_ms`): this device has held no copy of the
   current key of `org`'s shared board for at least an hour, since
   `since_ms`, so it can neither read nor write that board. Only a CAR that
   holds the key can copy it. Every running one does so by itself: it reads
@@ -334,10 +336,11 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   org's verified directory lack a copy, even when nothing on the board
   changed. A device that joined shows in that directory within half an
   hour. So the person's part is to have CAR running on such a device. A shorter wait is `unsettled`. A board open that finds
-  this device's copy ends it; a device that leaves the org keeps the row
-  until the daemon restarts. The start is kept in memory, so after a
-  daemon restart the key is in neither list until the board is next opened,
-  then `unsettled` for an hour.
+  this device's copy ends it, as does leaving the org. The row belongs to
+  `account`, the signed-in member whose certificate the board used. The
+  start is kept in memory. Until the first check after restart, the key
+  for each of that account's orgs is `unsettled`. While a membership refresh
+  is pending, the last listed account's orgs can only keep existing notices.
 - The coding assistants' CAR plugin (car#10178), read only from the record
   the release follow writes at `~/.car/doctor/assistant-plugins.json`. The
   first `car` of a new release, and the daemon at start, run that follow

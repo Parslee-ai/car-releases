@@ -1015,7 +1015,10 @@ OpenRouter credential and the same rows become available with one. A typo or
 unregistered model ID fails with the normal model-not-found error.
 Parslee-managed entries are a separate curated set of opaque product aliases,
 `parslee/openrouter/<alias>`; the alias does not expose or promise a particular
-upstream model ID.
+upstream model ID. CAR chooses the route before dispatch. Both streaming and
+buffered Parslee chat requests send the selected alias in the model field,
+including the fast, reasoning, advisor and judge routes. Unknown selectors
+and Auto fail before inference. The separate tool choice may still be automatic.
 
 The daemon exposes parallel secret methods: `secret.put {key, service?, value}`, `secret.get {key, service?}`, `secret.delete {key, service?}`, `secret.status {key, service?}`, `secret.available → {available}`.
 The daemon-owned OpenRouter OAuth account is deliberately not a generic secret:
@@ -7485,7 +7488,7 @@ car browse run form.json --handoff   # fill a form, leave it open for a person t
 car browse schema     # prints browse_schema.md
 ```
 
-`run` accepts a script string or `-` for stdin; `schema` prints the documented browse script schema. `set_files { element_id | selector, paths, via_chooser? }` attaches local files (absolute paths) to a file input, or through the file dialog a button opens; `select_option`, `set_checked` and `read_form` set and read back the rest of a form (password values are never returned); and `observe { full_text: true }` adds the page's uncut text, cross-site frames included. `--handoff` runs the script in a visible window and, if every step succeeded, returns with the window still open and nothing submitted; a failed step closes it and exits 1.
+`run` accepts a script string or `-` for stdin; `schema` prints the documented browse script schema. `set_files { element_id | selector, paths, via_chooser? }` attaches local files (absolute paths) to a file input, or through the file dialog a button opens; `select_option`, `set_checked` and `read_form` set and read back the rest of a form (password values are never returned); and `observe { full_text: true }` adds the page's uncut text, cross-site frames included; `observe { elements: true }` adds typed element records (`id`, `role`, `name`, `bounds`, `center`, `states`, `interactable`, never a field's value). `--handoff` runs the script in a visible window and, if every step succeeded, returns with the window still open and nothing submitted; a failed step closes it and exits 1.
 
 ### Secrets: `car secrets` (alias `car secret`)
 
@@ -7711,7 +7714,7 @@ await rt.infer(
 
 #### 2.7 Other CarRuntime capabilities
 
-- **Browser:** `browser_run(script_json, width?, height?, headed?, extra_args?, person_window?)` (ops: `navigate, observe {full_text?}, click, type, set_files {via_chooser?}, select_option, set_checked, read_form, scroll, keypress, wait`), `browser_handoff` (give a `person_window` browser to a person: `{pid, url, profile_dir}`), `browser_close`.
+- **Browser:** `browser_run(script_json, width?, height?, headed?, extra_args?, person_window?)` (ops: `navigate, observe {full_text?, elements?}, click, type, set_files {via_chooser?}, select_option, set_checked, read_form, scroll, keypress, wait`), `browser_handoff` (give a `person_window` browser to a person: `{pid, url, profile_dir}`), `browser_close`.
 - **Secrets / permissions:** `secret_available`/`secret_put`/`secret_get`/`secret_delete`/`secret_status`; `permission_domains`/`permission_status`/`permission_request`/`permission_explain` (each optionally targeting `target_bundle_id`).
 - **OS-native data:** `accounts_list`/`accounts_open`, `calendar_list`/`calendar_events`, `contacts_containers`/`contacts_find`, `mail_accounts`/`mail_inbox`/`mail_mailboxes`/`mail_messages`/`mail_message_body`/`mail_move`/`mail_categorize`/`mail_send`, `messages_services`/`messages_chats`/`messages_send`, `notes_*`, `reminders_*`, `photos_albums`, `bookmarks_list`, `files_locations`, `keychain_status`. Each returns an availability envelope (`{ available, backend, reason?, ... }`). Some are cross-platform: `files_locations` (Known Folder / XDG), `keychain_status` (Keychain / Credential Manager / Secret Service), `bookmarks_list` (Safari on macOS, Chromium — Chrome/Edge/Brave — elsewhere), and `accounts_*`/`calendar_*`/`contacts_*`/`mail_*` (EventKit/Contacts on macOS, Microsoft Graph or WinRT elsewhere). `notes_*`, `reminders_*`, and `photos_albums` are macOS-only and report `available: false` off macOS.
 - **Health:** `health_status`, `health_sleep(start_rfc3339, end_rfc3339)`, `health_workouts(...)`, `health_activity(start_ymd, end_ymd)`.

@@ -104,3 +104,19 @@ theirs alone: `collab_message` in a collaboration they are in, with `ask` set
 to their `collab_who` name, or `to` their name with `kind: "question"`; cite the
 card's id, and wait for the answer with `collab_wait`. Never send the person
 status updates, withdrawals or corrections about the ask.
+
+## When a person asks how to help
+
+Read board_list with ready=true in the selected organization. On a sealed board
+use help_now IDs and the corresponding help_request details. Respect the
+person's time, skills and resource limits. Never treat a missing estimate as
+zero. Explain the project, requester and estimate before offering the card.
+A suggestion grants no permission to claim, run code, share a machine or spend.
+Refresh and use the normal versioned board actions only with authority.
+
+To request help with approval, create open work with board_upsert, the real
+project and a concrete outcome. Include the session's real ticket, branch or
+PR reference as usual. Use one label from help:question, help:review, help:work,
+help:compute or help:inference plus minutes:20 (replace 20 with 1–480).
+Add skill:Swift when relevant. Inference alone requires a tokens: estimate
+(1–1000000000). The whole organization can read the request.

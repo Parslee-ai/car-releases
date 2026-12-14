@@ -39,8 +39,8 @@ and toolchain variables remains inherited.
 Typical flow: Build runs `coder.start` → `coder.confirm_contract` →
 `coder.approve_merge`, then `multiplayer.publish { session_id }` creates the
 item. Each later developer runs `multiplayer.start_stage { repo, item }`,
-confirms with `coder.confirm_contract { contract: <multiplayer.locked_contract> }`
-(adding checks is fine), approves the diff or accepts a no-change finding, and
+confirms the proposal, which is the item's locked contract, with
+`coder.confirm_contract { approval_digest }` (adding checks is fine), approves the diff or accepts a no-change finding, and
 runs `multiplayer.publish { session_id, item }`. Work done in a developer's own
 assistant instead of a coder session goes through `multiplayer.submit_stage`
 at any stage: with `item` for a later stage, or with `intent` + `contract` and
@@ -78,7 +78,7 @@ reviewer and never change a verdict. Rationale:
 
 #### `multiplayer.start_stage`
 - **Params**: `{ repo: string, item: string, remote?: string, engine?: string, model?: string }`.
-- **Returns**: `coder.start`'s reply (the session starts at the item's tip via `base`, with the item's intent), plus `multiplayer: { item_id, stage, locked_contract, owners }`. Confirm with `coder.confirm_contract { contract: locked_contract }`. `locked_contract` always has `allow_credentials: false`: a credential grant does not travel to the next owner, who grants it again only if they choose to.
+- **Returns**: `coder.start`'s reply (the session starts at the item's tip via `base`, with the item's intent), plus `multiplayer: { item_id, stage, locked_contract, owners }`. The stage inherits the locked checks. Admission starts without grants and can withhold checks that need network or credential access. The public lock has `allow_credentials` cleared. The server retains the original limit for confirmation. A person using `car mp take` or `car board` reviews held commands, reasons and declared names before confirming with the proposal digest and `held_check_approvals` as described in [coder.confirm_contract](coder.md#coderconfirm_contract). Partly protected lines require separate acceptance. Unattended confirmation cannot approve held checks. A refusal leaves the session at the contract gate. Publishing requires every locked check and cannot increase the original credential limit. A fresh review is required at each stage. A client cannot ask `coder.start` for this source: `contract_source` accepts only `supplied` and `derived`.
 - Fetches the item and refuses when the caller already owns a stage. The same checks run again at `publish`, which is the one that counts.
 
 #### `multiplayer.submit_stage`

@@ -38,6 +38,12 @@ car do --resume <run-id>
 car do --resume <run-id> "the original goal"
 ```
 
+If an automatic free route gives way to another no-charge model before the
+first answer, the next checkpoint records the model that answered. Resume
+uses that model without reopening the fallback list or authorizing a paid
+route. A failed attempt alone does not change the saved model. An explicit
+model selection still overrides the checkpoint.
+
 An omitted goal is restored from the checkpoint. A different goal, a different
 working repository, or a changed model-visible tool set is refused before
 inference. The resumed loop keeps the same run id, prior tool receipts, task list, and
@@ -106,13 +112,18 @@ tools:
    Claude subscription is never used.
 4. Paid Parslee inference (`parslee/advisor`), only after a person allows it.
 
-The chosen model is pinned for the whole run: no turn is answered by a
-substitute, and a run that started on a no-charge route never moves to a paid
-one. A free route that runs out of quota mid-run ends the run with that reason
-(`error: "AssistantLoopFailed"` carrying the explanation) and nothing is
-charged. `status` is therefore never `"success_substituted"` for `car do`; the
-status and its `substituted_from` / `substitution_reason` fields remain in the
-`car.do/1` shape for other callers of the same document.
+Before the first answer, an automatically selected free OpenRouter route
+can yield to another eligible no-charge route after a rate limit, quota
+refusal or empty output at the token limit. A provider throttle or an
+unclassified 429 leaves other free models eligible. A confirmed platform
+free window or CAR's shared quota or minute refusal skips the remaining
+OpenRouter free models. An included subscription can answer if it was in
+the original eligible list. A no-charge run never escalates to paid inference.
+
+Explicit model selections stay pinned. Once a model answers, the run stays
+on that model. A mid-run free quota refusal ends the run with
+`AssistantLoopFailed`. The `success_substituted` status and substitution
+fields remain in the shared document schema for other callers.
 
 **Paid inference needs a person.** When only the paid route can run the task,
 `car do` checks the standing setting for the run's work context. `car paid-inference

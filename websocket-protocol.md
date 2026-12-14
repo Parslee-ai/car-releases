@@ -342,6 +342,21 @@ before it adopts any state or listens, so it can neither overwrite the token
 file nor end the primary's running work during its own boot. Run an isolated
 secondary daemon with its own `CAR_HOME`, as above.
 
+**Would another build start here?** `car-server --startup-check` answers
+without stopping the daemon that holds the root. It copies the durable run
+state (`journals/`, `runs/`, the `proposal-*` folders and `config.toml`) into a
+private temporary folder, runs the run-state reconciliation a start runs before
+it listens on that copy, prints one JSON line such as
+`{"version":"0.74.0","build":"20261213-abcdef0","result":"fail","reason":"…"}`,
+and exits 0 when it would start, 1 when it would stop with that error, and 3
+when the check could not run. It takes no lock and writes nothing under the
+state root. It does not check ports, credentials or the rest of startup. A
+build older than the flag exits 2 with a usage error. On macOS, `car doctor`
+runs this check with CarHost's installed `car-server` whenever the running
+daemon is not CarHost's own release build (a debug build, or one started from a
+checkout), and prints whether CarHost's build would start, its version, build
+and signer. It never stops or replaces the running daemon.
+
 The lock is a local advisory file lock, so it only excludes daemons that see
 the same lock. It does not exclude a daemon on another host sharing the same
 `CAR_HOME`, and it does not hold on a network share mounted without working
@@ -485,7 +500,16 @@ with `CAR_HANDLER_TIMEOUT`). Reads (`.list`, `.get`, `.query`, `.count`),
 take a short 180-second deadline instead, so a stalled acknowledgement or
 conversation read answers `-32004` in minutes rather than holding its caller
 for half an hour (car#6734, car#6898); acknowledging is idempotent, so
-retrying after `-32004` is safe. Silence-supervised coder work is exempt:
+retrying after `-32004` is safe. Communication reads take 25 seconds, under
+the daemon client's 30-second read limit, so the caller is told the read did
+not finish instead of giving up with an unknown outcome (car#10816): `collab.list`,
+`agents.peers`, `board.list`, `collab.conversation` without `mark_read`, and
+`lattice.inbox` without `ack` or `consume`. The `-32004` message names what was
+not read, for example `collab.list stopped after 25s without reading your
+collaborations. It was only a read and changed nothing, so it is safe to try
+again.` A call that marks anything read keeps its longer deadline. A client
+that raised its own read limit with `CAR_DAEMON_TIMEOUT` still gets this answer
+at 25 seconds. Silence-supervised coder work is exempt:
 `coder.start`, `coder.confirm_contract`, `coder.refresh_review`,
 `coder.revise_contract`, and `coder.approve_merge` have no request wall-clock
 budget once their live session exists. Their liveness is owned by the session's
@@ -1416,6 +1440,7 @@ behavior. This section is long — for a compact map of every method with deep l
 - [machine](websocket-protocol/machine.md#machine) <!-- ws-protocol:include -->
 - [channels](websocket-protocol/channels.md#channels) <!-- ws-protocol:include -->
 - [intake](websocket-protocol/intake.md#intake) <!-- ws-protocol:include -->
+- [scout](websocket-protocol/scout.md#scout) <!-- ws-protocol:include -->
 - [coder](websocket-protocol/coder.md#coder) <!-- ws-protocol:include -->
 - [declagents](websocket-protocol/declagents.md#declagents) <!-- ws-protocol:include -->
 - [voice](websocket-protocol/voice.md#voice) <!-- ws-protocol:include -->

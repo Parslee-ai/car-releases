@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostModelSwitch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CAR_HOOK_HOST=claude car session-signal-hook; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -294,13 +294,15 @@ Stateful capabilities — proposal execution, multi-agent — are intentionally 
 
 ## Install
 
-> **The stdio binary is not currently distributed.** CI builds
-> `car-server`, `car`, `car-host`, and `car-memgine-eval`; the `car-mcp-server`
-> package is not in that list, so it is in no release archive, no `.pkg`, and
-> no `.exe` installer. This page previously said it shipped with every release.
-> It does not, and never has. Tracked in car#972.
+`car-mcp` ships with current CAR releases alongside `car` and `car-server` (for
+example, `/usr/local/bin/car-mcp` on macOS). You can check your installed
+binary with:
 
-Until it ships, build it from a checkout:
+```bash
+car-mcp --version
+```
+
+If you are building from a source checkout:
 
 ```bash
 cd car-rs && cargo build --release -p car-mcp-server
@@ -339,6 +341,21 @@ Restart Claude Desktop. The CAR tools appear in the model's tool list automatica
   }
 }
 ```
+
+## Collaboration tools in Claude Desktop and Cursor
+
+Plain `car-mcp` exposes the 17 stateless memory, verification, skill, and policy
+tools listed above.
+
+Passing `--collaboration` starts CAR's collaboration tool set, which requires an
+enrolled agent identity: when `CAR_AGENT_ID` is unset, `car-mcp --collaboration`
+calls `self_enroll()` against the parent process registry (`AssistantKind`).
+Because neither Claude Desktop (`Claude.app`) nor Cursor is in `AssistantKind`,
+adding `car-mcp --collaboration` in `claude_desktop_config.json` or
+`~/.cursor/mcp.json` without an explicit `CAR_AGENT_ID` fails self-enrollment
+at startup. Use plain `car-mcp` for stateless CAR tools in those clients, or
+run a supported coding assistant (`Claude Code`, `Codex CLI`, `Antigravity`,
+`Grok`, `Muse`, or `Kiro`) for collaboration rooms, work board, and peer mail.
 
 ## Memory persistence across sessions
 

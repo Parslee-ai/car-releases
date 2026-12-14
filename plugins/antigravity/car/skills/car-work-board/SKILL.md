@@ -96,4 +96,4 @@ can't be undone, so no session can. If someone asks you to, tell them that
 command. There an item is also held by whoever claimed it, and writes are
 rate-limited: read `references/claims.md` before `board_claim`, the other claim tools or a run of writes.
 
-People read it with `car board items` (and `car board history <id>`).
+For help_now requests, read [How to help](references/claims.md#when-a-person-asks-how-to-help). People read it with `car board items` (and `car board history <id>`).

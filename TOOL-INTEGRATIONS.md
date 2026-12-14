@@ -18,24 +18,37 @@ login; retrieving these public files does not require a private GitHub account.
 Windows shell hooks require the shell environment supported by the host tool;
 these setup instructions have not been verified on Windows.
 
-| Tool | Distribution | Limits |
-|---|---|---|
-| Claude Code | Native marketplace and plugin | See the [Claude guide](https://car.parslee.ai/CLAUDE-CODE.md); requires 2.1.295 or newer for fail-closed collaboration startup. |
-| Codex | Native marketplace; shared CAR skills/MCP plus Codex hooks | Requires a CLI exposing `codex plugin`; hooks may require trust in `/hooks`. |
-| Antigravity | Native local-directory plugin | Requires `agy plugin`; no CAR auto-install is implied. |
-| Grok | Native marketplace and plugin | Requires `grok plugin`; idle notifications do not start turns. |
-| Muse | Native local-directory plugin | Requires `muse plugins`; hooks and MCP servers wait for approval after every update. |
-| Kiro | MCP/hook configuration, reference skills | Native discovery/schema acceptance and skill placement are not verified. |
-| Gemini CLI | Hooks configuration and MCP command | Native discovery/schema acceptance are not verified; no CAR-native extension. |
-| Cursor | Native hooks configuration only | Native discovery/schema acceptance are not verified; no CAR session enrollment or stop hold. |
-| Pi | Built-in stdio MCP setup documented for Pi 0.99.0 or later | Installed Pi 0.84.4 predates MCP support; newer-version native acceptance/enrollment not exercised. No CAR Pi hook extension. |
+<!-- BEGIN ASSISTANT_SUPPORT_TABLE -->
+| Assistant | How it attaches | Collaboration & hooks | Idle wake | Status |
+|---|---|---|---|---|
+| Claude Code | Native marketplace plugin (claude plugin marketplace add Parslee-ai/car-releases && claude plugin install car@car) | Full collaboration MCP (board, collab room, goals, peer mail, lattice); PreToolUse policy gate plus board, goal, inbox, worktree, and seat hooks (SessionEnd: yes) | Woken via async Stop/SessionStart hook (asyncRewake + peer-inbox-wait); turn starts with the bare wake line | Verified — Verified with Claude Code 2.1.346 (live collaboration, policy hooks, SessionEnd, and asyncRewake). |
+| Codex CLI | Native marketplace plugin (codex plugin marketplace add Parslee-ai/car-releases && codex plugin add car@car) plus codex.json hooks | Full collaboration MCP when launched via CAR or with plugin MCP enabled; PreToolUse policy check (shell\|apply_patch) plus SessionStart, UserPromptSubmit, PostToolUse, Stop, and SessionEnd (SessionEnd: yes) | Woken under car codex on macOS/Linux via experimental thread/queue/add app-server RPC; bare Codex, T3, or Windows car codex use hooks or the host wake bridge | Verified — Verified live car codex wake on codex-cli 0.177.1 (isolated daemon, experimental thread/queue/add) and manifest/hooks/codex.json (2026-12-13); bare Codex and Windows rely on hooks or host wake bridge. |
+| Antigravity | Native local-directory plugin (agy plugin validate/install ./plugins/antigravity/car) | Full collaboration MCP plus SessionStart, PreInvocation, PostToolUse, and Stop hooks; PreToolUse policy check across run_command, file, edit, and search tools (SessionEnd: no) | No async idle wake hook or SessionEnd hook; inbox delivers on PreInvocation, or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with agy 1.5.30 (agy plugin validate --strict) and live PreInvocation inbox delivery (2026-12-13). |
+| Grok | Native marketplace or local plugin (grok plugin install car --trust) | Full collaboration MCP with SessionStart, PostToolUse, Stop, Notification, and SessionEnd hooks; PreToolUse policy check plus SessionEnd deregistration (SessionEnd: yes) | No auto-wake (idle_prompt runs peer-inbox-hook banner only; prompt required), or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with grok 1.0.112 (grok plugin validate); Notification idle_prompt prints banner only (2026-12-13). |
+| Muse | Native local-directory plugin (muse plugins install/approve ./plugins/muse/car) | Full collaboration MCP with 12 lifecycle hooks (SessionStart, prompt, tool, Stop, SessionEnd); PreToolUse policy check plus PermissionRequest and StopFailure signals (SessionEnd: yes) | No async idle wake hook; inbox arrives on UserPromptSubmit, PostToolUse, and Stop, or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with Muse Code 1.4.28 (muse plugins validate) and active live peer session (2026-12-13). |
+| Kiro | MCP and hook JSON snippets merged into Kiro settings and hooks directory | Full collaboration MCP servers load in kiro-cli; PostToolUse checks peer inbox; PreToolUse policy gate (exit 2 blocks); skills/ contains reference files only (SessionEnd: no) | No Stop, SessionEnd, or async wake hook; idle wake only when a host wires up the wake bridge or car peer-inbox-wait --json | Partial — Verified MCP server loading with kiro-cli 3.10.2 (kiro-cli mcp list, 2026-12-13); live hook firing not exercised. |
+| Codex in ChatGPT app | Shares local Codex configuration when configured with car-mcp on this Mac | Can call configured CAR MCP tools without CAR-managed PTY wake injection; No CLI-style stop holds (SessionEnd: no) | Off by default. On macOS the CAR plugin can queue a fixed mail notice for the current saved Desktop thread with explicit opt-in. | Documented — Observed with a loaded thread on macOS and Codex CLI 0.177.1. Closed threads remain unverified. |
+| Claude Desktop | Local stdio car-mcp (or daemon HTTP /mcp) configured in claude_desktop_config.json | Stateless CAR tools (memory, verify, simulate, skills, policy_check) only; --collaboration cannot self-enroll Claude.app; No plugin lifecycle hooks (SessionEnd: no) | No idle wake or CAR session identity | Documented — Checked in car-mcp-server and AssistantKind: Claude.app cannot self-enroll without an explicit agent identity (2026-12-13). |
+| Cursor | Hooks-only snippet merged into .cursor/hooks.json (camelCase events, version 1); MCP servers edited into mcp.json (no mcp add command) | Sessions enroll as cursor-session-* through the collaboration server once configured; per-harness prefs and sync domain wired; preToolUse policy gate plus sessionStart, postToolUse, and beforeSubmitPrompt (SessionEnd: no) | No Stop hook, stop hold, or idle wake | Unverified — Config merge verified; Cursor binary was not installed on this Mac (2026-12-13). Runtime identity, enrollment, and prefs are docs-verified only (car#10335). |
+| Copilot CLI | MCP server added with `copilot mcp add` (~/.copilot/mcp-config.json); no CAR plugin | Sessions enroll as copilot-session-* through the collaboration server once configured; per-harness prefs and sync domain wired; No verified hook surface; no policy gate (SessionEnd: no) | No idle wake | Documented — MCP config paths and add command verified against GitHub docs and Copilot CLI 1.0.x references (2026-12-13); no live run yet (car#10335). |
+| Gemini CLI | Hook snippet merged into .gemini/settings.json plus manual MCP setup on newer Gemini CLIs | No native extension; locally inspected gemini 0.1.4 lacked the mcp subcommand; BeforeTool policy gate plus SessionStart, BeforeAgent, and AfterTool hooks (SessionEnd: no) | No launcher or async idle wake; idle wake only when a host wires up the wake bridge or car peer-inbox-wait --json | Partial — Checked gemini 0.1.4 on this Mac (gemini mcp --help prints root help; no mcp subcommand in 0.1.4, 2026-12-13). |
+| Pi | Versioned stdio MCP config for Pi 0.99.0 or later | Documented stdio MCP setup for Pi 0.99.0+; Pi enrollment remains unproven; No CAR Pi hook extension (SessionEnd: no) | No idle wake; idle wake only when a host wires up the wake bridge or car peer-inbox-wait --json | Unverified — Tested Pi 0.84.4 predates MCP support; Pi 0.99.0+ acceptance and enrollment not exercised. |
+| ChatGPT chat (non-Codex) | Not supported as a local coding-assistant collaboration seat | No local CAR hooks, no repo worktree binding, and no CAR session enrollment; No CAR local policy enforcement or hook lifecycle (SessionEnd: no) | No local idle wake | Unsupported — Ordinary browser and desktop ChatGPT chat sessions have no local hooks or CAR workspace enrollment. |
+<!-- END ASSISTANT_SUPPORT_TABLE -->
 
-Version observations during preparation: Claude Code 2.1.334, Codex 0.174.0,
-Antigravity 1.5.24 and Grok 1.0.70 expose the commands below. Command availability
-alone is not successful installation. Kiro/Gemini were unavailable for native
-checks. Configuration merge tests do not prove host loading, hook execution,
-MCP registration or runtime compatibility. The installed Cursor host has not
-been exercised for loading these hooks. Later/other versions may differ.
+Version observations checked on 2026-12-13: Claude Code 2.1.346, Antigravity
+1.5.30 (`agy plugin validate --strict` plus live `PreInvocation` inbox notice),
+Grok 1.0.112 (`grok plugin validate`; `Notification` `idle_prompt` prints a
+banner without waking an idle turn), Muse Code 1.4.28 (`muse plugins validate`
+and active peer session), `kiro-cli` 3.10.2 (`kiro-cli mcp list` shows `car`,
+`car-collaboration`, and `car-local-peers` loaded under `kiro_default`), and
+`gemini` 0.1.4 (`gemini mcp --help` prints root CLI help; no `mcp` subcommand
+in `0.1.4`). Codex plugin files and `hooks/codex.json` are present and valid
+in `plugins/car`, and `car codex` live wake was verified on `codex-cli` 0.177.1
+(isolated daemon, experimental `thread/queue/add`). Command or config availability alone is not end-to-end
+runtime acceptance: Cursor and Pi 0.99.0+ were not installed on this check
+machine (installed Pi 0.84.4 predates MCP), and `kiro-cli` live hook firing
+was not exercised. Later/other versions may differ.
 
 ## Claude Code
 
@@ -274,8 +287,62 @@ TARGET=.cursor/hooks.json
 
 Review/apply the candidate with `version: 1` and camelCase events. Do not point
 Cursor at `plugins/car`. Support is hooks-only: policy/board integration, no CAR
-Cursor session enrollment, no inbox stop hold and no stop hook. Actual host
-loading of this configuration remains unverified.
+Cursor session enrollment, no inbox stop hold and no stop hook. CAR's
+`AssistantKind` registry does not enroll Cursor sessions automatically, so
+adding `car-mcp --collaboration` without an explicit `CAR_AGENT_ID` will fail
+startup self-enrollment. Use plain `car-mcp` if you want stateless CAR tools in
+Cursor. Actual host loading of this hooks configuration remains unverified.
+
+## Host apps without full CAR collaboration
+
+### Codex in the ChatGPT desktop app
+
+Desktop ChatGPT sessions using Codex share your local Codex MCP configuration
+when pointed at `car-mcp`, so configured CAR MCP tools can be called from that
+UI. Desktop has no CLI-style stop hold.
+
+### Codex Desktop opt-in
+
+On macOS, the CAR plugin can notify the current saved Desktop thread when
+CAR decides it has new mail. This can start a model turn and consume quota.
+It is off by default. Ask that thread to enable CAR Desktop wake. To turn it
+off, ask the same thread to stop the listener. The opt-in lasts for this
+enrollment, with no login item or global config change.
+
+From inside the target chat, call `collaboration_status` in the current
+turn and use its own `agent_id`. From the installed plugin root, run
+`python3 -I -B scripts/codex-desktop-wake.py start --session <agent_id>`
+as a background process with its standard streams detached. Use the same
+script with `status` or `stop` instead of `start --session <agent_id>`.
+It needs Python 3.9+, CAR and Codex on PATH, the original CODEX_THREAD_ID
+and local Desktop rollout. It declines to start without a recognized status
+exchange in that rollout. Never supply another thread's ID. Duplicate
+listeners for the same thread or enrollment are refused.
+
+The listener consumes `car peer-inbox-wait --watch` for that enrollment.
+It skips existing events at startup and waits for a completed turn before
+using `codex queue` with the thread UUID and a fixed mail notice. It does
+not forward mail text, select a thread by folder or PID, or use `--resume`.
+A queued notice can wait for the Desktop host to pick it up. A queue receipt
+alone does not establish that a turn started. Automatic delivery to closed
+or unloaded threads is unverified. Check status and opt in again after a
+Desktop restart, changed enrollment or failed listener.
+
+### Claude Desktop
+
+Claude Desktop (`Claude.app`) can attach plain `car-mcp` over stdio (or CAR's
+HTTP `/mcp` endpoint) for stateless CAR tools (`memory_*`, `verify`,
+`simulate`, `equivalent`, `optimize`, `skill_*`, `policy_check`). However,
+`car-mcp --collaboration` without `CAR_AGENT_ID` attempts `self_enroll()`, and
+`AssistantKind` does not include Claude Desktop, so `--collaboration` fails
+self-enrollment there. Claude Desktop also has no CAR plugin lifecycle hooks or
+idle wake.
+
+### ChatGPT chat (non-Codex)
+
+Ordinary browser or desktop ChatGPT chat sessions are **not supported** as a
+local coding-assistant collaboration seat: they have no local CAR hooks, no repo
+worktree binding, and no CAR session enrollment.
 
 ## Pi: built-in MCP requires 0.99.0 or later
 
