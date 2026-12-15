@@ -49,6 +49,24 @@ or after the window ends, every held notice is sent and the current question is
 presented; further questions keep the one-question-at-a-time rule. A held notice
 whose send outcome is unknown is reported and not sent again.
 
+**Calendar busy.** When the owner turns on `calendar_busy_holds`
+(`messaging.config.set`, iMessage only; off by default), the daemon reads the
+owner's calendars once a minute and holds the same messages while an event on a
+calendar covers now. Only calendars in accounts the owner explicitly chose
+(`accounts.choice.set` with `calendar`) are read, and only when calendar access
+is already granted; reading never prompts. An event counts as busy only when it
+is timed (not all-day), not canceled, at most 8 hours long, and the owner's own:
+it has no attendee record for the owner, or the owner accepted it. An invite the
+owner has not accepted (pending, tentative or declined) never holds messages.
+Back-to-back or overlapping events run together, and a busy stretch ends no
+later than 12 hours after the reading. A held message's receipt reports
+`reason:"calendar_busy"`, and it goes out at the first floor tick after the busy
+stretch ends. When quiet hours and a busy stretch overlap, the later end applies
+and the receipt names that hold. A reading counts for 10 minutes and is never
+saved, so after a restart, or when the account choice is missing or empty,
+access is not granted or the read fails, presence is `unknown` and messages
+follow quiet hours alone. `emergency` messages always go out at once.
+
 Without an `idempotency_key`, identical question text and message kind from the
 same asker reuse an unexpired open, waiting, or parked topic. After a
 `delivered:false` receipt, poll `conversation.get` instead of sending again; a
@@ -79,14 +97,15 @@ allowlist, and pairing code; both channels default disabled (opt-in). An unknown
 
 #### `messaging.config.get`
 - **Params**: `{ channel?: "imessage" | "slack" }` (default `"imessage"`)
-- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean, quiet_hours?: { start: string, end: string, zone: string } }`. `quiet_hours` appears on the iMessage view when the owner has set it. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
+- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean, quiet_hours?: { start: string, end: string, zone: string }, calendar_busy_holds?: boolean, calendar_presence?: { state: "busy", until_ms: number, observed_at_ms: number } | { state: "free", observed_at_ms: number } | { state: "unknown", reason: string, observed_at_ms: number } }`. `quiet_hours` appears on the iMessage view when the owner has set it. `calendar_busy_holds` appears as `true` when the owner turned calendar-busy holds on, and `calendar_presence` is the daemon's last reading while they are on. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
 - Rejected (`-32603`) for a non-host caller when a host token is configured.
 
 #### `messaging.config.set`
-- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string, quiet_hours?: { start: string, end: string, zone: string }, clear_quiet_hours?: boolean }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
+- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string, quiet_hours?: { start: string, end: string, zone: string }, clear_quiet_hours?: boolean, calendar_busy_holds?: boolean }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
 - **Slack token provisioning** (`channel: "slack"` only): supplying BOTH `bot_token` (`xoxb-`) and `app_token` (`xapp-`) writes the bearer tokens to the OS keychain (MC-9) and persists ONLY a keychain *reference* into the config — the bearer values never land in `messaging.json` nor echo back in the response view. Provisioning runs AFTER the host-authority gate (host-only; an inbound message can never reach this surface). Supplying only one token, or `channel: "imessage"`, is ignored for provisioning (the enable/allowlist mutation still applies). This is the path the macOS host UI's "Save Slack tokens" action drives.
 - **Slack post-channel** (`channel: "slack"` only): `slack_channel` is the conversation/channel id (`C0123…` / `D024…`) the outbound approval prompt posts into. Unlike the tokens it is CONFIGURATION, not a secret — the daemon persists it IN `messaging.json` (host-gated), never the keychain. The boot path reads it from config to construct the Slack adapter with the channel to post into; without it outbound Slack posts to `channel:""` → `channel_not_found` → zero prompts. Set on the same `messaging.config.set` call as the tokens (the host UI's "Save Slack tokens" action sends all three).
 - **Quiet hours** (`channel: "imessage"` only): `quiet_hours` sets the owner's daily quiet window, `start` and `end` as `HH:MM` wall-clock times in the IANA `zone` (for example `{ "start": "23:00", "end": "06:00", "zone": "America/New_York" }`). A `start` later than `end` crosses midnight, and daylight saving time follows the zone. An unknown zone, a time that is not `HH:MM`, or `start == end` is refused. `clear_quiet_hours: true` removes the window; sending both is refused. See the quiet-hours rules above.
+- **Calendar-busy holds** (`channel: "imessage"` only): `calendar_busy_holds: true` turns them on and reads the chosen calendars at once; `false` turns them off and forgets the last reading. See the calendar-busy rules above.
 - **Returns**: the updated `MessagingConfigView` (with its `channel` key). Never carries a bearer token.
 - **Spawn-on-enable**: an OFF→ON `enabled` transition spawns that channel's watcher loop IMMEDIATELY — no daemon/app restart. (Before this, a runtime enable did nothing until car-server restarted, because the watcher was only spawned at boot.) Idempotent: enabling an already-running channel is a no-op. Disabling leaves the loop running (every tick already gates on the enabled flag, so a disabled channel does zero work). If the watcher cannot start (e.g. an unprovisioned Slack channel), the call returns an error AND persists the flag, so the host UI learns the watcher could not start.
 - The ONLY allowlist/config-mutation path. Host/local-auth gated.

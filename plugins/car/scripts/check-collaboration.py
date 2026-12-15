@@ -49,7 +49,7 @@ SCHEMAS = {
     "collab_start": ({"title":"string", "members":"array", "client_id":"string"}, ["title"]),
     "collab_invite": ({"collaboration":"string", "member":"string", "message":"string"}, ["collaboration", "member"]),
     "collab_leave": ({"collaboration":"string"}, ["collaboration"]),
-    "collab_rename": ({"collaboration":"string", "member":"string", "name":"string"}, ["collaboration", "member", "name"]),
+    "collab_rename": ({"collaboration":"string", "member":"string", "name":"string"}, ["name"]),
     "collab_remove": ({"collaboration":"string", "member":"string"}, ["collaboration", "member"]),
     "collab_summary": ({"collaboration":"string", "view":"string", "cursor":"string", "period_ms":"integer"}, ["collaboration"]),
     "collab_portfolio": ({"cursor":"string", "period_ms":"integer"}, []),
@@ -61,6 +61,7 @@ SCHEMAS = {
     "collab_goal_evidence": ({"collaboration":"string", "criterion":"string", "note":"string", "verbatim_signal":"string", "cites":"array", "commit":"string", "client_id":"string"}, ["collaboration", "criterion"]),
     "collab_goal_check_result": ({"collaboration":"string", "criterion":"string", "passed":"boolean", "fleet_job":"string", "summary":"string", "client_id":"string"}, ["collaboration", "criterion", "passed", "summary"]),
     "collab_goal_round": ({"collaboration":"string", "criterion":"string", "client_id":"string"}, ["collaboration", "criterion"]),
+    "collab_goal_deadline": ({"collaboration":"string", "action":"string", "deadline":"object", "reason":"string", "client_id":"string"}, ["collaboration", "action", "deadline", "reason"]),
     "collab_insight": ({"collaboration":"string"}, ["collaboration"]),
     "collab_goal_next": ({"collaboration":"string"}, []),
     "collab_swarm": ({"collaboration":"string", "scopes":"array"}, ["collaboration"]),
@@ -151,7 +152,7 @@ def validate_schema(tool: dict) -> None:
         raise ValueError(f"candidate {name} has an incompatible artifact shape")
     if name.startswith("board_") and name not in {"board_list", "board_history"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
-    if name in {"collab_close_asks", "collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_presence", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_swarm_post", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round"} and tool["annotations"].get("readOnlyHint") is not False:
+    if name in {"collab_close_asks", "collab_message", "collab_read", "collab_ack", "collab_wait", "collab_conversation", "collab_presence", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_accept", "collab_decline", "collab_swarm_post", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess", "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round", "collab_goal_deadline"} and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError(f"candidate incorrectly declares {name} read-only")
     if name == "lattice_wait" and tool["annotations"].get("readOnlyHint") is not False:
         raise ValueError("candidate incorrectly declares reply consumption read-only")

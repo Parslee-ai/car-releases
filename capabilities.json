@@ -1157,12 +1157,24 @@
       "description": "OS-native Calendar integration"
     },
     {
+      "path": "cal create",
+      "description": "Create one event. JSON payload on stdin: {\"calendar_id\", \"title\", \"start\", \"end\" (RFC3339), and optionally \"all_day\", \"notes\", \"location\", \"url\"}. Prints the result with the new event's id"
+    },
+    {
+      "path": "cal delete",
+      "description": "Delete one event by its id (the `id` that `car cal events` and `car cal create` print)"
+    },
+    {
       "path": "cal events",
       "description": "List events in an ISO-8601 time range"
     },
     {
       "path": "cal list",
       "description": "List visible calendars across all sources"
+    },
+    {
+      "path": "cal update",
+      "description": "Change one event. JSON payload on stdin: {\"event_id\"} plus only the fields to change (\"title\", \"start\", \"end\", \"all_day\", \"notes\", \"location\", \"url\")"
     },
     {
       "path": "capabilities",
@@ -1443,6 +1455,10 @@
     {
       "path": "fleet sessions",
       "description": "Every supervised session on this machine and on every other device signed in to your Parslee account"
+    },
+    {
+      "path": "fleet shared-openrouter-free",
+      "description": "Require shared admission for reviewed free OpenRouter chat requests on this device"
     },
     {
       "path": "fleet shared-parslee-entitlement",
@@ -2225,12 +2241,24 @@
       "description": "macOS Reminders integration"
     },
     {
+      "path": "reminders complete",
+      "description": "Mark one reminder completed by its id (the `id` that `car reminders items` and `car reminders create` print). An already completed reminder is ok"
+    },
+    {
+      "path": "reminders create",
+      "description": "Add one reminder. JSON payload on stdin: {\"list_id\", \"title\", and optionally \"due\" (RFC3339), \"all_day\" (the date as written in \"due\" is the day; \"YYYY-MM-DD\" also works), \"notes\"}. Prints {\"ok\", \"reminder\"} with the new reminder's id, or {\"ok\": false, \"reason\"}"
+    },
+    {
+      "path": "reminders delete",
+      "description": "Delete one reminder by its id"
+    },
+    {
       "path": "reminders items",
       "description": "List incomplete reminders"
     },
     {
       "path": "reminders lists",
-      "description": "List Reminders.app lists"
+      "description": "List reminder lists with their account (`source`) and whether `create` can add to them (`writable`)"
     },
     {
       "path": "replay",
@@ -2399,6 +2427,18 @@
     {
       "path": "skills list",
       "description": "List skills in a memory file"
+    },
+    {
+      "path": "spatial",
+      "description": "Discover spatial models and reconstruct 3D assets locally"
+    },
+    {
+      "path": "spatial generate",
+      "description": "Reconstruct a local image using an installed spatial model"
+    },
+    {
+      "path": "spatial list",
+      "description": "List registered spatial models, inputs, outputs and requirements"
     },
     {
       "path": "speech",
@@ -3165,6 +3205,16 @@
           "method": "accounts.bench",
           "documented": true,
           "role": "operator_only"
+        },
+        {
+          "method": "accounts.choice.get",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "accounts.choice.set",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "accounts.list",
@@ -4138,6 +4188,11 @@
         },
         {
           "method": "collab.goal.consent",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.goal.deadline",
           "documented": true,
           "role": "operator"
         },
@@ -6211,6 +6266,21 @@
     {
       "namespace": "reminders",
       "methods": [
+        {
+          "method": "reminders.complete_item",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "reminders.create_item",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "reminders.delete_item",
+          "documented": true,
+          "role": "operator"
+        },
         {
           "method": "reminders.items",
           "documented": true,

@@ -911,6 +911,121 @@ export interface SpendRefusedError extends DaemonRpcError {
   zone?: string;
 }
 
+/** Rectangle bounds of an observed browser element in viewport coordinates. */
+export interface BrowserElementBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Point in viewport coordinates (e.g. an observed element's click center). */
+export interface BrowserElementPoint {
+  x: number;
+  y: number;
+}
+
+/** Accessibility and interaction state flags of an observed browser element. */
+export interface BrowserElementStates {
+  enabled: boolean;
+  focused: boolean;
+  selected: boolean;
+  checked: boolean | null;
+  expanded: boolean | null;
+  readonly: boolean;
+  required: boolean;
+}
+
+/**
+ * One observed browser element returned by `observe { elements: true }` (and
+ * opt-in `browse_observe { elements: true }`). Never carries a field's current
+ * value; names that expose the element's field value are redacted to `null`.
+ */
+export interface BrowserElementRecord {
+  /** Element handle accepted by later `click`/`type`/form steps (e.g. `"el_3"`). */
+  id: string;
+  /** Role name used in the summary (e.g. `"button"`, `"text_input"`, `"link"`). */
+  role: string;
+  /** Accessible name when present and safe (never exposes the field's value). */
+  name: string | null;
+  bounds: BrowserElementBounds;
+  center: BrowserElementPoint;
+  states: BrowserElementStates;
+  interactable: boolean;
+}
+
+/** Per-frame text entry attached to `observe { full_text: true }`. */
+export interface BrowserObserveFrameText {
+  url: string;
+  text?: string;
+  error?: string;
+}
+
+/** Structured `data` payload of an `observe` step in `browserRun` / `browser.run`. */
+export interface BrowserObserveData {
+  url: string;
+  title: string;
+  element_count: number;
+  summary: string;
+  elements?: BrowserElementRecord[];
+  text?: string;
+  frames?: BrowserObserveFrameText[];
+}
+
+/** Viewport dimensions reported by `browse_observe`. */
+export interface BrowserViewport {
+  width: number;
+  height: number;
+}
+
+/** Direct result payload returned by the `browse_observe` tool. */
+export interface BrowserObserveToolResult {
+  url: string;
+  title: string;
+  ui_map: string;
+  screenshot_path: string;
+  screenshot_base64?: string;
+  element_count: number;
+  viewport: BrowserViewport;
+  elements?: BrowserElementRecord[];
+  text?: BrowserObserveFrameText[];
+}
+
+/** One step in a `browserRun` / `browser.run` trace. */
+export interface BrowserRunStep<TData = unknown> {
+  op: string;
+  status: 'ok' | 'error';
+  data: TData | null;
+  error: string | null;
+  duration_ms: number;
+}
+
+/** Trace returned (as JSON) by `browserRun` / `browser.run`. */
+export interface BrowserRunTrace {
+  steps: BrowserRunStep[];
+}
+
+/** Filter accepted by `findBrowserElement` and `findBrowserElements`. */
+export interface BrowserElementQuery {
+  /** Case-insensitive role match (e.g. `"button"`, `"text_input"`, `"link"`). */
+  role?: string;
+  /** Substring (default) or exact (`exact: true`) case-insensitive match, or a `RegExp`. */
+  name?: string | RegExp;
+  /** Require a trimmed case-insensitive exact match when `name` is a string (default: `false`). */
+  exact?: boolean;
+  /** Restrict results by the element's `interactable` flag when provided. */
+  interactable?: boolean;
+}
+
+/** Any value from which `observedElements` / `findBrowserElement` can read typed elements. */
+export type BrowserObserveSource =
+  | string
+  | BrowserRunTrace
+  | BrowserRunStep
+  | BrowserObserveData
+  | BrowserObserveToolResult
+  | readonly BrowserElementRecord[];
+
 /**
  * Connect options for `new CarRuntime(options?)`. With neither field set the
  * runtime connects to the default local daemon, exactly as `new CarRuntime()`.
@@ -1097,6 +1212,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `accounts.bench` (operator_only). */
   accountsBench(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `accounts.choice.get` (operator). */
+  accountsChoiceGet(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `accounts.usage` (operator_only). */
   accountsUsage(paramsJson: string): Promise<string>;
@@ -1373,6 +1491,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `collab.goal.consent` (operator). */
   collabGoalConsent(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.goal.deadline` (operator). */
+  collabGoalDeadline(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `collab.goal.evidence` (operator). */
   collabGoalEvidence(paramsJson: string): Promise<string>;
@@ -3633,9 +3754,12 @@ export class CarRuntime {
    * The ONLY allowlist/config-mutation path; host/local-auth gated.
    * `requestJson` is a `MessagingConfigSetRequest`
    * (`{ channel?, enabled?, allowlisted_handles?, add_handles?, remove_handles?,
-   * bot_token?, app_token?, slack_channel?, quiet_hours?, clear_quiet_hours? }`).
+   * bot_token?, app_token?, slack_channel?, quiet_hours?, clear_quiet_hours?,
+   * calendar_busy_holds? }`).
    * `quiet_hours` (`{ start, end, zone }`, iMessage only) sets the owner's
    * quiet window; `clear_quiet_hours: true` removes it.
+   * `calendar_busy_holds` (iMessage only) turns on or off holding owner
+   * notices while a calendar account the owner chose shows them busy.
    * `channel` is `"imessage"` | `"slack"`, default `"imessage"` when absent
    * (back-compat). For `channel: "slack"`, supplying BOTH `bot_token` (`xoxb-`)
    * and `app_token` (`xapp-`) provisions them into the OS keychain (MC-9) and
@@ -4391,8 +4515,9 @@ export class CarRuntime {
    * Script shape: `{operations: [{op:"navigate",url:"..."}, {op:"observe"}, ...]}`
    * Supported ops: navigate, observe (`full_text: true` adds the page's
    * uncut text, cross-site frames included; `elements: true` adds
-   * `elements`, one `{id, role, name, bounds, center, states, interactable}`
-   * per observed element, never a field's value), click, type, set_files
+   * `elements: BrowserElementRecord[]` — one `{id, role, name, bounds, center,
+   * states, interactable}` per observed element, never a field's value —
+   * readable via `observedElements` / `findBrowserElement`), click, type, set_files
    * (absolute paths, read by the process running the browser;
    * `via_chooser: true` attaches through the file dialog the target opens),
    * select_option, set_checked, read_form (password values are always null),
@@ -4932,12 +5057,37 @@ export class CarRuntime {
   remindersLists(): string;
 
   /**
-   * Returns JSON array of incomplete reminders.
+   * Returns JSON `{ available, backend, reason?, reminders }` of incomplete reminders, each
+   * `{ id, name, list?, list_id?, due?, completed, external_id? }`. `listIds` keeps only those
+   * lists (ids from `remindersLists`); an id that names no list is `available: false`.
    *
    * Blocks the JS event loop for the whole call; on a server or any request path use `remindersItemsAsync`.
-   * Drives the app through a JXA script, which can take seconds and is bounded at 15 s.
+   * On macOS reads through EventKit (the Reminders permission), falling back to a JXA script bounded at 15 s.
    */
-  remindersItems(limit?: number | null): string;
+  remindersItems(limit?: number | null, listIds?: Array<string> | null): string;
+
+  /**
+   * Add a reminder. `inputJson` is `{ list_id, title, due?, all_day?, notes? }` (`due` RFC3339; with
+   * `all_day` its written date is the day). Returns JSON `{ ok, reminder?, reason? }`; `ok: false` off macOS.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `remindersCreateItemAsync`.
+   */
+  remindersCreateItem(inputJson: string): string;
+
+  /**
+   * Mark a reminder completed by the id `remindersItems` returns; already completed is `ok: true`.
+   * Returns JSON `{ ok, reminder?, reason? }`.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `remindersCompleteItemAsync`.
+   */
+  remindersCompleteItem(id: string): string;
+
+  /**
+   * Delete a reminder by the id `remindersItems` returns. Returns JSON `{ ok, reason? }`.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `remindersDeleteItemAsync`.
+   */
+  remindersDeleteItem(id: string): string;
 
   /**
    * Returns JSON array of Photos.app albums.
@@ -5110,7 +5260,16 @@ export class CarRuntime {
   remindersListsAsync(): Promise<string>;
 
   /** Non-blocking `remindersItems`: same arguments and result, off the JS thread. */
-  remindersItemsAsync(limit?: number | null): Promise<string>;
+  remindersItemsAsync(limit?: number | null, listIds?: Array<string> | null): Promise<string>;
+
+  /** Non-blocking `remindersCreateItem`: same arguments and result, off the JS thread. */
+  remindersCreateItemAsync(inputJson: string): Promise<string>;
+
+  /** Non-blocking `remindersCompleteItem`: same arguments and result, off the JS thread. */
+  remindersCompleteItemAsync(id: string): Promise<string>;
+
+  /** Non-blocking `remindersDeleteItem`: same arguments and result, off the JS thread. */
+  remindersDeleteItemAsync(id: string): Promise<string>;
 
   /** Non-blocking `photosAlbums`: same arguments and result, off the JS thread. */
   photosAlbumsAsync(): Promise<string>;
@@ -5142,6 +5301,9 @@ export class CarRuntime {
 export class HostClient {
   constructor(runtime: CarRuntime);
   daemonCallHostManagement(method: string, paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `accounts.choice.set`. */
+  accountsChoiceSet(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `agent_permissions.evaluate_tool`. */
   agentPermissionsEvaluateTool(paramsJson: string): Promise<string>;
@@ -7854,8 +8016,12 @@ export function agentsHealth(): Promise<string>;
  *                                      // choose_model, the owner's set default
  *                                      // model serves the agent; omitting
  *                                      // either keeps the stored value
- *   "choose_model": false             // optional; true asks CAR to choose
+ *   "choose_model": false,            // optional; true asks CAR to choose
  *                                      // (refused beside models)
+ *   "host": "this"                    // optional; the one machine the agent
+ *                                      // may run on: "this", { id, name? },
+ *                                      // or null to unbind; omitting it keeps
+ *                                      // the stored binding (car#10034)
  * }
  * ```
  *
@@ -8289,3 +8455,31 @@ export function a2UiValidatePayload(valueJson: string): string;
 
 /** Read the daemon-compiled session brief; absent or stale output is refused. */
 export function agentsSessionBrief(id: string): Promise<string>;
+
+/**
+ * Extract strictly validated, freshly projected `BrowserElementRecord` entries
+ * from a `browserRun` trace JSON string, parsed `BrowserRunTrace`, single
+ * `observe` `BrowserRunStep`, `BrowserObserveData`, `BrowserObserveToolResult`,
+ * or element array. For a trace, inspects only the latest `observe` step: if
+ * that latest observation failed or omitted `elements`, returns `[]` instead
+ * of falling back to stale element IDs from an earlier observation.
+ */
+export function observedElements(source: BrowserObserveSource): BrowserElementRecord[];
+
+/**
+ * Find every observed element matching `query` (`role`, `name`, `exact`,
+ * `interactable`) without parsing summary text.
+ */
+export function findBrowserElements(
+  source: BrowserObserveSource,
+  query?: BrowserElementQuery,
+): BrowserElementRecord[];
+
+/**
+ * Find the first observed element matching `query` (`role`, `name`, `exact`,
+ * `interactable`) without parsing summary text.
+ */
+export function findBrowserElement(
+  source: BrowserObserveSource,
+  query?: BrowserElementQuery,
+): BrowserElementRecord | undefined;

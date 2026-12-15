@@ -7,6 +7,7 @@
 #### `calendar.list`
 - **Params**: `{}`
 - **Returns**: `{ calendars: Calendar[] }`
+- Each calendar carries `id`, `title`, `source` (the account's name), `source_id` (the account's stable id, the `id` from `accounts.list`; `null` where the platform has none), `color` and `writable`.
 
 #### `calendar.create_event`
 - **Params**: `{ calendar_id, title, start, end, all_day?, notes?, location?, url? }` — `start`/`end` are RFC3339.

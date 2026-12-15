@@ -10,7 +10,7 @@ readers to a sign-in page. This bundle intentionally excludes
 CLAUDE.md, the private repo's root README.md, and individual crate
 READMEs — see the header comment in scripts/build-llms-full.sh for why.
 
-SIZE: 3676 KB, roughly 919K tokens at ~4 chars/token — this bundle is LARGE. If your context budget is
+SIZE: 3713 KB, roughly 928K tokens at ~4 chars/token — this bundle is LARGE. If your context budget is
 tight, read llms.txt instead (a few KB) and fetch only the documents it
 names; every one of them is published individually.
 
@@ -124,17 +124,17 @@ Source: release-mirror/CLI.md
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.75.0 (2026-12-14). Every subcommand the installed binary reports is
+> 0.76.0 (2026-12-15). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 111 top-level commands, 301 nested subcommands
+> 112 top-level commands, 310 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 111 subcommands spanning several different jobs:
+`car` is one binary with 112 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -331,6 +331,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car speech`](#car-speech) | Manage CAR speech runtime, health checks, and smoke tests |
 | [`car infer`](#car-infer) | Run text generation through the inference router |
 | [`car image`](#car-image) | Generate an image with a local MLX model |
+| [`car spatial`](#car-spatial) | Discover spatial models and reconstruct 3D assets locally |
 | [`car video`](#car-video) | Generate a video with a local MLX model |
 | [`car embed`](#car-embed) | Generate embeddings for text |
 | [`car skills`](#car-skills) | Manage learned skills (SkillRL-inspired) |
@@ -3077,6 +3078,54 @@ Options:
   -h, --help                 Print help
 ```
 
+### car spatial
+
+```text
+Discover spatial models and reconstruct 3D assets locally
+
+Usage: car spatial <COMMAND>
+
+Commands:
+  list      List registered spatial models, inputs, outputs and requirements
+  generate  Reconstruct a local image using an installed spatial model
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car spatial list
+
+```text
+List registered spatial models, inputs, outputs and requirements
+
+Usage: car spatial list [OPTIONS]
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car spatial generate
+
+```text
+Reconstruct a local image using an installed spatial model
+
+Usage: car spatial generate [OPTIONS] --model <MODEL> --image <IMAGE> --output <OUTPUT> --runtime
+<RUNTIME> --weights-dir <WEIGHTS_DIR>
+
+Options:
+  -m, --model <MODEL>              Model ID from car spatial list
+      --image <IMAGE>              Local source image
+  -o, --output <OUTPUT>            New file, with extension selecting a supported format
+      --runtime <RUNTIME>          Trusted local provider environment containing bin/
+      --weights-dir <WEIGHTS_DIR>  Local directory containing the model folders listed by car
+      spatial list
+      --seed <SEED>                [default: 0]
+      --json
+  -h, --help                       Print help
+```
+
 ### car video
 
 ```text
@@ -4767,6 +4816,17 @@ Options:
       --json
           Print the run's full record as JSON on stdout instead of the answer
 
+      --allow-write <DIR>
+          Let the agent write in this folder as well as its working directory. Repeatable. Without
+          it the agent may write only in its working directory
+
+      --allow-network
+          Let the agent reach the network, which an agent that calls a remote model needs. The grant
+          reaches every host, not only its provider
+
+      --uncontained
+          Run the agent with your full permissions instead of confining it
+
   -h, --help
           Print help (see a summary with '-h')
 
@@ -4780,6 +4840,12 @@ tells the agent at once: an `_ai.parslee.car/permissionDelivery` notification, a
 state under `_meta["ai.parslee.car/permissionDelivery"]` on its answer and in --json.
 CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
 turn even when the agent did not ask, though the call may already have run.
+
+On macOS the operating system confines the agent and every process it starts: it may write only
+in its working directory and the folders you name with --allow-write, and reach the network only
+with --allow-network. A call the agent runs without asking is held to the same limits. On other
+platforms CAR cannot confine the agent yet and refuses to start it; --uncontained runs it with
+your full permissions.
 
 Exit status: 0 when every turn ended cleanly (end_turn), a replay-only load succeeded, or capability
 inspection succeeded.
@@ -6482,6 +6548,12 @@ Usage: car cal <COMMAND>
 Commands:
   list    List visible calendars across all sources
   events  List events in an ISO-8601 time range
+  create  Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end"
+  (RFC3339), and optionally "all_day", "notes", "location", "url"}. Prints the result with the new
+  event's id
+  update  Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change
+  ("title", "start", "end", "all_day", "notes", "location", "url")
+  delete  Delete one event by its id (the `id` that `car cal events` and `car cal create` print)
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -6512,6 +6584,42 @@ Options:
       --end <END>              RFC3339 / ISO-8601 end time
       --calendars <CALENDARS>  Optional comma-separated list of calendar IDs
   -h, --help                   Print help
+```
+
+#### car cal create
+
+```text
+Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end" (RFC3339), and
+optionally "all_day", "notes", "location", "url"}. Prints the result with the new event's id
+
+Usage: car cal create
+
+Options:
+  -h, --help  Print help
+```
+
+#### car cal update
+
+```text
+Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change ("title",
+"start", "end", "all_day", "notes", "location", "url")
+
+Usage: car cal update
+
+Options:
+  -h, --help  Print help
+```
+
+#### car cal delete
+
+```text
+Delete one event by its id (the `id` that `car cal events` and `car cal create` print)
+
+Usage: car cal delete --event-id <EVENT_ID>
+
+Options:
+      --event-id <EVENT_ID>  The event's id
+  -h, --help                 Print help
 ```
 
 ### car contacts
@@ -6797,9 +6905,16 @@ macOS Reminders integration
 Usage: car reminders <COMMAND>
 
 Commands:
-  lists  List Reminders.app lists
-  items  List incomplete reminders
-  help   Print this message or the help of the given subcommand(s)
+  lists     List reminder lists with their account (`source`) and whether `create` can add to them
+  (`writable`)
+  items     List incomplete reminders
+  create    Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due"
+  (RFC3339), "all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}.
+  Prints {"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"}
+  complete  Mark one reminder completed by its id (the `id` that `car reminders items` and `car
+  reminders create` print). An already completed reminder is ok
+  delete    Delete one reminder by its id
+  help      Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -6808,7 +6923,7 @@ Options:
 #### car reminders lists
 
 ```text
-List Reminders.app lists
+List reminder lists with their account (`source`) and whether `create` can add to them (`writable`)
 
 Usage: car reminders lists
 
@@ -6825,7 +6940,47 @@ Usage: car reminders items [OPTIONS]
 
 Options:
       --limit <LIMIT>  [default: 50]
+      --list <ID>      Only these lists, by the `id` that `car reminders lists` prints. Repeat the
+      flag or separate ids with commas. An id that names no list is an error, not a wider read
   -h, --help           Print help
+```
+
+#### car reminders create
+
+```text
+Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due" (RFC3339),
+"all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}. Prints
+{"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"}
+
+Usage: car reminders create
+
+Options:
+  -h, --help  Print help
+```
+
+#### car reminders complete
+
+```text
+Mark one reminder completed by its id (the `id` that `car reminders items` and `car reminders
+create` print). An already completed reminder is ok
+
+Usage: car reminders complete --id <ID>
+
+Options:
+      --id <ID>  The reminder's id
+  -h, --help     Print help
+```
+
+#### car reminders delete
+
+```text
+Delete one reminder by its id
+
+Usage: car reminders delete --id <ID>
+
+Options:
+      --id <ID>  The reminder's id
+  -h, --help     Print help
 ```
 
 ### car photos
@@ -7652,6 +7807,8 @@ Commands:
   optionally a paired Mac
   worker                      Show whether this machine takes builds, tests and coding subtasks from
   your other devices, and who last turned builds on or off
+  shared-openrouter-free      Require shared admission for reviewed free OpenRouter chat requests on
+  this device
   shared-parslee-entitlement  Set whether this device uses shared admission for Parslee inference
   enroll                      Enroll this machine as a fleet worker for the named repositories
   build                       Build the Cargo project on an available device
@@ -7765,6 +7922,20 @@ Show whether this machine takes builds, tests and coding subtasks from your othe
 last turned builds on or off
 
 Usage: car fleet worker
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet shared-openrouter-free
+
+```text
+Require shared admission for reviewed free OpenRouter chat requests on this device
+
+Usage: car fleet shared-openrouter-free <ENABLED>
+
+Arguments:
+  <ENABLED>  [possible values: true, false]
 
 Options:
   -h, --help  Print help
@@ -9034,7 +9205,7 @@ Source: release-mirror/ASSISTANT.md
 
 # Parslee Core — the `car do` assistant
 
-> Describes CAR **0.75.0**. Check yours with `car --version`; if it
+> Describes CAR **0.76.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -9571,7 +9742,7 @@ Source: release-mirror/MCP.md
 
 # CAR as an MCP server
 
-> Describes CAR **0.75.0**. Check yours with `car --version`; if it
+> Describes CAR **0.76.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 Wire CAR's graph memory, skill storage, static plan verification, and policy
@@ -11397,8 +11568,11 @@ Hidden clap commands are excluded.
 | `car browse schema` | Print the script schema and the list of supported operations |
 | `car build` | Build a runnable workflow from a natural-language goal |
 | `car cal` | OS-native Calendar integration |
+| `car cal create` | Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end" (RFC3339), and optionally "all_day", "notes", "location", "url"}. Prints the result with the new event's id |
+| `car cal delete` | Delete one event by its id (the `id` that `car cal events` and `car cal create` print) |
 | `car cal events` | List events in an ISO-8601 time range |
 | `car cal list` | List visible calendars across all sources |
+| `car cal update` | Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change ("title", "start", "end", "all_day", "notes", "location", "url") |
 | `car capabilities` | Print the deterministic CAR capability manifest |
 | `car claude` | Start Claude Code as a CAR-supervised collaboration session. Enrolls a per-session agent bound to the work context `car auth resolve` names for this directory, hands its identity to the CAR plugin's collaboration tools, runs `claude` in this terminal, and removes the agent when it exits. Arguments after `--` go to `claude`. Needs a running daemon. Launch options and the reset point come from sessions.toml (`car sessions settings --explain`); with none set, the `claude` command line is unchanged |
 | `car code` | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
@@ -11469,6 +11643,7 @@ Hidden clap commands are excluded.
 | `car fleet roster` | Read the live collaboration roster here and on the named paired devices |
 | `car fleet run` | Run one coding goal across the fleet: decompose it, place the independent subtasks on the instances that have this repository, and gate the reassembly **here** |
 | `car fleet sessions` | Every supervised session on this machine and on every other device signed in to your Parslee account |
+| `car fleet shared-openrouter-free` | Require shared admission for reviewed free OpenRouter chat requests on this device |
 | `car fleet shared-parslee-entitlement` | Set whether this device uses shared admission for Parslee inference |
 | `car fleet show` | Every agent, capability, and model across this daemon and every CAR instance it can reach |
 | `car fleet start` | Start a session on any of your devices |
@@ -11664,8 +11839,11 @@ Hidden clap commands are excluded.
 | `car registry schema` | Print the canonical registry index JSON Schema (the single source of truth, embedded in this binary) to stdout. Regenerate the registry repo's copy with: `car registry schema > schema/index.schema.json` |
 | `car registry validate` | Validate a registry directory (index.json + manifests + schema). This is the registry CI gate |
 | `car reminders` | macOS Reminders integration |
+| `car reminders complete` | Mark one reminder completed by its id (the `id` that `car reminders items` and `car reminders create` print). An already completed reminder is ok |
+| `car reminders create` | Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due" (RFC3339), "all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}. Prints {"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"} |
+| `car reminders delete` | Delete one reminder by its id |
 | `car reminders items` | List incomplete reminders |
-| `car reminders lists` | List Reminders.app lists |
+| `car reminders lists` | List reminder lists with their account (`source`) and whether `create` can add to them (`writable`) |
 | `car replay` | Replay an event journal and show reconstructed state |
 | `car report` | The daily operating report: `day` prints one day's coverage, agent execution, concurrency, human attention, verified and blocked work, overnight progress and cost per landed change, then what deserves attention today with its evidence, and scores yesterday's recommendations. Reads transcripts into the work-pattern store and the board through the running daemon; writes the store and today's recommendations, nothing else |
 | `car report day` | One day: coverage, agent execution, effective concurrency (overall and by hour), human attention, delivery (landed, and heal's attempts and pull requests, with deployed and verified live unknown where no record shows them), blocked work by cause, overnight progress and cost per landed change; then what deserves attention today (requests and board items ranked by how much blocked work each releases, Ready work for an overnight run, machine contention), each with its evidence, and how yesterday's recommendations turned out. Today's first report stores today's |
@@ -11708,6 +11886,9 @@ Hidden clap commands are excluded.
 | `car skills` | Manage learned skills (SkillRL-inspired) |
 | `car skills distill` | Distill skills from an event log journal |
 | `car skills list` | List skills in a memory file |
+| `car spatial` | Discover spatial models and reconstruct 3D assets locally |
+| `car spatial generate` | Reconstruct a local image using an installed spatial model |
+| `car spatial list` | List registered spatial models, inputs, outputs and requirements |
 | `car speech` | Manage CAR speech runtime, health checks, and smoke tests |
 | `car speech doctor` | Report managed speech runtime, local model cache, and remote-provider health |
 | `car speech install` | Install the managed speech runtime and curated local speech models |
@@ -11890,7 +12071,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-726 string-literal dispatch methods across 103 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+732 string-literal dispatch methods across 103 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -11927,6 +12108,8 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | Method | Caller role | Documented |
 |---|---|---|
 | `accounts.bench` | `operator_only` | yes |
+| `accounts.choice.get` | `operator` | yes |
+| `accounts.choice.set` | `host` | yes |
 | `accounts.list` | `operator` | yes |
 | `accounts.open` | `operator` | yes |
 | `accounts.usage` | `operator_only` | yes |
@@ -12206,6 +12389,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `collab.goal.assess` | `operator` | yes |
 | `collab.goal.check_result` | `operator` | yes |
 | `collab.goal.consent` | `operator` | yes |
+| `collab.goal.deadline` | `operator` | yes |
 | `collab.goal.evidence` | `operator` | yes |
 | `collab.goal.next` | `operator` | yes |
 | `collab.goal.propose` | `operator` | yes |
@@ -12836,6 +13020,9 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 
 | Method | Caller role | Documented |
 |---|---|---|
+| `reminders.complete_item` | `operator` | yes |
+| `reminders.create_item` | `operator` | yes |
+| `reminders.delete_item` | `operator` | yes |
 | `reminders.items` | `operator` | yes |
 | `reminders.lists` | `operator` | yes |
 
@@ -13361,7 +13548,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**97 namespaces, 681 methods.**
+**97 namespaces, 687 methods.**
 
 ## a2a (7)
 
@@ -13387,9 +13574,11 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`a2ui/subscribe`](websocket-protocol/a2ui.md#a2uisubscribe) — Opt this WS connection into a2ui.event...
 - [`a2ui/unsubscribe`](websocket-protocol/a2ui.md#a2uiunsubscribe) — Idempotent.
 
-## accounts (4)
+## accounts (6)
 
 - [`accounts.bench`](websocket-protocol/accounts.md#accountsbench) — Operator-only. Unknown labels fail. benched: false...
+- [`accounts.choice.get`](websocket-protocol/accounts.md#accountschoiceget) — Which of this Mac's accounts the owner lets the...
+- [`accounts.choice.set`](websocket-protocol/accounts.md#accountschoiceset) — Host-only. A kind the request leaves out keeps its...
 - [`accounts.list`](websocket-protocol/accounts.md#accountslist) — OS-native account discovery.
 - [`accounts.open`](websocket-protocol/accounts.md#accountsopen)
 - [`accounts.usage`](websocket-protocol/accounts.md#accountsusage) — Operator-only: refused to supervised agents.
@@ -13429,7 +13618,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`agents.chat.cancel`](websocket-protocol/agents.md#agentschatcancel) — Best-effort cancellation.
 - [`agents.detect_external`](websocket-protocol/agents.md#agentsdetect_external) — same as agents.list_external but always...
 - [`agents.health`](websocket-protocol/agents.md#agentshealth) — Use after a system upgrade to surface broken specs...
-- [`agents.health_external`](websocket-protocol/agents.md#agentshealth_external) — not_executable is set by detection, not by an...
+- [`agents.health_external`](websocket-protocol/agents.md#agentshealth_external) — Compatibility — For an account-specific selection,...
 - [`agents.install`](websocket-protocol/agents.md#agentsinstall) — Authorization: host-management authority.
 - [`agents.invoke_external`](websocket-protocol/agents.md#agentsinvoke_external) — Authorization: a host may call it with or without a...
 - [`agents.list`](websocket-protocol/agents.md#agentslist) — blocked_by_pid (car#732) is present only when the...
@@ -13549,7 +13738,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`calendar.create_event`](websocket-protocol/calendar.md#calendarcreate_event) — Approval: required by the default high-risk WS gate.
 - [`calendar.delete_event`](websocket-protocol/calendar.md#calendardelete_event) — Approval: required by the default high-risk WS gate.
 - [`calendar.events`](websocket-protocol/calendar.md#calendarevents) — Each event also carries external_id?: the calendar...
-- [`calendar.list`](websocket-protocol/calendar.md#calendarlist)
+- [`calendar.list`](websocket-protocol/calendar.md#calendarlist) — Each calendar carries id, title, source (the...
 - [`calendar.update_event`](websocket-protocol/calendar.md#calendarupdate_event) — Approval: required by the default high-risk WS gate.
 
 ## cascade (1)
@@ -13594,7 +13783,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`coder.unwatch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 - [`coder.watch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 
-## collab (43)
+## collab (44)
 
 - [`collab.accept`](websocket-protocol/collab.md#collabaccept) — The person accepts an invitation: CAR signs their...
 - [`collab.ack`](websocket-protocol/collab.md#collaback) — Marks read exactly what the receipt covers, or the...
@@ -13610,6 +13799,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`collab.goal.assess`](websocket-protocol/collab.md#collabgoalassess)
 - [`collab.goal.check_result`](websocket-protocol/collab.md#collabgoalcheck_result)
 - [`collab.goal.consent`](websocket-protocol/collab.md#collabgoalconsent)
+- [`collab.goal.deadline`](websocket-protocol/collab.md#collabgoaldeadline)
 - [`collab.goal.evidence`](websocket-protocol/collab.md#collabgoalevidence)
 - [`collab.goal.next`](websocket-protocol/collab.md#collabgoalnext)
 - [`collab.goal.propose`](websocket-protocol/collab.md#collabgoalpropose)
@@ -14106,10 +14296,13 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`registry.register`](websocket-protocol/registry.md#registryregister) — Atomic write — concurrent readers never see a...
 - [`registry.unregister`](websocket-protocol/registry.md#registryunregister) — Idempotent. A session bound to a supervised agent...
 
-## reminders (2)
+## reminders (5)
 
-- [`reminders.items`](websocket-protocol/reminders.md#remindersitems)
-- [`reminders.lists`](websocket-protocol/reminders.md#reminderslists)
+- [`reminders.complete_item`](websocket-protocol/reminders.md#reminderscomplete_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.create_item`](websocket-protocol/reminders.md#reminderscreate_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.delete_item`](websocket-protocol/reminders.md#remindersdelete_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.items`](websocket-protocol/reminders.md#remindersitems) — limit 0 means no cap.
+- [`reminders.lists`](websocket-protocol/reminders.md#reminderslists) — ReminderList is { id, name, source?, writable }:...
 
 ## replan (1)
 
@@ -14695,9 +14888,10 @@ when the check could not run. It takes no lock and writes nothing under the
 state root. It does not check ports, credentials or the rest of startup. A
 build older than the flag exits 2 with a usage error. On macOS, `car doctor`
 runs this check with CarHost's installed `car-server` whenever the running
-daemon is not CarHost's own release build (a debug build, or one started from a
-checkout), and prints whether CarHost's build would start, its version, build
-and signer. It never stops or replaces the running daemon.
+daemon is not CarHost's own signed installed release daemon (for example, a
+debug build, a checkout binary, a manually started daemon, or a daemon from
+another app bundle), and prints whether CarHost's build would start, its
+version, build and signer. It never stops or replaces the running daemon.
 
 The lock is a local advisory file lock, so it only excludes daemons that see
 the same lock. It does not exclude a daemon on another host sharing the same
@@ -15273,6 +15467,9 @@ approval gate gates *what* runs.
 - `calendar.create_event`
 - `calendar.update_event`
 - `calendar.delete_event`
+- `reminders.create_item`
+- `reminders.complete_item`
+- `reminders.delete_item`
 - `vision.ocr`
 
 When one of those arrives, the dispatcher:
@@ -15723,6 +15920,16 @@ behavior. This section is long — for a compact map of every method with deep l
 - **Params**: `{ account_id?: string }`
 - **Returns**: settings/UI data for account configuration
 
+#### `accounts.choice.get`
+- **Params**: `{}`
+- **Returns**: `{ mail: ChosenAccount[] | null, calendar: ChosenAccount[] | null }`, where `ChosenAccount` is `{ id: string, label: string }`
+- Which of this Mac's accounts the owner lets the built-in assistant use. `null` means the owner has not chosen, and the assistant's Calendar and Mail tools use every account. A list limits them to those account ids, and an empty list means none. Mail ids are the `id` values from `mail.accounts`; calendar ids are the account `id` values from `accounts.list`, which `calendar.list` reports on each calendar as `source_id`. The choice is saved in `<CAR_HOME>/account-choice.json` on this Mac only. It is not synced and not copied into memory. A saved file that cannot be read is an error, never a fall back to every account.
+
+#### `accounts.choice.set`
+- **Params**: `{ mail?: ChosenAccount[] | null, calendar?: ChosenAccount[] | null }`
+- **Returns**: the saved choice, in the shape `accounts.choice.get` returns
+- Host-only. A kind the request leaves out keeps its choice, `null` returns it to not chosen, and a list replaces it. Each entry needs a non-empty `id`; `label` is what the owner saw and is optional. Duplicate ids are dropped, a list may hold at most 64 accounts, and any other field is refused. CarHost sends this from the first-run Accounts step and Settings > Mail & Calendar. The limit applies to the built-in assistant's Calendar and Mail tools and to saved agents' read-only Mail, from their next call. Runs inside an organization keep the organization's own account limit. The `calendar.*` and `mail.*` methods are not limited by it.
+
 #### `accounts.usage`
 - **Params**: `{ include_native_codex?: boolean, include_native_allowances?: boolean }`
 - **Returns**: `{ accounts: SubscriptionAccount[], soonest_reset: number | null, anthropic_backoff_until: number, endpoint_status: string }`
@@ -15730,12 +15937,12 @@ behavior. This section is long — for a compact map of every method with deep l
 
 Autonomous room work pinned to the Codex subscription has a stricter check on macOS. CAR checks the isolated ChatGPT login before offering work and again before launching it. Each check requires verified account identity, explicit included usage permission and positive headroom in the primary and all other reported Codex windows from the same sample, at most five seconds old. An unknown reading stops that launch. A denial can carry a reset time only from a current exhausted Codex window in that sample. The checks do not reserve capacity or guarantee that the same account remains active between checks.
 - With `include_native_allowances`, `native_allowances.harnesses` lists every configured harness kind except Parslee Core, including harnesses without an engine adapter. The daemon reports integration preference, adapter detection, detection time and an advisory authentication hint from the fleet detector (cached for up to 60 seconds). A timeout leaves detection unknown. The optional `binary_detected` flag reflects runnable adapter detection for engines. For enabled standalone clients such as Muse it records an executable lookup without launching the client. A missing or null flag means unknown. No binary paths or credentials are returned. The ordered `quota_sources` list names potential readings, with the first retained as `quota_source`. The `quota_scope` field distinguishes `active_account`, `session_and_cached_accounts`, `last_billing_event`, `last_monthly_refusal` and `no_reader`. A reader can still have no current data. Neither detection nor an authentication hint verifies a subscription, identifies a shared seat or authorizes a dispatch.
-- With `include_native_allowances`, the operator can read `native_allowances.muse` and `native_allowances.antigravity` from the daemon host. `car spend --all --capacity` requests both. Each enabled harness runs its own `usage --json` command without a prompt, with a nine-second timeout. Disabled, missing, failed and unsupported readings return `state: "unavailable"`. Successful readings include source, observation time in Unix seconds, time source, and separate model groups with percentage headroom and optional reset times. Muse reports provider sample time. Antigravity reports local read time. Treat samples older than five minutes or past a reset as stale. These observations have `account_verified: false`. They cannot establish a shared entitlement, authorize dispatch or be added to another harness’s allowance.
+- With `include_native_allowances`, the operator can read `native_allowances.muse` and `native_allowances.antigravity` from the daemon host. `car spend --all --capacity` requests both. Each enabled harness runs its own `usage --json` command without a prompt, with a nine-second timeout. Disabled, missing, failed and unsupported readings return `state: "unavailable"`. When Muse returns `schemaVersion: 1` with `allowance: null` and recognized `reason: "server_sent_no_usage"`, CAR returns `{ source: "muse_usage", observed_at, time_source: "local_read", account_verified: false, state: "no_usage", reason: "server_sent_no_usage" }` without `groups` or arbitrary provider hints, distinguishing an empty provider window from a failed probe while keeping headroom unknown. Successful readings include source, observation time in Unix seconds, time source, and separate model groups with percentage headroom and optional reset times. Muse reports provider sample time. Antigravity reports local read time. Treat samples older than five minutes or past a reset as stale. These observations have `account_verified: false`. They cannot establish a shared entitlement, authorize dispatch or be added to another harness’s allowance.
 - With `include_native_allowances` and Claude Code integration enabled, `native_allowances.claude_rotator` reports cached Account Rotator readings from the daemon host. Each numbered account has separate five-hour, weekly and recognized model windows when present. Windows carry their own observation time in Unix seconds and become stale after five minutes or at reset. Missing windows imply no known capacity. This read never requests credentials, polls the provider or switches accounts. Account numbers are local labels. These unverified readings cannot authorize dispatch or be added to enrolled capacity.
 - With `include_native_allowances` and Kiro integration enabled, `native_allowances.kiro` reports an explicit monthly request refusal in the last 128 KiB of the latest local Kiro CLI run log under `~/.kiro/logs`. A new run or dispatch supersedes it. A refusal older than five minutes is stale. CAR never sends a usage prompt, infers a reset or treats this unverified observation as an account balance.
 - With `include_native_allowances` and Grok integration enabled, `native_allowances.grok` can show the last local Grok Build shell billing observation. CAR reads at most 128 KiB from the end of `$GROK_HOME/logs/unified.jsonl` (default `~/.grok`). Only unified weekly credit usage with matching period boundaries is supported. The event time controls freshness. A reading older than five minutes or past reset is stale. The account may have changed. This display-only reading never authorizes dispatch, includes no raw log data and starts no Grok session.
 - With `include_native_allowances`, `native_allowances.claude_session` reports the last local Claude Code mod event from `session.measure` with a rate-limit change. The mod forwards five-hour and seven-day windows on standard input. CAR stores a bounded snapshot under the private run directory when Claude Code integration is enabled. An empty event clears the observation. A late event cannot replace a newer one. The source is `claude_session_measure`, the clock is `local_event`, and `account_verified` is false. A window becomes stale after five minutes or at reset. These percentages are display-only and cannot establish a shared entitlement. They may come from a different session than `native_claude`.
-- `native_claude` is a local observation from the latest signed-in Claude Code invocation that reported a matching quota event. It has `scope: "latest_local_claude_run"` and `state: "observed" | "stale" | "unavailable"`. When present, `reading` contains the observation time, provider status, and any reported utilization, reset time, credits requirement, or overage setting. Reading this field starts no process. The observation expires after five minutes or the reported reset. A reading can include `account_verified` when the same signed-in Claude Code seat was observed before and after its run. A known account change discards the new reading. Dispatch deferral is kept per route (signed-in seat, Claude Code executable and pinned model): a fresh account-verified rejection defers only later runs on that route until its reset, and a reading from another seat or model, or from a run with no pinned model, leaves it in place. Only a newer reading on the same route replaces it. The response carries no email, organization ID, or fleet-wide quota.
+- `native_claude` is a local observation from the latest signed-in Claude Code invocation that reported a matching quota event. It has `scope: "latest_local_claude_run"` and `state: "observed" | "stale" | "unavailable"`. When present, `reading` contains the observation time, provider status, and any reported utilization, reset time, credits requirement, or overage setting. Reading this field starts no process. The observation expires after five minutes or the reported reset. A reading can include `account_verified` when the same signed-in Claude Code seat was observed before and after its run. A known account change discards the new reading. Dispatch deferral is kept per route (signed-in seat, Claude Code executable and pinned model): a fresh account-verified rejection defers only later runs on that route until its reset, and a reading from another seat or model, or from a run with no pinned model, leaves it in place. Only a newer reading for the same window on the same route replaces it. The latest run’s `windows` array contains one `{state, reading}` per reported window, each with its own expiry. Known window names are `five_hour`, `seven_day`, `seven_day_sonnet` and `seven_day_opus`. Older reports can omit the window. The top-level reading prioritizes fresh reports, then rejections, warnings and recency. The response carries no email, organization ID, or fleet-wide quota.
 - Each account carries `label`, `vendor` (`anthropic` | `openai`), `endpoints` (`authorize_url`, `token_url`, `usage_url`), `benched`, `next_poll_at`, `next_refresh_at`, `needs_login`, `last_error` (a fixed error code or null), and `last_reading` (null before a successful read).
 - A reading carries `observed_at`, `windows: [{ name, used_percent, headroom, resets_at: number | null }]`, `used_percent` (the maximum across windows), and `headroom` (`100 - used_percent`). All reported quota windows are retained, including Anthropic five-hour/session limits. Unknown vendor window names receive generated labels. Anthropic numeric-string percentages and millisecond reset epochs are normalized; returned times are Unix seconds.
 - `binding_window` names the most-used window; `reset` is that window's own reset, or null when unknown. Ties use the first parsed window. `soonest_reset` is separately the minimum future known reset across all windows; `soonest_reset_window` names that window, or null when no future reset is known. For example, a primary window at 10% resetting in one hour and a secondary at 100% resetting in four days reports `used_percent: 100`, `binding_window: "secondary_window"`, and the four-day `reset`, while `soonest_reset_window: "primary_window"` labels the one-hour `soonest_reset`. The top-level `soonest_reset` takes the minimum future **binding-window** reset across unbenched accounts with a successful poll in the last 300 seconds, no outstanding login requirement and no elapsed window. Future-dated observations are excluded. Readings retain their observation time after failures; they are not a claim of current availability. New reset-label fields on older saved readings are null until the next successful poll.
@@ -16057,6 +16264,7 @@ Shared by `browser.view.event`'s `presentation` payload, `browser.view.subscribe
 #### `calendar.list`
 - **Params**: `{}`
 - **Returns**: `{ calendars: Calendar[] }`
+- Each calendar carries `id`, `title`, `source` (the account's name), `source_id` (the account's stable id, the `id` from `accounts.list`; `null` where the platform has none), `color` and `writable`.
 
 #### `calendar.create_event`
 - **Params**: `{ calendar_id, title, start, end, all_day?, notes?, location?, url? }` — `start`/`end` are RFC3339.
@@ -16992,7 +17200,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   `account`, the signed-in member whose certificate the board used. The
   start is kept in memory. Until the first check after restart, the key
   for each of that account's orgs is `unsettled`. While a membership refresh
-  is pending, the last listed account's orgs can only keep existing notices.
+  is pending, the last listed account's orgs can only keep existing notices;
+  switching, removing, or signing out clears that cached account until the
+  new listing completes.
 - The coding assistants' CAR plugin (car#10178), read only from the record
   the release follow writes at `~/.car/doctor/assistant-plugins.json`. The
   first `car` of a new release, and the daemon at start, run that follow
@@ -18314,6 +18524,24 @@ or after the window ends, every held notice is sent and the current question is
 presented; further questions keep the one-question-at-a-time rule. A held notice
 whose send outcome is unknown is reported and not sent again.
 
+**Calendar busy.** When the owner turns on `calendar_busy_holds`
+(`messaging.config.set`, iMessage only; off by default), the daemon reads the
+owner's calendars once a minute and holds the same messages while an event on a
+calendar covers now. Only calendars in accounts the owner explicitly chose
+(`accounts.choice.set` with `calendar`) are read, and only when calendar access
+is already granted; reading never prompts. An event counts as busy only when it
+is timed (not all-day), not canceled, at most 8 hours long, and the owner's own:
+it has no attendee record for the owner, or the owner accepted it. An invite the
+owner has not accepted (pending, tentative or declined) never holds messages.
+Back-to-back or overlapping events run together, and a busy stretch ends no
+later than 12 hours after the reading. A held message's receipt reports
+`reason:"calendar_busy"`, and it goes out at the first floor tick after the busy
+stretch ends. When quiet hours and a busy stretch overlap, the later end applies
+and the receipt names that hold. A reading counts for 10 minutes and is never
+saved, so after a restart, or when the account choice is missing or empty,
+access is not granted or the read fails, presence is `unknown` and messages
+follow quiet hours alone. `emergency` messages always go out at once.
+
 Without an `idempotency_key`, identical question text and message kind from the
 same asker reuse an unexpired open, waiting, or parked topic. After a
 `delivered:false` receipt, poll `conversation.get` instead of sending again; a
@@ -18344,14 +18572,15 @@ allowlist, and pairing code; both channels default disabled (opt-in). An unknown
 
 #### `messaging.config.get`
 - **Params**: `{ channel?: "imessage" | "slack" }` (default `"imessage"`)
-- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean, quiet_hours?: { start: string, end: string, zone: string } }`. `quiet_hours` appears on the iMessage view when the owner has set it. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
+- **Returns**: `MessagingConfigView` — `{ channel: "imessage" | "slack", enabled: boolean, allowlisted_handles: string[], pairing_active: boolean, quiet_hours?: { start: string, end: string, zone: string }, calendar_busy_holds?: boolean, calendar_presence?: { state: "busy", until_ms: number, observed_at_ms: number } | { state: "free", observed_at_ms: number } | { state: "unknown", reason: string, observed_at_ms: number } }`. `quiet_hours` appears on the iMessage view when the owner has set it. `calendar_busy_holds` appears as `true` when the owner turned calendar-busy holds on, and `calendar_presence` is the daemon's last reading while they are on. The `channel` key is **always present** and names which channel this view describes (so a per-channel round-trip can confirm which channel the flags belong to).
 - Rejected (`-32603`) for a non-host caller when a host token is configured.
 
 #### `messaging.config.set`
-- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string, quiet_hours?: { start: string, end: string, zone: string }, clear_quiet_hours?: boolean }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
+- **Params**: `MessagingConfigSetRequest` — `{ channel?: "imessage" | "slack", enabled?: boolean, allowlisted_handles?: string[], add_handles?: string[], remove_handles?: string[], bot_token?: string, app_token?: string, slack_channel?: string, quiet_hours?: { start: string, end: string, zone: string }, clear_quiet_hours?: boolean, calendar_busy_holds?: boolean }`. `channel` selects which channel to mutate (default `"imessage"`). Only supplied fields mutate; `allowlisted_handles` replaces the whole list, then `add_handles`/`remove_handles` apply.
 - **Slack token provisioning** (`channel: "slack"` only): supplying BOTH `bot_token` (`xoxb-`) and `app_token` (`xapp-`) writes the bearer tokens to the OS keychain (MC-9) and persists ONLY a keychain *reference* into the config — the bearer values never land in `messaging.json` nor echo back in the response view. Provisioning runs AFTER the host-authority gate (host-only; an inbound message can never reach this surface). Supplying only one token, or `channel: "imessage"`, is ignored for provisioning (the enable/allowlist mutation still applies). This is the path the macOS host UI's "Save Slack tokens" action drives.
 - **Slack post-channel** (`channel: "slack"` only): `slack_channel` is the conversation/channel id (`C0123…` / `D024…`) the outbound approval prompt posts into. Unlike the tokens it is CONFIGURATION, not a secret — the daemon persists it IN `messaging.json` (host-gated), never the keychain. The boot path reads it from config to construct the Slack adapter with the channel to post into; without it outbound Slack posts to `channel:""` → `channel_not_found` → zero prompts. Set on the same `messaging.config.set` call as the tokens (the host UI's "Save Slack tokens" action sends all three).
 - **Quiet hours** (`channel: "imessage"` only): `quiet_hours` sets the owner's daily quiet window, `start` and `end` as `HH:MM` wall-clock times in the IANA `zone` (for example `{ "start": "23:00", "end": "06:00", "zone": "America/New_York" }`). A `start` later than `end` crosses midnight, and daylight saving time follows the zone. An unknown zone, a time that is not `HH:MM`, or `start == end` is refused. `clear_quiet_hours: true` removes the window; sending both is refused. See the quiet-hours rules above.
+- **Calendar-busy holds** (`channel: "imessage"` only): `calendar_busy_holds: true` turns them on and reads the chosen calendars at once; `false` turns them off and forgets the last reading. See the calendar-busy rules above.
 - **Returns**: the updated `MessagingConfigView` (with its `channel` key). Never carries a bearer token.
 - **Spawn-on-enable**: an OFF→ON `enabled` transition spawns that channel's watcher loop IMMEDIATELY — no daemon/app restart. (Before this, a runtime enable did nothing until car-server restarted, because the watcher was only spawned at boot.) Idempotent: enabling an already-running channel is a no-op. Disabling leaves the loop running (every tick already gates on the enabled flag, so a disabled channel does zero work). If the watcher cannot start (e.g. an unprovisioned Slack channel), the call returns an error AND persists the flag, so the host UI learns the watcher could not start.
 - The ONLY allowlist/config-mutation path. Host/local-auth gated.
@@ -18552,13 +18781,32 @@ macOS only: elsewhere it answers `available: false` with no body.
 
 ### reminders
 
+On macOS reminders are read and written through EventKit by a signed helper, `CAR Reminders Helper` (bundle id `ai.parslee.car.reminders-helper`), which needs the Reminders permission (System Settings > Privacy & Security > Reminders). It is a separate grant from Calendar. When it is not determined the first call asks for it and waits a bounded time (60 s at a terminal, 10 s otherwise); a denied, restricted or unanswered request is an answer with a reason, never a hang. When EventKit is unavailable, `reminders.lists` and `reminders.items` fall back to reading Reminders.app over Apple Events (`backend: "reminders_app"`, with a `reason` saying so); those ids are Reminders.app's, every list is `writable: false`, and the write methods cannot use them. Off macOS the Microsoft Graph backend (To Do) reads; the write methods answer `ok: false`.
+
 #### `reminders.lists`
 - **Params**: `{}`
-- **Returns**: `{ available, backend, reason?, lists: ReminderList[] }`
+- **Returns**: `{ available, backend, reason?, lists: ReminderList[] }` — `ReminderList` is `{ id, name, source?, writable }`: `source` is the account as Reminders shows it (`iCloud`, an Exchange account's name; `Microsoft To Do` on Graph), and `writable` says whether `reminders.create_item` can add to the list (EventKit's `allowsContentModifications`; always `false` on the Reminders.app fallback and on Graph).
 
 #### `reminders.items`
-- **Params**: `{ limit?: number = 50 }`
-- **Returns**: `{ available, backend, reason?, reminders: ReminderItem[] }`
+- **Params**: `{ limit?: number = 50, list_ids?: string[] }` — `limit` 0 means no cap. `list_ids` keeps only those lists (ids from `reminders.lists`); an id that names no list answers `available: false` with `reason: "list_not_found: <ids>"`, never a wider read.
+- **Returns**: `{ available, backend, reason?, reminders: ReminderItem[] }` — incomplete reminders only on macOS, ordered by due date (undated last). `ReminderItem` is `{ id, name, list?, list_id?, due?, completed, external_id? }`. `due` is ISO-8601: `YYYY-MM-DD` for a reminder due on a day, a timestamp with offset for one due at a time (Graph passes its `dueDateTime` through). On EventKit `id` is `calendarItemIdentifier`, the id the write methods take; it can change after a full resync of the account, and `external_id` (`calendarItemExternalIdentifier`) is the server's identity for the item when EventKit knows it.
+
+#### `reminders.create_item`
+- **Params**: `{ list_id, title, due?, all_day?, notes? }` — `due` is RFC3339. With `all_day: true` only the calendar date written in `due` counts (`2026-12-20T00:00:00Z` is due on 2026-12-20 whatever the Mac's time zone), and a bare `YYYY-MM-DD` is accepted. Without it the reminder is due at that instant, shown in the Mac's time zone. No alarm is added.
+- **Approval**: required by the default high-risk WS gate.
+- **Returns**: `{ ok: bool, reminder?: ReminderItem, reason?: string }` — on success `reminder.id` is the new reminder's id. Reasons include `list_not_found`, `list_is_read_only`, `list_id is required`, `title is required`, a `due` that does not parse, a permission reason, and `save_failed: …`. Off macOS `ok: false` with a reason that writes are macOS-only.
+
+#### `reminders.complete_item`
+- **Params**: `{ id: string }`
+- **Approval**: required by the default high-risk WS gate.
+- **Returns**: `{ ok: bool, reminder?: ReminderItem, reason?: string }` — completing a reminder that is already completed is `ok: true`. Reasons include `reminder_not_found` and `list_is_read_only`.
+
+#### `reminders.delete_item`
+- **Params**: `{ id: string }`
+- **Approval**: required by the default high-risk WS gate.
+- **Returns**: `{ ok: bool, reason?: string }` — reasons include `reminder_not_found` and `list_is_read_only`.
+
+A write the helper did not answer in time is an error with code `timeout` whose message says the change may already have been saved; check with `reminders.items` before trying again.
 
 ### photos
 
@@ -22325,7 +22573,7 @@ refused ("Host authority fails closed").
 
 #### `agents.list`
 - **Params**: `{}`
-- **Returns**: `[ ManagedAgent ]` — every supervised agent, read from its per-agent `~/.car/agents/<id>/manifest.toml` (with the legacy `~/.car/agents.json` merged in when one is present; the per-agent manifest wins on a shared id), plus its current runtime status, as one flat object per agent: `{id, name, command, args, cwd, env, restart, max_restarts, backoff_secs, auto_start, method_allowlist?, secrets?, secrets_notice, capabilities, delegate_for?, models?, spend_caps, budget, at_budget?, status, pid, last_exit_code, restart_count, started_at, blocked_by_pid?, status_reason?, last_error?, wall?, attached, collaborates, why_not, tools?, tools_pending?, manifest_path, log_path, stderr_log_path, session_id?, network_fence_warning?, handshake?}`. The agent's settings sit at the top level of the row, beside its status, not under a `spec` key: read a row's name as `row.name`, not `row.spec.name`. The agent's per-agent `token` is never in the row. `env` carries every name the agent's spec sets, but each value is `"<redacted>"` except CAR's own session bookkeeping (`CAR_LAUNCHER_PID`, `CAR_LAUNCHER_START`, `CAR_SELF_ENROLLED`, `CAR_ENROLLED_AT_MS`, `CAR_SESSION_PARENT`, `CAR_SUBAGENT_TYPE`), which holds a pid, a time, a flag, a session's id or a subagent's kind (car#4750): an operator's literal `env` is where a provider key goes, and this listing lands in logs and transcripts. No method returns the values; they are in the agent's manifest. `cwd`, `pid`, `last_exit_code`, `started_at` and `secrets_notice` are always present and `null` when unset; a field marked `?` is left out when unset. `status` is one of `stopped | starting | running | backoff | errored`. `spend_caps` is the agent's declared caps as written in its bundle, `[ { usd, per } ]`, `[]` for an agent with none; `budget` is `uncapped | under | at_budget`; `at_budget`, present only while a cap is reached, is `{ cap: { usd, per }, holding, resets_at, zone }`, as `spend.status` returns it. "At budget" is a budget state, not a `status` (the process is running), so `status` keeps its five variants. The caps apply to model calls made through CAR; see [spend](#spend). `last_error`, present once the current run has had one, is `{ kind, exit_code?, signal? }` (see `agents.wait`): CAR's enum and numbers only, cleared by a fresh start. `method_allowlist` is absent for an unrestricted legacy token, present (including `[]`) for a scoped token, and is shown by `car inspect`. `tools`, when present, is the attached flagship assistant's sorted current model-visible tool names, obtained through a bounded reverse query; it is omitted for detached, older, and other supervised agents rather than inferred from broad capabilities. `tools_pending`, present only as `true`, means the assistant answered before every app's permission check did (it answers within 700 ms; each check is bounded at 2 s): `tools` holds those apps' earlier answers, and the late check stores its answer when it comes, so a client that shows `tools` reads `agents.list` again after the 2 s bound to pick it up (CarHost does, once). `manifest_path` is the daemon-resolved per-agent `agents/<id>/manifest.toml`; `log_path` and `stderr_log_path` are the stdout/stderr redacted `.log` files of the agent's newest finished run (see `agents.tail_log`, Per-run log files), never a running run's raw file; `<id>.stdout.log`/`<id>.stderr.log` for an agent with no finished run yet, only while nothing is at that name, or else the agent's log folder itself: never a log from before per-run files, and never a symbolic link. Declarative rows remain tagged `kind:"declarative"` and carry their manifest tool allowlist and, when the registry has assigned one, `registration_id` (see `declagents.list`), but do not carry supervised paths.
+- **Returns**: `[ ManagedAgent ]` — every supervised agent, read from its per-agent `~/.car/agents/<id>/manifest.toml` (with the legacy `~/.car/agents.json` merged in when one is present; the per-agent manifest wins on a shared id), plus its current runtime status, as one flat object per agent: `{id, name, command, args, cwd, env, restart, max_restarts, backoff_secs, auto_start, method_allowlist?, secrets?, secrets_notice, capabilities, delegate_for?, models?, choose_model?, host?, spend_caps, budget, at_budget?, status, pid, last_exit_code, restart_count, started_at, blocked_by_pid?, status_reason?, last_error?, wall?, attached, collaborates, why_not, tools?, tools_pending?, manifest_path, log_path, stderr_log_path, session_id?, network_fence_warning?, handshake?}`. The agent's settings sit at the top level of the row, beside its status, not under a `spec` key: read a row's name as `row.name`, not `row.spec.name`. The agent's per-agent `token` is never in the row. `env` carries every name the agent's spec sets, but each value is `"<redacted>"` except CAR's own session bookkeeping (`CAR_LAUNCHER_PID`, `CAR_LAUNCHER_START`, `CAR_SELF_ENROLLED`, `CAR_ENROLLED_AT_MS`, `CAR_SESSION_PARENT`, `CAR_SUBAGENT_TYPE`), which holds a pid, a time, a flag, a session's id or a subagent's kind (car#4750): an operator's literal `env` is where a provider key goes, and this listing lands in logs and transcripts. No method returns the values; they are in the agent's manifest. `cwd`, `pid`, `last_exit_code`, `started_at` and `secrets_notice` are always present and `null` when unset; a field marked `?` is left out when unset. `host`, present only when the agent is bound to a single machine, is `{ id, name }`, the binding saved by `agents.upsert` (car#11377). `status` is one of `stopped | starting | running | backoff | errored`. `spend_caps` is the agent's declared caps as written in its bundle, `[ { usd, per } ]`, `[]` for an agent with none; `budget` is `uncapped | under | at_budget`; `at_budget`, present only while a cap is reached, is `{ cap: { usd, per }, holding, resets_at, zone }`, as `spend.status` returns it. "At budget" is a budget state, not a `status` (the process is running), so `status` keeps its five variants. The caps apply to model calls made through CAR; see [spend](#spend). `last_error`, present once the current run has had one, is `{ kind, exit_code?, signal? }` (see `agents.wait`): CAR's enum and numbers only, cleared by a fresh start. `method_allowlist` is absent for an unrestricted legacy token, present (including `[]`) for a scoped token, and is shown by `car inspect`. `tools`, when present, is the attached flagship assistant's sorted current model-visible tool names, obtained through a bounded reverse query; it is omitted for detached, older, and other supervised agents rather than inferred from broad capabilities. `tools_pending`, present only as `true`, means the assistant answered before every app's permission check did (it answers within 700 ms; each check is bounded at 2 s): `tools` holds those apps' earlier answers, and the late check stores its answer when it comes, so a client that shows `tools` reads `agents.list` again after the 2 s bound to pick it up (CarHost does, once). `manifest_path` is the daemon-resolved per-agent `agents/<id>/manifest.toml`; `log_path` and `stderr_log_path` are the stdout/stderr redacted `.log` files of the agent's newest finished run (see `agents.tail_log`, Per-run log files), never a running run's raw file; `<id>.stdout.log`/`<id>.stderr.log` for an agent with no finished run yet, only while nothing is at that name, or else the agent's log folder itself: never a log from before per-run files, and never a symbolic link. Declarative rows remain tagged `kind:"declarative"` and carry their manifest tool allowlist and, when the registry has assigned one, `registration_id` (see `declagents.list`), but do not carry supervised paths.
 - `blocked_by_pid` (car#732) is present only when the agent is in `backoff` **because a live process this supervisor does not own is already running as it** — typically one that outlived a previous `car-server` and still holds the agent's port. Without it, `backoff` + `pid: null` + a healthy process on the port is indistinguishable from a broken agent, and the cause is only visible via `lsof`. Stop the named pid and restart, or leave it: supervision resumes automatically once it exits.
 - `attached` is `true` once the supervised child has called `session.auth { agent_id }` and bound a WS connection (#169). `session_id` carries the bound `client_id` while attached. The lifecycle status alone can't distinguish "alive but never attached" from "alive and attached".
 - Every row includes `collaborates: boolean` and `why_not: string | null`. A supervised agent has `collaborates: true` when the daemon includes it among the owner's no-context sessions eligible for `collab.invite`. Organization-scoped invitations use the collaboration directory. It needs a valid peer name, no work context or launcher registration, and must be neither an assistant alias nor registered with an organization. `why_not` is `null` when eligible and a short explanation otherwise. Declarative rows always carry `false` and `"built agent"`. A worker row always carries `false` and `"worker agent"`: a worker's session may call only the worker list, which has no collaboration method, so `collab.invite` and `collab.start` refuse a worker by name.
@@ -22338,9 +22586,10 @@ refused ("Host authority fails closed").
 
 #### `agents.upsert`
 - **Authorization**: host-management authority.
-- **Params**: `AgentSpec` — `{ id, name, version?, command, args?, cwd?, env?, restart?, max_restarts?, backoff_secs?, auto_start?, interpreter?, method_allowlist?: string[], secrets?: string[], delegate_for?: string[], models?: string[], choose_model?: boolean, token?, work_context?: { api_base, account_id, organization_id? } }`. `version` is the bundle version `agents.install` recorded for the agent. `restart` is `never | on_failure | always`. `id` must be filename-safe (alphanumeric + `-_.`) and is unique ignoring ASCII letter case: a new id that differs from an existing agent's only in case (`Bob` beside `bob`) is refused with an error naming the existing id, because ids name files and folders (`agents/<id>/`, `logs/<id>.*`, `memory/agents/<id>*.json`) that a case-insensitive file system such as APFS would share. Re-upserting the same id is unchanged, and existing registrations are left as they are. When the agents folder exists but cannot be listed, a new id is refused (`cannot be checked against the installed agents: reading <folder> failed: …`) rather than checked against an empty list.
+- **Params**: `AgentSpec` — `{ id, name, version?, command, args?, cwd?, env?, restart?, max_restarts?, backoff_secs?, auto_start?, interpreter?, method_allowlist?: string[], secrets?: string[], delegate_for?: string[], models?: string[], choose_model?: boolean, token?, work_context?: { api_base, account_id, organization_id? }, host?: "this" | null | { id, name? } }`. `version` is the bundle version `agents.install` recorded for the agent. `restart` is `never | on_failure | always`. `id` must be filename-safe (alphanumeric + `-_.`) and is unique ignoring ASCII letter case: a new id that differs from an existing agent's only in case (`Bob` beside `bob`) is refused with an error naming the existing id, because ids name files and folders (`agents/<id>/`, `logs/<id>.*`, `memory/agents/<id>*.json`) that a case-insensitive file system such as APFS would share. Re-upserting the same id is unchanged, and existing registrations are left as they are. When the agents folder exists but cannot be listed, a new id is refused (`cannot be checked against the installed agents: reading <folder> failed: …`) rather than checked against an empty list.
 - **`work_context`** names the account or organization the agent works for; the daemon checks it against the signed-in account or the org's access before saving. It is fixed at enrollment: a later upsert that omits it keeps the stored context, and one that changes it (including adding one to an agent enrolled without it) is refused with `agent work context is immutable; create a new agent to change ownership`. `auth.organizations`, `auth.default_context.get` and `auth.resolve_context` return the values.
-- **Returns**: the resulting `ManagedAgent`, with its settings and runtime status at the top level (`env` values redacted, no `token`).
+- **`host`** binds the agent to the one machine it may run on, so a manifest copied to another machine, or a restored backup of the whole state folder, cannot start a second copy of an agent that must run once (car#10034). `"this"` binds it to the machine the daemon runs on, `{ id, name? }` to the machine with that identity, and `null` removes the binding; an upsert that omits `host` keeps the stored binding. The identity is the machine's own id, never its host name: `mac:<Hardware UUID>`, `linux:<machine-id>` or `windows:<MachineGuid>`; `name` defaults to `id` and is only shown. The supervisor on any other machine, or on one whose identity it cannot read, refuses to start the agent: `agents.start` and the boot start fail with `agent <id> not started: it runs only on host "<name>" (<id>), …`, and the agent is left `errored` with that `status_reason`. `"this"` is refused when this machine's identity cannot be read. The binding is stored in the agent's `manifest.toml` (`[transport] host`); `agents.install` never takes one from a bundle and keeps the operator's across an upgrade. An agent with no binding runs anywhere, as before. It is a guard against accidental copies, not an authenticated identity: whoever can edit the manifest can change it.
+- **Returns**: the resulting `ManagedAgent`, with its settings and runtime status at the top level (`env` values redacted, no `token`, `host?: { id, name }` when bound).
 - **The `env` redaction marker.** An `env` value of exactly `"<redacted>"`, as `agents.list` returns it, keeps the value the agent already has for that name, so a row read from `agents.list` and sent back unchanged does not overwrite the agent's keys. When the agent has no stored value for that name (a new agent, or a new name), the upsert is refused with `env value for <NAME> is the redaction marker agents.list returns; send the real value or omit the key` and changes nothing.
 - Persists the manifest; the agent is NOT auto-started — call `agents.start` (or rely on `auto_start: true` for the next car-server boot).
 - **Changing a session's conversation needs its own token, and the seat is written before the spec is saved.** When an upsert for an agent that already exists names a `CAR_SESSION_CONVERSATION` its stored spec does not have, the spec must carry that agent's own `token` (`agents.list` and `agents.upsert` results leave it out), or the upsert is refused with an error starting `conversation_unproven:`. With the token, the daemon writes the conversation onto the session seat that agent holds before it saves the spec, using the spec's `work_context`, or the stored one when the spec omits it. The upsert is refused with `conversation_claimed:` when another seat of the same owner, org and place already records that conversation, and with `conversation_not_recorded:` when the agent has no work context, when its seat already records a different conversation (a recorded conversation is never replaced; the same one is accepted and changes nothing), or when the seat registry cannot be read or written. A refused upsert never saves the spec. Before it writes anything, the daemon checks the seat (the token, then the `conversation_claimed:` and `conversation_not_recorded:` cases above, without writing) and then runs every check the supervisor makes on the spec, in that order. So a request both would refuse gets the seat refusal, and a request refused by either preliminary check never writes the seat. After those checks pass, the daemon writes the seat (deciding again under the registry lock, so a seat change in between is refused the same way) and then asks the supervisor to save the spec. The supervisor can still refuse at that point: saving the agent list fails, or its checks run again and see changed inputs, such as another agent's row, the executable having disappeared or lost execute permission, or the agents folder becoming unreadable. Then the seat was written, and the daemon takes the seat's new conversation back. If taking it back also fails, the thread can stay on the seat, and the error is the supervisor's refusal followed by `; the seat's new conversation <conversation> could not be taken back: <error>`. An agent that holds no seat yet gets the conversation in its spec only, and its first bind uses it as it would one given at enrollment (see [lattice](#lattice), session identities). An upsert that enrolls a new agent id is not checked this way. A successful upsert does not show that a later resume will take that seat: a resume takes the most recently bound seat recording the conversation, and only while nobody runs it. A conversation set this way never lets a session take a running seat. Only the conversation an agent's spec named when that agent id was first enrolled does. The daemon records it as `CAR_SESSION_ENROLLED_CONVERSATION`, ignores any value a caller sends for that name, and keeps the first value across later upserts (see [lattice](#lattice), session identities).
@@ -22791,18 +23040,23 @@ If no candidate runs, the adapter is still returned — omitting it would leave 
 - **Returns**: `[ExternalAgentSpec]` — same shape as `agents.list_external`. Use after the user installs / authenticates a new tool, or to refresh `health` after a login.
 
 #### `agents.health_external`
-- **Params**: `{ id?: string, force?: boolean }`
-  - `id` selects a single adapter (`"claude-code"`, `"codex"`, `"gemini"`, `"grok"`, `"mini-swe-agent"`). Omit to check every detected adapter. Grok has no offline auth-status command, so its health reads the shape of `~/.grok/auth.json`.
+- **Compatibility** — For an account-specific selection, call `capabilities.list` on the current connection and require both `scoped_discovery` and `expected_account_id` in the same `agents.health_external` row. Repeat after reconnecting. If either is missing or uncertain, skip discovery. Never retry with `id` or an unfiltered request. Older daemons may ignore `ids` or discover every adapter even with `id`.
+- **Params**: `{ id?: string, ids?: string[], expected_account_id?: string, force?: boolean }`
+  - Send a nonempty `ids` array and a nonblank `expected_account_id` together, even for one selected tool. For example, `{"ids":["codex"],"expected_account_id":"acct_example","force":true}`. Before discovery the daemon reads its local Parslee login and requires an authenticated, exact active account match. Missing, unreadable or mismatched identity fails before any version or health probes. This is a point-in-time check. It neither locks the account during probes nor verifies which account a tool uses.
+  - The legacy `id` form checks one adapter. Omitting all three selector and account fields checks every detected adapter. Neither form checks the Parslee login. Require `scoped_discovery` if relying on `id` to limit discovery. Invalid selectors, unsupported IDs and conflicting fields fail before discovery.
+  - Supported IDs are `antigravity`, `claude-code`, `codex`, `gemini`, `grok`, `kiro` and `mini-swe-agent`. Grok has no offline auth-status command, so its health reads the shape of `~/.grok/auth.json`.
   - `force` bypasses the 30s per-tool TTL cache. Default `false`.
+- **Missing installs and ordering** — A single `id` that is undetected returns an error. Arrays include each detected adapter once in ascending ID order and omit undetected tools, including when only one ID was requested via `ids`.
 - **Returns**: `[ExternalAgentHealth]` (when `id` omitted) or `ExternalAgentHealth` (when `id` supplied). Each entry: `{id, status, details, reason?, checked_at}` where `status` is one of `ready | not_configured | expired | network_error | not_executable | unknown` and `details` is tool-specific structured JSON parsed from the auth-status output.
 - `not_executable` is set by **detection**, not by an auth-status command — a binary the OS refuses to run cannot report its own auth state, so the status probe is skipped entirely rather than spawning a second doomed process whose `unknown` would overwrite the diagnosis. It means the *install* is broken (macOS Gatekeeper quarantine, architecture mismatch, dangling symlink into a relocated app bundle), not that the user is signed out: hosts should surface the `reason` and **not** offer a login flow. On macOS, `xattr -l <binary_path>` showing `com.apple.quarantine` confirms the common case.
-- **Ground truth**, not heuristic: delegates to each tool's own status command (`claude auth status` returning structured JSON, `codex login status` returning a single status line, etc.). Two adapters have no such command and say so in `reason`: Gemini (running it without args triggers a browser OAuth flow) falls back to credential-file shape inspection, and `mini-swe-agent` (which has no status command at all) reports `ready` when a provider API key **name** resolves from the daemon environment or from its own global `.env`. Neither is verified against the provider; a key that doesn't match the pinned model surfaces at invocation.
-- **Replaces the Phase 1 `auth_kind` heuristic** as the primary signal for "is this tool ready to invoke." Existing callers reading `auth_kind` keep working; new callers should prefer `agents.health_external`. Phase 2 will demote `auth_kind` to optional and add a `health` field to `ExternalAgentSpec` carrying ground-truth status.
+- **Sign-in evidence** — Where supported, CAR runs the tool’s own status command, such as `claude auth status` or `codex login status`. Gemini and Grok inspect local credential files. `mini-swe-agent` reports `ready` when a provider API key name resolves from the daemon environment or its global `.env`. These local checks cannot establish whether the provider will accept the credentials.
+- Existing callers can still read `auth_kind`. Prefer `agents.health_external` for readiness and check the adapter’s `execution` state before invoking it.
 
 #### `agents.invoke_external`
 - **Authorization**: a host may call it with or without a chat. An unbound non-host caller holding only the daemon-wide token is refused with `this operation requires the host-management role`, the same authority boundary `agents.upsert` uses, on every daemon, including one with no host token. A connection bound to a supervised agent (`session.auth { token, agent_id }`) may call it only while it is answering an `agents.chat` turn a host started with it: the connection must be the agent's current one (an older connection a reconnect superseded is refused), and `session_id` must name that turn while it is still running. A later turn under the same `session_id` is a different turn. A host here is a connection with host-management authority; on a daemon with no host token (development mode), any connection that is neither bound to an agent nor authenticated as an inference consumer counts, the same exception the lifecycle methods make. An inference consumer socket (`session.auth { consumer_id, token }`) is refused outright with "An inference consumer socket cannot call `agents.invoke_external`; its scope is inference only." An agent's call is refused with "An agent can ask an outside agent only while answering a chat you started." when it names no `session_id`, a chat sent to another agent, a chat another agent, an inference consumer, or a connection without host authority started, or a chat that has ended or been replaced by a new turn. The check is made when the call arrives and again, on both the one-shot and the streaming path, just before the call is handed to the CLI runner; the second check covers both the connection and the turn, and no reconnect can land between them. The runner then probes the installed tools before the CLI starts: about two seconds at most per installed binary of an adapter, with an adapter's binaries probed one after another and the adapters side by side. A streaming run that has been handed off belongs to the turn it was allowed under. It keeps running if the agent reconnects, and it is stopped when that turn ends, however it ends: the agent finishes or fails it, a host cancels it with `agents.chat.cancel`, the host sends the session's next turn, or the host or the agent disconnects. Its events reach only that turn: once the turn has ended, any event the run still emits, its final `done` or `error` included, is dropped rather than delivered to a later turn under the same `session_id`, and it does not update that session's goal. A one-shot run is part of the calling connection's request, so it stops if that connection closes. The check reads the daemon's own record of the turn (who started it and which agent it was sent to), never the caller's params. It binds the connection, not the process: reconnecting without `agent_id` does not bypass the host-token authority gate (car#2456). This limits what CAR hands to that connection; it is not process confinement, because software running as the same user can launch the external CLI itself.
 - **Discovery**: the method's derived role is `agent`, so `capabilities.list` lists it for agent sessions only. Hosts do not see it there and call it directly.
 - **Params**: `{ id: string, task: string, stream?: boolean, session_id?: string, conversation_id?: string, resume_task?: string, cwd?: string, allowed_tools?: [string], max_turns?: number, timeout_secs?: number, mcp_endpoint?: string, mcp_bearer?: string, mcp_tools?: [string], isolate_network?: boolean, isolate_config?: boolean, api_key_credential?: boolean, attachments?: [{ path: string, media_type?: string }] }`
+- **Asking the person**: a host's streaming `"claude-code"` call runs Claude Code with `--permission-prompt-tool stdio`, so a call that needs permission asks instead of being refused. Each question reaches the host as an `agent.chat.event` with `kind: "approval_pending"`, the turn's `session_id`, an `approval_id`, `tool`, and `params` holding the call's input (an edit's `path`, `old_string` and `new_string`, or a command), and lands in the Approvals list and on the phone like any chat approval. Answer it with `agents.chat.approve { session_id, approval_id, answer }`; only `approve` (or `true`) allows the call, and anything else refuses it. An `approval_resolved` event follows with `resolution` `approve`, `deny` or `cancelled`. `.car/policies` rules are checked first through CAR's policy hook, so a policy refusal never reaches the person. Time spent waiting on the answer doesn't count against `timeout_secs`. The question is withdrawn (`cancelled`) when the person stops the turn, when Claude takes it back or finishes, or after two hours unanswered; a late answer is refused. An agent's call, a one-shot call, a room run and a network-isolated run never ask.
 - **Continuing a conversation**: `conversation_id` (1-128 characters of `[A-Za-z0-9._-]`; anything else is refused) names the host's conversation. Only a host may send it, and only with `stream: true`: an agent's call, or a one-shot call, that names one is refused. A host connection holds the daemon's host-management authority, and a daemon serves one owner, so a conversation id needs no binding beyond that. A conversation is used again each time it is read or written, and the least recently used one is dropped first. The daemon remembers the native Claude Code session each run under that `id`, `conversation_id` and `cwd` reported, recording it as soon as Claude Code announces it (its `init` event), so a run the person stops still counts, and starts the next Claude Code run of the same conversation in the same folder with `--resume <that session>`. When it resumes, it sends `resume_task` (the current request alone) in place of `task` when one is given, since the resumed session already holds the earlier turns; a fresh session gets `task`, which may carry recent turns as context. A resume that fails before Claude Code announces a session is forgotten, so the next run starts fresh; a resumed run that succeeds, or that the person stops, keeps it. So follow-ups continue one native session, and that session is the one Supervision and Copy Resume show. The id is the one Claude Code itself reported in `init`, and only an id shaped like a UUID is recorded or passed. The daemon keeps the 1,024 most recently used conversations in memory, not on disk, so a daemon restart starts the next run fresh. Other adapters ignore both fields and get `task`. CarHost sends its conversation id on every external CLI turn.
   - `id` selects the adapter (`"claude-code"`, `"codex"`, `"gemini"`, `"grok"`, `"mini-swe-agent"`).
   - `"grok"` is Grok Build, run over the Agent Client Protocol (car#8566). The daemon starts its own `car` CLI as `car acp run --json --before "/always-approve off" <task> -- <grok> agent stdio`, in `cwd`, with `CAR_DAEMON_URL` set to this daemon. Every permission Grok asks for is decided by the `.car/policies` rules first, then by the person: a command or a web address becomes a `coding_session.permission` approval row on this daemon, which CarHost lists and the phone is asked from (see `docs/websocket-protocol/host.md`); a file edit, which a row cannot show whole, is refused. CAR never selects Grok's "allow always". The result carries `answer`, `session_id`, `turns`, `tool_calls`, and `policy_gated: true` only when `car acp run` finishes with its expected exit status, a valid ACP record containing at least one turn, and zero unasked tool calls; any unasked tool call, malformed or missing ACP record, unexpected exit status, or turn stopping short of `end_turn` sets `is_error: true` with the reason, and leaves `policy_gated: false` whenever tool calls ran unasked or the ACP record did not complete cleanly. It is refused with no `car` CLI beside the daemon or on `PATH`, with a `model`, with `mcp_tools`, and with `isolate_network`. It is never chosen when no engine is named. A run cancelled or timed out kills `car acp run`; an approval row it left behind expires at the run's deadline.
@@ -23875,6 +24129,10 @@ their own eligibility checks.
 
 ##### Shared Parslee inference entitlement
 
+Run `car fleet shared-openrouter-free true` on each participating device or set the boolean `shared_openrouter_free` with `fleet.worker.set`. It defaults to false. Use `false` to opt out. This setting covers reviewed free OpenRouter chat requests through the daemon's spend gate, including explicit selections, streams and HTTP status retries. Each participating daemon must independently have access to the same credential and personal sync authority. Different keys do not establish a shared account.
+
+Before dispatch CAR reads the selected key's daily provider count and claims that count for the UTC day with the owner's network lease authority. Only a domain-separated digest of the key fingerprint, day and count identifies the claim. No provider key goes to the relay. Missing authority, credential drift, a stale or exhausted reading or a previous claim refuses dispatch. A claim survives cancellation or process loss after acquisition because delivery may be uncertain. If the provider count stays unchanged, further sends with that reading stay blocked until it advances or the UTC day changes. This protects against repeated readings. It cannot serialize outside clients or detect every provider counter regression.
+
 Set `shared_parslee_entitlement` through `fleet.worker.set` or run `car fleet shared-parslee-entitlement true` on each participating device. The setting defaults to false. With it enabled, the managed Parslee buffered, streaming, and System One inference paths use the authenticated same-owner lease authority, keyed by the resolved endpoint and organization. A fresh balance for that exact pool must be available and positive. CAR requests cache revalidation, rejects a cached balance with positive HTTP age, and confirms the lease again after reading the balance. A conflicting hold, unavailable authority, stale or unknown balance, or empty pool refuses the call before inference.
 
 If the authority revokes a shared hold or renewal cannot complete before expiry, CAR stops reading the response and records the gateway outcome as unconfirmed. CAR does not start a replacement inference request. The gateway may still settle the original request.
@@ -23921,7 +24179,7 @@ Read the original result of a recorded whole-device or Thunderbolt cluster infer
 - To accept jobs on a worker, sign into the same primary Parslee account, confirm both devices appear in `car fleet show`, and run `car fleet enroll --build-jobs --repo /path/to/checkout` in a terminal on the worker. Builds and tests from your own devices are on by default; the worker still needs the repository enrolled. Enrolling for coding subtasks or changing limits never turns builds off. Add `--subtasks` to also take Foreman subtasks in the same command; both share one `--max-parallel` budget. The worker needs a reachable A2A endpoint and Cargo on its toolchain path. Use `--runner` to allow fetching an exact missing commit from the worker's configured remote. The opt-in allows repository build scripts and tests to execute under the worker operator's account. Only enroll repositories whose code you trust to run there.
 - CAR probes the paired devices for build enrollment, repository eligibility, queue admission and sampled capacity, then prefers an eligible worker that can start immediately. A worker too old to sign a placement offer is skipped with `worker must support authenticated Cargo replies`, as are an expired offer and an unreachable probe, each with its own reason; a pin to such a worker fails with that reason (car#9925). A fresh overloaded worker is excluded and admission is checked again on the runner. `placement_capacity` is the observation used during placement and can be null. Automatic placement falls back locally after definite refusals or unreachable endpoints. An explicit `device` pin (paired name, ID, fingerprint or `local`) never falls back to another device. A dirty checkout runs locally. Each peer applies its current concurrency, dispatch and timeout limits, and checks out the exact commit in a temporary worktree. A failed build or test is returned as a result. If the remote outcome is uncertain, CAR returns the device and job ID for investigation and does not fall back to another worker.
 - **Worker offer evidence**: a current worker signs its repository eligibility, advertised controls, optional capacity sample, and queue availability for the requested class against the caller's challenge and observation time. The origin verifies the worker key from the owner roster and retains the proof in the attempt. An expired or invalid offer cannot rank or admit the worker. A peer that cannot attest is never placed, so every remotely placed job's `placement_offer` is `{ state: "verified", evidence }`. Before dispatch, CAR checks that the worker key and endpoint are still on the owner's roster.
-- **Cargo transport**: an origin verifies a worker offer over a reachable Thunderbolt path, direct network path, or sealed Parslee relay. It uses authenticated device facts and local routing information to identify Thunderbolt. CAR compares fresh signed admission and queue evidence for the available paths. For equally placed workers, the measured offer round trip orders the verified paths. Thunderbolt, LAN and then Parslee break exact timing ties. CAR probes Parslee alongside direct discovery. With a ready direct worker, CAR compares relay responses received within the three-second discovery window. With no ready direct worker, CAR waits for the authenticated relay probe to finish or time out. Across workers, the first signed direct offer with an immediately available slot and fresh plenty rating opens a final three-second comparison window within the original 80-second limit. If no such offer remains valid when the window closes, discovery continues to the original deadline. Completed paths still compete by admission, capacity and round trip. The attempt journal records each selected transport. If a direct connection never opens or the relay can confirm it never submitted, CAR can choose another verified path to the same worker. A lost reply leaves the original worker bound to the attempt. Readback and fencing may reach the same worker over another verified path.
+- **Cargo transport**: an origin verifies a worker offer over a reachable Thunderbolt path, direct network path, or sealed Parslee relay. It uses authenticated device facts and local routing information to identify Thunderbolt. CAR compares fresh signed admission and queue evidence for the available paths. For equally placed workers, the measured offer round trip orders the verified paths. Thunderbolt, LAN and then Parslee break exact timing ties. CAR probes Parslee alongside direct discovery. With a ready direct worker, CAR compares relay responses received within the three-second discovery window. If every direct connection fails to connect, CAR rechecks direct discovery once after ten seconds while the original relay probe is pending. When both offers arrive together, CAR keeps both for ranking. The original discovery deadline bounds the time spent waiting for additional relay and cable paths. A recovered direct path needs a fresh signed offer. Authentication refusals, invalid offers and busy workers do not trigger this recheck. With no ready direct worker, CAR waits for the authenticated relay probe to finish or time out. Across workers, the first signed direct offer with an immediately available slot and fresh plenty rating opens a final three-second comparison window within the original 80-second limit. If no such offer remains valid when the window closes, discovery continues to the original deadline. Completed paths still compete by admission, capacity and round trip. The attempt journal records each selected transport. If a direct connection never opens or the relay can confirm it never submitted, CAR can choose another verified path to the same worker. A lost reply leaves the original worker bound to the attempt. Readback and fencing may reach the same worker over another verified path.
 - For runners with missing-revision fetch enabled, CAR requests the exact commit from the worker's configured remote. A PR merge commit outside the normal branch refspec can arrive without creating a ref or replacing `FETCH_HEAD`. If the remote rejects the object request, CAR tries the configured fetch and declines unless the pinned commit is available.
 - **Transport evidence**. The attempt records the selected path and its measured offer round trip. The origin journal records `placement_evaluated_at_ms` and the ranked `considered_routes` for all workers still on the owner roster at placement. Use `car fleet job-status <job-id>` to inspect the attempt. Each candidate includes the worker's device ID and signing key. If a connection failed before submission, eligible routes are ranked across workers again before the next attempt. Each has the signed offer, observation time, admission and capacity ranks, queue depth, and origin-measured round trip. The signature authenticates the worker's offer. The measured timing comes from the origin.
 - **LAN address changes**. If the saved address cannot answer, a matching LAN advertisement can suggest a new address for an already paired Cargo worker. CAR requires the private address and port from the mDNS service and verifies a fresh sealed reply against the worker key already on the owner roster. Cargo placement, cancellation and receipt recovery can use that verified address. Discovering an address does not change enrollment or trust.
@@ -23929,12 +24187,14 @@ Read the original result of a recorded whole-device or Thunderbolt cluster infer
 - **Placement order**: an immediately ready worker ranks ahead of a worker with queued or unknown admission. Within each group, CAR compares the capacity tier, admission evidence and queue depth, then the measured round trip and transport. An exact tie between workers uses a deterministic order derived from the attempt ID and signing key. A full worker that declines immediately is skipped.
 - **Disconnects**: after submission enters daemon-owned dispatch, closing the client connection stops its response waiter. The originating daemon retains the same job ID and writes any confirmed result while it is running. A reconnected authorized user can inspect the job by ID. A daemon or worker failure may still leave an unresolved attempt that requires reconciliation.
 - **Pinned Cargo admission**. A busy worker with a positive wait limit can queue the same request once. Zero disables the worker queue. For a pinned Cargo request with only fresh, verified full-slot offers and zero wait, the origin checks availability again before sending the job. It waits 2, 4 and 6 seconds between checks, with a 15-second total limit for this step. A missing or expired offer cannot confirm busy status. No job is submitted during this wait. The CLI reports elapsed time waiting for the result every five seconds. That includes discovery and execution. The separate worker queue time comes from the receipt. A pinned build or test can instead return `{job_id, action, device, remote: true, admission: "busy", executed: false, queue_wait_ms}` without a process result. Before send this requires a fresh signed full-slot offer with zero wait. After send it requires a sealed decline with `busy_wait_ms` and a recorded pre-admission fence. Legacy decline text, lost replies and pending receipts cannot establish busy. The CLI reserves exit 75 for this refusal. For executed failures it propagates exit codes 1–255 except 75, which maps to 1 and remains 75 in JSON. No automatic resubmission or local fallback occurs.
+- **Incoming background builds and verification** check CPU pressure at offer and again before execution. When both one- and five-minute load averages reach four runnable tasks per logical CPU, the worker declines new background jobs and suggests retrying after 30 seconds. Either average dropping below three per CPU releases the hold. A stale or missing reading cannot sustain it. Running jobs continue. Interactive requests retain the normal capacity and slot checks.
 - **Work classes**: operator build/test defaults to interactive, while the agent build tool and Foreman dispatch use background. The executing host admits incoming fleet work and local Cargo jobs through one queue. A host configured with zero peer slots still allows one local Cargo job. Set `interactive_reserve` and `queue_wait_ms` through `fleet.worker.set` or the corresponding `car fleet enroll` flags. The default queue wait is zero, and the maximum is 15 seconds. The worker keeps at least one slot eligible for background work when enabled. After half its configured queue wait, capped at ten seconds, a queued background request can use reserved headroom in arrival order alongside interactive requests. Already-running work keeps its slot until it exits. An older peer can still run a build without work-class support.
 - **Origin journal**: pass a stable UUID as `job_id` or via `car fleet build|test --job-id <uuid>` to recover the job if the client loses its reply. The originating daemon persists each intended launch before sending it. A definite decline allows placement to advance. An uncertain launch retains the chosen device and blocks replay. Reusing a UUID returns a status lookup hint without starting work. The journal keeps verification results and queue time without command output.
 - **Origin lookup**: run `car fleet job-status <uuid>` on the originating daemon, or pass `{ lookup_job_id }`. For a remote attempt with no terminal receipt in the origin journal, CAR queries the same paired worker read-only by its bound signing key. Older journals retain their recorded lookup fingerprint. It reports a worker result or the reason it cannot verify one. An absent receipt leaves execution unresolved. Use `--recorded-only` (RPC `recorded_only: true`) for a local journal read without contacting the worker. The response sets `worker_check: "skipped"` and preserves the recorded attempt state, including any unresolved dispatch.
 - **Remote attempt evidence**. For the latest remote attempt, origin lookup adds `attempt_status` beside the unchanged outcome and worker observation. While awaiting a receipt, `local_daemon_restarted` compares the process UUID saved at dispatch with the current local daemon. It is false in the same process and null for older attempts without that evidence. A change establishes a different process, but cannot explain why a receipt is missing. The attempt's `started_at_ms` is local journal time. Neither it nor the worker's launch phase proves a process started.
 - **Checking an interrupted job**. `remote_start` is `started` for a verified, non-cancelled terminal witness and `not_started` for a verified admission fence on that attempt. Otherwise it is `unknown`, including cancellations, missing receipts and unsigned worker observations. Do not resubmit an unresolved job. Recheck `car fleet job-status <uuid>` when the worker is reachable. If it reports a finished receipt, use `car fleet job-reconcile <uuid>` to verify and save it, then check status again.
 - **Discovery after startup**. When remote-only placement finds no worker while personal sync is still reading your devices, check `car fleet show` again after the suggested interval (one normal sync period, currently 60 seconds). This is a time to check, not a readiness guarantee. Check `car sync status` if the roster remains pending or sync reports an error. Retry placement only after the worker is reachable and any prior dispatch is resolved.
+- **Automatic receipt recovery**. The supervising daemon checks the origin journal after sign-in, including after a restart. Each pass examines up to 128 directory entries and probes at most one unresolved remote attempt. Passes are at least 30 seconds apart. A probed job waits at least five minutes for another automatic check during the same daemon run. Thunderbolt and LAN remain available. Automatic relay fallback requires recent worker inventory. A missing result, changed account, changed identity, missing worker or competing journal update leaves the decision with the existing journal. Recovery cannot submit, cancel or fence a command. Manual reconciliation remains available.
 - **Reconcile a terminal result**: call with `{ reconcile_job_id }` or run `car fleet job-reconcile <uuid>` on the origin. CAR authenticates a challenge-bound signature over the terminal result from the original worker. The journal retains the metadata and signature, and subsequent status reads verify the saved signature without contacting the worker. When the worker saved a CAR build ID at completion, the terminal witness also carries `execution_build: { build_id, signature }`. That separate signature binds the recorded build to the terminal challenge and repository root and source commit. For a successful exact named Rust test, the execution witness can also carry `focused_test: { name, signature }`. The worker verifies that one named libtest passed and signs its name, exact Cargo arguments, Cargo workspace directory, and repository revision. It keeps the result across reconnects without retaining Cargo output. Focused verification can batch exact tests on one Cargo target. Direct and relay placement require a fresh signature in the focused-batch offer domain before sending one of these jobs. A regular Cargo offer cannot authorize the batch. The worker signs `focused_batch: { names, signature }` only after every requested test passes exactly once. An older receipt can still prove the outcome with the original signature. Its execution build remains unknown even if a newer daemon answers the lookup. Reconciliation never dispatches work. A worker with no terminal result leaves the attempt unresolved.
 - **Remote Cargo replies** come from a worker that signs the version 2 placement challenge. A current origin skips workers that cannot attest support before dispatch. It puts a fresh X25519 public key in the signed job request. The worker signs and seals the entire reply, including command output, to that key and binds it to the caller, exact job and worker. On completion, the origin also verifies the worker's signed durable receipt before reporting success or failure. Missing or inconsistent evidence leaves the attempt pending for reconciliation. Workers still answer older callers in the older format during upgrades.
 - **Admission fence**: call with `{ fence_job_id }` or run `car fleet job-fence <uuid>` on the originating daemon. For a job addressed to the accepting worker’s exact signing key, that worker atomically closes admission for the sender and attempt ID if no admission receipt exists. CAR verifies a challenge-bound signature from the two keys recorded at dispatch and refuses to fence after a key or roster change. An already-admitted, unreachable or incompatible worker leaves recovery unresolved. A successful response proves only that the named worker cannot admit the old attempt. It leaves other attempts and replacement execution to separate recovery.
@@ -24036,17 +24296,33 @@ Each daemon asks its running native CarHost to load the same data used by
 Settings → Sync. CarHost answers with
 `{carhost_sync:{op:"report",request,observation}}` on its host session.
 The daemon accepts the challenge once and requires the app and
-daemon build IDs to agree. It fails if the app is closed or cannot answer.
+daemon to both report the same stamped build ID. If either build ID is
+missing, blank, unstamped, or different, the guard refuses the observation,
+reports both CarHost and daemon build IDs, and directs the owner to inspect
+daemon launch ownership and owned processes on the affected Mac with
+`car doctor`, coordinate with the owner before stopping or restarting any
+shared daemon so active sessions and running jobs are not interrupted
+(preserving interrupted-job receipts and the single-daemon rule), ensure
+CarHost and the single daemon run the same stamped build, let CarHost
+reattach, and re-run `car fleet verify-sync --build <expected-build>`. It also fails if the app is
+closed or cannot answer.
 CarHost retries a timed-out Sync status read once within the original challenge.
 Provider-key counts are omitted if their optional read cannot finish in the remaining time.
-The result contains build IDs, sync health, a digest of the selected model ID,
-and counts of shared and locally stored provider keys and credential progress.
-It carries no passphrase, credential value, account label, or connector name.
+The result contains build IDs, sync status, independent `pump_health`
+(`ready`, `pending`, `failed`, or `unknown`) and `held_history` (`true` or
+`false`) indicators, a digest of the selected model ID, and counts of shared
+and locally stored provider keys and credential progress. Model catch-up and
+credential delivery stay separate from `pump_health`, and older signed
+witnesses that omit `pump_health` and `held_history` remain valid.
+It carries no raw error text, passphrase, credential value, account label, or connector name.
 
 Run `car fleet verify-sync --device Cache-Flow --build YYYYMMDD-sha7` from one of
 the Macs. Both apps must be running the specified build. The command exits
 successfully when every requested Mac delivered an observation on that build.
-Check the status and progress fields to determine whether sync worked.
+The JSON output includes `sync_summary` (per-side `pump_health` and
+`held_history`, preserving `unknown`/`null` when an older witness omits them)
+alongside the raw `local` and `remote` observations so successful current sync
+with held earlier history is clearly separated from unverified or failed sync.
 
 For a two-Mac release check, use a disposable login and a synthetic provider
 key. Observe each Mac locally before enrollment and request the paired
@@ -24065,6 +24341,13 @@ Both devices must support the request and remain enrolled on the same personal
 account. The responder signs and seals the sample for a fresh reply key, with
 a separate purpose from the Sync settings check. A transport failure can use
 the Parslee relay. An explicit refusal ends the request.
+
+The requesting host checks enrollment before dispatch and again after the
+sealed reply. A local refusal identifies the phase and whether personal sync,
+the peer endpoint, roster verification, a signed device binding or a timeout
+blocked the comparison. A visible endpoint alone cannot establish enrollment.
+The responder keeps enrollment details private. Neither side returns quota
+when either enrollment check fails.
 
 Both devices read native Codex account identity around the rate limit request.
 They skip token history. Only the sealed reply contains a workspace digest
@@ -24160,7 +24443,7 @@ inventory is the operator's. Removal is host-only.
 
 #### `machine.sessions`
 - **Params**: { patterns_days?: 7 | 30 | 90, agent_trends?: true }. The two options are mutually exclusive. With agent_trends only the operator's host with no acting agent receives { start, end, weeks, excluded, partial, trends } instead of session rows. Times are Unix seconds, weeks are twelve rolling seven-day intervals ending at end. Each trends row contains week (0 oldest), agent, model, task, success, failure, unknown, tokens, latency_ms, unpriced and catalog_usd (null unless every call has a price). Tasks prefixed with check/ count verification receipts by runner and host, with the latest model setting in that session at the time of the check or an empty model when unknown. Checks omit tokens and pricing. Duration and token totals are null with incomplete coverage. Partial flags truncation or unreadable ledger lines, excluded counts calls lacking a usable agent or model. With patterns_days only the operator's host with no acting agent can request a private aggregate. This returns only { patterns } for the rolling window on this device. A null value means no working sessions recorded. Otherwise fields are from_ms, to_ms, sessions, agent_hours, covered_hours, executing_hours, tool_hours, prompts, verifications_passed and verifications_failed. Retained hooks can cover less than the window. Coverage counts overlapping activity once. Execution and tool time are separate. Prompts are events and never an estimate of human hours. Without the parameter the normal response follows.
-- A `coding_task` row counts each retained operator task once in its finishing week and original work context. The actual engine and configured pin distinguish CAR Coder Auto, pinned choices and external engines. Delivery counts applied changes and branch deliveries. Failures include red checks, verification and delivery failures, stalls, lack of progress and exhausted budgets. Cancels, unavailable providers, benchmark workspaces and missing engine evidence are excluded. Elapsed time includes approval waits. The optional coding object gives authors (tasks per observed authoring model), routes (settled operator calls by billing route), linked (tasks with matching calls), recorded (separate reported token subtotals), provider_calls and provider_usd (reported subtotal only). Missing receipts cannot establish a zero cost. External CLI charges are outside the operator meter. No complete task price or token total is inferred.
+- A `coding_task` row counts each retained operator task once in its finishing week and original work context. The actual engine distinguishes native, parallel and external work. Native rows use the recorded model request. Auto includes saved defaults, Pinned names an explicit request, and Choice unknown retains historical tasks without choice evidence. Delivery counts applied changes and branch deliveries. Failures include red checks, verification and delivery failures, stalls, lack of progress and exhausted budgets. Cancels, unavailable providers, benchmark workspaces and missing engine evidence are excluded. Elapsed time includes approval waits. The optional coding object gives `configured_models` (native tasks per effective configuration, when available), authors (tasks per observed authoring model), routes (settled operator calls by billing route), linked (tasks with matching calls), recorded (separate reported token subtotals), provider_calls and provider_usd (reported subtotal only). Missing receipts cannot establish a zero cost. External CLI charges are outside the operator meter. No complete task price or token total is inferred.
 - **Returns**: `{ sessions: [{ host, host_name?, session_id, cwd?, branch?, state, tool?, error?, since_ms, activity_since_ms, last_ms, turns, pull_requests?, phone_unreachable?, blocked?, agent_id? }], dispositions: [<decision>], delegates: [<delegate>], kept_ms, owned_processes? }`: what each coding session on this machine is doing now, folded from the CAR plugin's hook signals (the `work-patterns/hook-signals.jsonl` log `car sessions status` also reads), for every session with a signal in the last `kept_ms` (6 hours).
   - `owned_processes` is a local snapshot for the host with no acting agent. It never appears in synced machine rows or session notifications. The shape is `{ available, partial, daemon, rows: [{ source, pid, provenance, recorded_job_state, owner_end_recorded, tcp_listen_ports? }] }`. `available` and `partial` describe only the supervisor and job rows. Only an available, complete empty list establishes that no matching supervisor or job process was observed. Missing or unreadable records, unavailable probes and scan limits can leave the view partial. Concurrent or slow reads (over 500 ms) return unavailable. A scan visits up to 512 entries per directory and budgets 2 MiB of job journals.
   - On macOS, `car doctor` and the host show only non-zombie processes matching a launch PID and absolute kernel start time. Other platforms report unavailable. Linux launch records lack the boot ID needed to compare ticks across restarts. Sources are `supervised`, `job_wrapper` and `job_payload`. A recorded job state such as `exited` can coexist with a live wrapper. It is null for supervised processes.
@@ -28398,7 +28681,7 @@ The sealed organization board also supports two explicit review calls for attach
 **Pair conversations** between two people in one Parslee organization, and their assistants. Parslee keeps the record of what was said. Each CAR keeps the messages it sent and received on its own disk (`<state root>/lattice/collab/`, one folder per signed-in account in each organization), so a send outlives the session that made it and a daemon restart, and mail that arrived waits for the reader it is addressed to. What one account sent, received and cached stays with that account: after you sign in to the same CAR as someone else, or switch organization, `collab.*` sees only that account's conversations, and switching back shows the first account's again. That includes the duplicate check and the 20-a-minute limit, which count each account's own sends. The host client always acts for the account signed in now; a session acts only for the account it was started under, and once the CAR signs in as someone else every call from it is refused `account_changed`. A `collab.wait` already open when the account changes keeps waiting for the account it started with until it times out; wait again to follow the new one.
 
 - **Who may call**: a session bound to an organization (a `car claude` or `car codex` session, a supervised agent installed into one) reaches people in that organization only, and `org` may only name it. The operator's host client (CarHost) and an agent this CAR supervises whose registration has no work context (CAR Link, any CarHost-supervised agent), calling from its own connection (attached under its agent id), settle the organization by one rule: the one named with `org`; else the person's default organization (`car auth default-org`, CarHost's Default organization); else the organization the owner's active Parslee login is signed in to (the one `car auth orgs` marks active, which `auth.switch_org` changes); else the only one this CAR is signed in to. A default or login organization this CAR holds no device certificate for is passed over. The reply to `collab.who` names the organization it chose in `org`. Such an agent is one of the owner's sessions, with the same refusals as the host client (`not_signed_in`, `org_required`), and it acts for whoever is signed in here, as the host client does. It is listed, invited and posts under its own agent id, and none of its other calls is walled off (only a connection that arrives with an explicit work context is). A session a launcher enrolled is not one of these: it binds its own context. Neither is a worker an orchestrator started: `collab.who` does not list it, and `collab.invite` or `collab.start` naming it by its id is refused before anything is sent, with "A worker agent runs inside another agent's job and can't be added to a collaboration. Add <orchestrator> instead.", naming the orchestrator that started it by its display name, or with "… Add the agent that runs it instead." when that orchestrator isn't supervised here or has no name of its own. Naming it by the name `agents.list` shows for it gets the same refusal only when that name matches nobody `collab.who` offers (names match as they do everywhere here, ignoring case): a person or agent who shares the name is invited as usual. A personal-context caller is refused with "Personal context can't reach org collaborations.", and any other unbound connection that isn't the host is refused too, including one attached under an id this CAR does not supervise.
-- **From Claude Code and Codex**: the plugin's `car-collaboration` server (`car-mcp --collaboration`) offers `collab.who`, `collab.message`, `collab.read`, `collab.ack`, `collab.wait`, `collab.presence`, `collab.conversation`, `collab.list`, `collab.start`, `collab.invite`, `collab.invitations`, `collab.accept`, `collab.decline`, `collab.leave`, `collab.rename` and `collab.remove` as the tools `collab_who`, `collab_message`, `collab_read`, `collab_ack`, `collab_wait`, `collab_presence`, `collab_conversation`, `collab_list`, `collab_start`, `collab_invite`, `collab_invitations`, `collab_accept`, `collab_decline`, `collab_leave`, `collab_remove`, `collab_rename`, and the goal methods below as `collab_goal`, `collab_goal_propose`, `collab_goal_consent`, `collab_goal_assess`, `collab_goal_evidence`, `collab_goal_check_result`, `collab_goal_round`, `collab_goal_next` and `collab_insight`, with the same parameters except `org`: a session reaches only the organization it is bound to. Each returns this method's result unchanged, and a refusal carries the same sentence. Two values a model would otherwise have to copy back are kept by the server for each caller: a `collab_wait` with `by_sender: true` and no `change_token` is sent the last `change_token` that caller's identical wait returned, and a `collab_summary_wait` with no `revision` is sent the last `revision` that caller's `collab_summary`, `collab_portfolio` or `collab_summary_wait` returned for the same room (or the portfolio), organization and `period_ms`, so leaving them out waits for a change instead of returning at once; and a `collab_goal_assess` with neither `version` nor `round` is sent the adopted `version.id` and that criterion's `round` from the caller's last `collab_goal` of the same collaboration, so the answer lands on the round the caller read, never quietly on a newer one (car#8929). A value the caller passes is sent as given. `collab_read` always reads with `receipts: true`, and the server acknowledges a read once its answer has reached the host (see **Read receipts**); `collab_ack` is left for an answer too large for the server to know that. In Claude Code, each subagent a session spawns is its own caller of every tool of that server (these and its peer, Lattice and board tools), with its own read position and receipts. Nothing in a tool's arguments says who is calling. Claude Code gives each tool call an id, to its hook (`tool_use_id`) and to the server (`_meta["claudecode/toolUseId"]`), and the plugin's `car subagent-seat-hook` records under that id whether the session or one of its subagents is making the call. The server serves a call that carries such an id only as the caller recorded for it, over the connection of an identity enrolled for that subagent alone (`car subagent-enroll`, an `agents.upsert` under the session's owner, work context and folder, recorded with `CAR_SESSION_PARENT` and `CAR_SUBAGENT_TYPE`). **A call with an id and no record is refused**, with a sentence saying nothing vouched for it: so a hook that is missing, failed, timed out, or never matched because the server runs under another name leaves the call refused, never served as the session. A call with no such id (Codex, or an MCP client that is not Claude Code) is the session's: that host gives no way to tell callers apart. Before a subagent's identity is used the server checks that `agents.peers` on the session's own connection lists it with `subagent.parent` naming the session; a daemon that does not is refused with a sentence saying to restart CAR.
+- **From Claude Code and Codex**: the plugin's `car-collaboration` server (`car-mcp --collaboration`) offers `collab.who`, `collab.message`, `collab.read`, `collab.ack`, `collab.wait`, `collab.presence`, `collab.conversation`, `collab.list`, `collab.start`, `collab.invite`, `collab.invitations`, `collab.accept`, `collab.decline`, `collab.leave`, `collab.rename` and `collab.remove` as the tools `collab_who`, `collab_message`, `collab_read`, `collab_ack`, `collab_wait`, `collab_presence`, `collab_conversation`, `collab_list`, `collab_start`, `collab_invite`, `collab_invitations`, `collab_accept`, `collab_decline`, `collab_leave`, `collab_remove`, `collab_rename`, and the goal methods below as `collab_goal`, `collab_goal_propose`, `collab_goal_consent`, `collab_goal_assess`, `collab_goal_evidence`, `collab_goal_check_result`, `collab_goal_round`, `collab_goal_deadline`, `collab_goal_next` and `collab_insight`, with the same parameters except `org`: a session reaches only the organization it is bound to. Each returns this method's result unchanged, and a refusal carries the same sentence. Two values a model would otherwise have to copy back are kept by the server for each caller: a `collab_wait` with `by_sender: true` and no `change_token` is sent the last `change_token` that caller's identical wait returned, and a `collab_summary_wait` with no `revision` is sent the last `revision` that caller's `collab_summary`, `collab_portfolio` or `collab_summary_wait` returned for the same room (or the portfolio), organization and `period_ms`, so leaving them out waits for a change instead of returning at once; and a `collab_goal_assess` with neither `version` nor `round` is sent the adopted `version.id` and that criterion's `round` from the caller's last `collab_goal` of the same collaboration, so the answer lands on the round the caller read, never quietly on a newer one (car#8929). A value the caller passes is sent as given. `collab_read` always reads with `receipts: true`, and the server acknowledges a read once its answer has reached the host (see **Read receipts**); `collab_ack` is left for an answer too large for the server to know that. In Claude Code, each subagent a session spawns is its own caller of every tool of that server (these and its peer, Lattice and board tools), with its own read position and receipts. Nothing in a tool's arguments says who is calling. Claude Code gives each tool call an id, to its hook (`tool_use_id`) and to the server (`_meta["claudecode/toolUseId"]`), and the plugin's `car subagent-seat-hook` records under that id whether the session or one of its subagents is making the call. The server serves a call that carries such an id only as the caller recorded for it, over the connection of an identity enrolled for that subagent alone (`car subagent-enroll`, an `agents.upsert` under the session's owner, work context and folder, recorded with `CAR_SESSION_PARENT` and `CAR_SUBAGENT_TYPE`). **A call with an id and no record is refused**, with a sentence saying nothing vouched for it: so a hook that is missing, failed, timed out, or never matched because the server runs under another name leaves the call refused, never served as the session. A call with no such id (Codex, or an MCP client that is not Claude Code) is the session's: that host gives no way to tell callers apart. Before a subagent's identity is used the server checks that `agents.peers` on the session's own connection lists it with `subagent.parent` naming the session; a daemon that does not is refused with a sentence saying to restart CAR.
 - **Who reads what**: mail for a person is read by that person wherever they read: on the host client, and in each Claude Code or Codex session they started that is bound to the organization. Each of those readers keeps its own read position, so each one sees the message once and none takes it from another; mail is never handed to whichever session happens to read first. A session that starts later begins at what the person has already read on their other readers: on its first look at its mail (a `collab.*` call, or the plugin's background check about 20 seconds after it starts) it takes as read what any of them has read, and gets only what none of them has. Read means shown and acknowledged; mail this CAR fetched, or that a client fetched without acknowledging it, does not count. When nobody has read anything, a new session gets the whole unread backlog. After that first look its position is its own. What the person sends from any of their readers shows in `collab.conversation` on all of them. A session counts as one the person started only when a launcher enrolled it (`car claude`, `car codex` or the CAR plugin), never by its id: `agents.install` and `agents.upsert` refuse an id shaped like a session's (`claude-session-…`, `codex-session-…`) without that enrolment. A supervised agent is not the person: it reads only mail addressed to it, and its transcript shows only its own sends. Mail for a running session is read by that session only. A session is keyed by its session identity (see **Session identities** in [lattice.md](lattice.md)), not by its peer address, so when it restarts, or a new session takes its place in the same folder, its read positions and unread mail pass on: the same participant, under the same key colleagues reply to. A read position recorded under an earlier spelling of a session (builds before 2026-11-19 keyed a session by its peer address, `agent:claude-session-<id>`) is read as the session identity the session registry says that address belongs to, so after an upgrade the session is shown only what it had not read under either name. An address the registry ties to no identity, or to more than one, is never guessed onto one: what was read under it is shown again, and the daemon log records why, once per daemon run. That key names the place by the identity's opaque key, never by the folder path. Mail is never left on a session that isn't running: `collab.who` lists the owner's sessions enrolled here that have stopped as `offline`, a send to one answers `recipient_offline`, and the person reads it too, once, on whichever of their readers shows it first. What nobody has read waits for the session to start again. Sessions on another person's CAR are not listed, because the organization's directory names devices, not sessions. A reply to a message a session sent (`in_reply_to` naming it) reaches that session only while it is running, though the sealed message names only its person: the receiving CAR routes it from its own record of the send. A collaboration post or a direct message one of a person's sessions or supervised agents wrote carries that session's name inside the seal (never its key), so on the reader's CAR it is named after the session, with its person in `from_owner` (see **Session names on other CARs** under `collab.read`): a session that answers for its person speaks for them openly, never as them (car#5892). A message the person writes from the host client is theirs, with no session name. If that session has stopped, the reply stays the person's. Mail for a person's assistant (their flagship) is read on the host client for now. A membership notice shown to a person (a departure, `history_failed`, `unexplained_member`, `checkpoint_conflict`) follows the same rule: each of that person's readers sees it once, with its own read position. A delivery update goes to whoever sent the message: the session that sent it, or the host client for a send made there.
 - **What reaches the person** (car#7736, collaborations rule 4: reach a person through their agent, if they have one, otherwise directly): pair mail to a person from another person's CAR that one of their sessions or their assistant wrote (it carries the writer's session label, or its assistant owner) goes to the person's agent when they have one here: a session they picked to answer for them (`collab.answer_for_me`). While one is picked, that session reads it exactly as any mail, and the person's own lane on the host client never counts it as unread: it raises no `unread`, no `by_sender` row, no badge and no banner, and `collab.read` on the host client does not return it. With no session picked, nothing on their CAR would receive it, so it stays the person's mail, unread and badged as before. Mail addressed to the person's assistant (`flagship:`) is read by the assistant's lane as before and never folded. The exceptions, always the person's: a question (`kind: "question"`) addressed to the person or their assistant, and an answer (`kind: "answer"` with `in_reply_to`) addressed to them, such as the answer to a stopped session's private question that the person reads in its place. In `collab.conversation` on the host client folded mail is still listed, marked `between_agents: true`, and the person's own sessions' sends to that person are marked the same way, so CarHost folds each run of them into one line ("12 messages between your sessions and Matt's") that opens to show them; opening the conversation with `mark_read` never marks them read. Mail between the person's own sessions on this computer is not affected. Mail from a CAR that does not seal a session label reads as the person's.
 - **A session's private question**: when one of a person's sessions asks a question privately, the answer is routed to the seat that asked. While that session runs, only it reads the answer; if it has stopped, the person reads it. A different session that later takes the asker's seat receives it (#5557, a known gap). Routing applies only to an answer linked to its question, one whose `in_reply_to` names the question's `message_id`, which CarHost People sets on a reply. An answer without that link, including one from an install that predates the link, is the person's mail like any other. "Private" means routing, not hiding from the person: the question and its answer stay in the sent history the person's other sessions read through `collab.conversation`, because a session that answers for its person sees every send in that person's pair transcript (decided 2026-11-28, car#5896).
@@ -28660,8 +28943,12 @@ Posts and private messages with a file include `attachment.name` and `attachment
   - `failed`, with `reason`: nothing was invited, for example because Parslee refused the write or can't be reached now (`reason` "Parslee refused it (forbidden)."), Parslee rate-limited it ("Parslee is busy right now…"), or Parslee's reply was lost and the read-back shows no invitation, or the server has no invite route yet (`reason` is the sentence "Invites aren't available on this server yet. Nothing changed; try again after it is updated.").
   - `unknown`, with `reason`: Parslee took the write (or its reply was lost after the request went out), but CAR can't establish who is in it: the collaboration can't be read back on this device yet, or the invitee is listed as neither invited nor in it (they may have declined in between). CAR never guesses the result from the kind of write it made. Inviting them again is safe while the first invitation still stands: it answers `already_invited` or `already_member` and sends no second invitation. If they declined in between, inviting them again is a new invitation, and it answers `invited`.
 
+  For one of the caller's sessions on another of their computers, `status` is `invited`: see **Your sessions on your other computers** below.
+
   `sentence` says the same in words for a person: "Invited Ada to “Launch”. …", "Ada is already invited to “Launch”. …", "Ada is already in it.", "Added …", "Not invited: <reason>", "Not sure whether Ada was invited: <reason>". A client should decide from `status`, never from the words.
 - A caller that isn't a member, a name that matches nobody, another person's assistant ("only <person> can add it"), someone else's session, or your assistant asked for by an agent you didn't start, is a JSON-RPC error with a plain sentence, as is a Parslee sign-in that has to be redone. Those are refused before anything is written; a failure at or after the membership write is `status` `failed` instead.
+
+- **Your sessions on your other computers** (car#8881): `member` may name one of the caller's own sessions running on another computer signed in to the same account, as `<name>` or `<name>@<computer>` (the computer's readable name or device id). CAR finds it among the sessions it has seen post from the caller's account on another of their devices, or that a signed session roster from one of those devices lists in any collaboration; a name that matches the caller's sessions on two computers, or one here and one elsewhere, is refused with a sentence that names each as `<name>@<computer>`. Only the person, or a session a launcher enrolled for them, may add one; an agent may not. This computer can't seat a session another computer runs, so CAR posts one question in the collaboration, asked of that session ("I added you to “<title>”. …", or "I added you to “<title>”: <message>"), with a sealed note naming the collaboration. When it arrives on that computer from the same account and the named session is running there, that computer seats it, and it reads and posts from then on. A session its owner removed from the collaboration is not seated again this way. The answer is `status` `invited` with the sentence "Invited <name> to “<title>”. It joins once <computer> next syncs, and reads and posts from then on." A computer whose CAR predates this reads the post as an ordinary question to that session and seats nothing. `collab.start` accepts the same names in `members`: the question is posted when the collaboration is stored, and the start's `sentence` ends with "<name> on <computer> joins once that computer next syncs, …".
 
 #### `collab.invitations`
 - **Params**: `{ org?: string, cached?: boolean }`. With `cached: true` nothing is read from Parslee: the answer is `{ org, account, cached: true, count, counted_at_ms }`, the number of invitations this CAR last counted for its person and when, or `null` for both when it hasn't counted yet. It counts every invitation Parslee lists (`invitations`, `unverifiable` and `skipped` together). It is set by every full read, lowered by one by each `collab.accept` or `collab.decline` this CAR sends, and refreshed by the sync pump from Parslee's invitation listing, without checking histories, on its first pass, when an invitation's private message arrives, after an answer or a listing that failed (at most once a minute), and at least every ten minutes. `counted_at_ms` is when the read that produced the count began, and an older read never replaces a newer count. The hook takes the count only from an answer that says `cached: true`. The plugin's SessionStart hook (`car collab-goal-hook`) reads it to add one line when it is above zero.
@@ -28727,7 +29014,7 @@ CarHost confirms these effects through its room-header **End Collaboration…** 
 #### `collab.leave`
 - **Params**: `{ collaboration: string, org?: string, ending?: boolean }`. `collaboration` is a handle or title from `collab.list`. `ending: true` says the calling session's process is ending rather than choosing to leave. `car session-end-hook` sends it and the `collab_leave` tool does not take it, but CAR cannot tell the hook from the session itself: the hook runs over the session's own credentials, so a seated session that calls `collab.leave` directly can send it too. It counts only for a seated session, and all it can do is let that same seat rejoin, on a later binding within 24 hours, rooms its person is still a member of, which the session could rejoin with `collab.accept` anyway.
 - Takes the caller out of a collaboration it is a member of. What leaves depends on who calls:
-  - **A session or agent of the person that was added to it** (a Claude Code or Codex session, a supervised agent, or the person's assistant added as `Your assistant`): only that session or the assistant leaves. The CAR plugin's `car session-end-hook` makes this call for each collaboration a Claude Code or Codex session is in when the session ends (`SessionEnd`; not on Claude Code's `/clear` or `/resume`), over the session's own credentials. Its person and their other sessions stay members. A session the hook cannot cover (Antigravity, a custom harness, a crash, or a session that ended before the hook was installed) leaves the same way on its own CAR once no running session has held its seat for 15 minutes; the wait is kept on disk, so a CAR restart neither resets nor skips it. A session the session registry never seated (a self-enrolled Antigravity session, keyed by its own address) leaves after the same 15 minutes once its process has ended, but its wait is kept in memory, so a CAR restart starts the 15 minutes again. A live, recorded assistant process dedicated to the session keeps its seat even when its connection to CAR drops. A shared app-server process can outlive the session, so its PID alone does not keep the seat. A supervised agent with no launcher stays a member and shows offline. When a new session binds the same identity by matching its conversation or naming what it replaces, it rejoins rooms the sweep recorded it leaving in the past 24 hours, provided its person is still a member. It counts as a member of each such room again only once Parslee confirms the seat it held (a session-join receipt for that seat and generation): until then it is not listed and reads nothing there, and a seat Parslee reports removed stays out. A Parslee that does not offer session-join receipts, or that needs a person to confirm, lets it continue as before. The same holds for rooms the session-end hook left (`ending: true`), so a Claude Code session resumed after its process exited (car#8181) is back in its rooms; a different conversation that takes the same seat is not. The owner can stop that return with `collab.remove`, which can name a session the hook took out while it can still come back, and turns its departure into a removal. A voluntary leave or owner removal is final. A CAR older than this one ignores `ending` and records the hook's leave as a voluntary one. Older departures with no recorded reason require a fresh invitation. Nothing is recorded in the collaboration's history and no new key is made, because a session is not a member of the history in its own right: it reads through its person's account and devices. It reads nothing more of the collaboration and lists it no more. Other members' CARs drop it from `collab.list` at the next session roster your CAR sends them (the sync pass after the leave, refreshed every 5 minutes), even if it has posted. A CAR built before session rosters were synced keeps listing a session that posted, from its posts, until you leave yourself.
+  - **A session or agent of the person that was added to it** (a Claude Code or Codex session, a supervised agent, or the person's assistant added as `Your assistant`): only that session or the assistant leaves. The CAR plugin's `car session-end-hook` makes this call for each collaboration a Claude Code or Codex session is in when the session ends (`SessionEnd`; not on Claude Code's `/clear` or `/resume`), over the session's own credentials. Its person and their other sessions stay members. A session the hook cannot cover (Antigravity, a custom harness, a crash, or a session that ended before the hook was installed) leaves the same way on its own CAR once no running session has held its seat for 15 minutes; the wait is kept on disk, so a CAR restart neither resets nor skips it. A session the session registry never seated (a self-enrolled Antigravity session, keyed by its own address) leaves after the same 15 minutes once its process has ended, but its wait is kept in memory, so a CAR restart starts the 15 minutes again. A live, recorded assistant process dedicated to the session keeps its seat even when its connection to CAR drops. A shared app-server process can outlive the session, so its PID alone does not keep the seat. A supervised agent with no launcher stays a member and shows offline. When a new session binds the same identity by matching its conversation or naming what it replaces, it rejoins rooms the sweep recorded it leaving in the past 24 hours, provided its person is still a member. It counts as a member of each such room again only once Parslee confirms the seat it held (a session-join receipt for that seat and generation): until then it is not listed and reads nothing there, and a seat Parslee reports removed stays out. A Parslee that does not offer session-join receipts, or that needs a person to confirm, lets it continue as before. The same holds for rooms the session-end hook left (`ending: true`), so a Claude Code session resumed after its process exited (car#8181) is back in its rooms; a different conversation that takes the same seat is not. The owner can stop that return with `collab.remove`, which can name a session the hook took out while it can still come back, and turns its departure into a removal. A voluntary leave or owner removal is final. With `ending: true`, a session that is still a present championship-swarm participant there posts its swarm `release` first, so it leaves the room's jury pool and its claims go back to the floor; the ended-seat sweep and a reclaimed seat's departure do the same for a session that never called it. A CAR older than this one ignores `ending` and records the hook's leave as a voluntary one. Older departures with no recorded reason require a fresh invitation. Nothing is recorded in the collaboration's history and no new key is made, because a session is not a member of the history in its own right: it reads through its person's account and devices. It reads nothing more of the collaboration and lists it no more. Other members' CARs drop it from `collab.list` at the next session roster your CAR sends them (the sync pass after the leave, refreshed every 5 minutes), even if it has posted. A CAR built before session rosters were synced keeps listing a session that posted, from its posts, until you leave yourself.
   - **The host client** (the person): the person leaves. CAR signs a `leave` statement into the collaboration's sealed membership history, and the person's sessions and assistant there leave with them. Every other member's CAR reads the person as `left` from that history. A remaining member's CAR then moves the collaboration to a new key, in its next sync or before its next post, and gives the leaver's devices no copy of it, the same as after a device revocation (see **Who is a member**): until a revocation list issued since the current key began has arrived, a post waits on that computer as `queued` `awaiting_key`. The leaver's own CAR can't make that key, since it is no longer a member. What they wrote stays under their name. A member can invite them again with `collab.invite`.
   - **A registered agent** calling as itself is refused: it is taken out by its person, or by whoever started the collaboration, with `collab.remove`.
 - **Returns**: `{ collaboration, status: "left", sentence }`.
@@ -28742,7 +29029,7 @@ CarHost confirms these effects through its room-header **End Collaboration…** 
 #### `collab.summary`
 - Coding-session MCP tools `collab_summary`, `collab_portfolio` and `collab_summary_wait` expose these read methods with the original authenticated context. They accept no organization override, acknowledge no posts and settle no asks. Default session grants include all three methods; runtime membership and guest opt-ins still decide access. The daemon client gives summary waits the same transport floor as `collab.wait`: the requested wait, capped at 300 s, plus 15 s; a longer explicitly configured read timeout is retained.
 - **Params**: `{ collaboration: string, org?: string, period_ms?: integer, view?: "members_and_asks", cursor?: string }`. `collaboration` is a handle or title from `collab.list`. `period_ms` is the window for activity, decisions made and inactivity: 3600000 (1 h) to 2592000000 (30 days), default 86400000 (24 h).
-- A collaboration's summary, built from records only, so a person needn't read every post (design: `docs/proposals/collaboration-summaries.md`). No post text is read for meaning: no keyword decides success, a blocker or a correction; an open ask's own words are only carried, shortened, so the reader sees what it asks. Work is the organization board items linked to the collaboration (by `board.upsert` with `collaboration`, the item's `came_up_in`). For each item it gives the outcome (title and description, attributed to its creator), the owner (holder; none for a stale claim, with the reason), the state, the latest reported result (a current board note or the newest state change/accepted handoff from `board.history`, attributed to its recorded writer and source time), the handoff, the next dependency (`waiting_on` as `human:`, `agent:`/`mcp:`/`node:`, `ci`/`code-host`, other or unstated, a pending handoff, or `blocked` when the board doesn't list an open unclaimed item as ready), whether it needs the reader, and delivery. Every claim carries `by`, `at_ms`, `verified` and `evidence` refs (`post`, `board_item`, `board_event`, `pr`). A later state change that withdraws `review`, `done` or `abandoned` has `correction: true` and `supersedes`, the claim it replaces, with that claim's history row. An owner moving an item to `done` stays their assertion (`delivery.merged.state: "unknown"`, `claimed_by`). Merged is `yes` only from a change the code-host reconciler wrote. Deployed and verified live are always `unknown`, with a reason, because CAR records neither. `decisions` lists open asks for the reader (`yours`, oldest first, each with `age_ms`), open asks for other members (`others`), asks settled in the period (`decided`), and asks closed unanswered because the session they asked is gone or the member who asked withdrew them (`closed`; a withdrawal's reason says the asker withdrew it, or replaced it with a newer ask when the withdrawal names one, and its `closed_at_ms` is when the withdrawal was sent). An ask of a session closes when a record held here shows that session left, was removed, or ended and was swept out, when its person left the collaboration, or when its device's roster no longer lists it. A roster closes an ask only when it is signed by that seat's own device and carries a room position (`room_seq`, the highest post the device had received with none missing) at or past the ask's; an unsigned roster, one from a CAR that sends no room position, one built before the device received the ask, and another device's roster leave the ask open; each closed ask carries `reason` (a sentence safe to show) and `closed_at_ms`, the time of the leave, removal or sweep, `null` when the closure comes from the person leaving or from a roster (a roster says the seat is gone, not when it went). A roster the seat's device sends again lists the seat once it rejoins, which reopens the ask. A closed ask is not counted as open anywhere, including a member row's `waiting_on` and `waited_on_by`, and it opens again if the session rejoins. An ask of a person, of everyone, or of an assistant never closes this way. An ask is the reader's when it asks the reader: the person or their assistant, the calling session itself, or a question to everyone that asks this reader. A question to one of the person's sessions is that session's, so it is in `others` when the person or another of their sessions reads the summary; `collab.portfolio` counts the same asks in `attention`, `your_pending_asks` and each room's `needs_you`. Each open ask carries `question`, the post's own text with whitespace collapsed and cut to 200 characters (ending `…` when cut), `null` when the post couldn't be opened here; `options`, its options shortened the same way (empty when it has none); and `asked_account`, the account it asks (`null` for a question to everyone). An open ask of a session also carries `asked_idle_since_ms` when the live state this CAR holds for that session says no turn has been in flight since a time at or after the ask was sent (car#9914): it is that time, so the asker can see the session stopped without answering. It is absent when the session is working or waiting on its person, went idle before the ask, or has no live state held here, and it never closes the ask. The live state is the session's own when it runs on this CAR, otherwise what its device's signed roster last said, which also covers a session known here only from that roster (car#10058). A session whose last turn stopped on an error instead carries `asked_failed_since_ms`, when that happened, and never `asked_idle_since_ms`; an ended session carries neither. `collab.wait` reports the same asks in `asked_quiet` and wakes once when one goes quiet. It is part of `revision`, so a later `collab.summary` shows it, and a `collab.summary_wait` sees it on its next re-read (at most 15 seconds apart), not at the moment the session stops. `activity` counts posts by kind and poster in the period, apart from delivery.
+- A collaboration's summary, built from records only, so a person needn't read every post (design: `docs/proposals/collaboration-summaries.md`). No post text is read for meaning: no keyword decides success, a blocker or a correction; an open ask's own words are only carried, shortened, so the reader sees what it asks. Work is the organization board items linked to the collaboration (by `board.upsert` with `collaboration`, the item's `came_up_in`). For each item it gives the outcome (title and description, attributed to its creator), the owner (holder; none for a stale claim, with the reason), the state, the latest reported result (a current board note or the newest state change/accepted handoff from `board.history`, attributed to its recorded writer and source time), the handoff, the next dependency (`waiting_on` as `human:`, `agent:`/`mcp:`/`node:`, `ci`/`code-host`, other or unstated, a pending handoff, or `blocked` when the board doesn't list an open unclaimed item as ready), whether it needs the reader, and delivery. Every claim carries `by`, `at_ms`, `verified` and `evidence` refs (`post`, `board_item`, `board_event`, `pr`). A later state change that withdraws `review`, `done` or `abandoned` has `correction: true` and `supersedes`, the claim it replaces, with that claim's history row. An owner moving an item to `done` stays their assertion (`delivery.merged.state: "unknown"`, `claimed_by`). Merged is `yes` only from a change the code-host reconciler wrote. Deployed and verified live are always `unknown`, with a reason, because CAR records neither. `decisions` lists open asks for the reader (`yours`, oldest first, each with `age_ms`), open asks for other members (`others`), asks settled in the period (`decided`), and asks closed unanswered because the session they asked is gone or the member who asked withdrew them (`closed`; a withdrawal's reason says the asker withdrew it, or replaced it with a newer ask when the withdrawal names one, and its `closed_at_ms` is when the withdrawal was sent). An ask of a session closes when a record held here shows that session left, was removed, or ended and was swept out, when its person left the collaboration, or when its device's roster no longer lists it. A roster closes an ask only when it is signed by that seat's own device and carries a room position (`room_seq`, the highest post the device had received with none missing) at or past the ask's; an unsigned roster, one from a CAR that sends no room position, one built before the device received the ask, and another device's roster leave the ask open; each closed ask carries `reason` (a sentence safe to show) and `closed_at_ms`, the time of the leave, removal or sweep, `null` when the closure comes from the person leaving or from a roster (a roster says the seat is gone, not when it went). A roster the seat's device sends again lists the seat once it rejoins, which reopens the ask. A closed ask is not counted as open anywhere, including a member row's `waiting_on` and `waited_on_by`, and it opens again if the session rejoins. An ask of a person, of everyone, or of an assistant never closes this way. An ask is the reader's when it asks the reader: the person or their assistant, the calling session itself, or a question to everyone that asks this reader. A question to one of the person's sessions is that session's, so it is in `others` when the person or another of their sessions reads the summary; `collab.portfolio` counts the same asks in `attention`, `your_pending_asks` and each room's `needs_you`. Each open ask carries `question`, the post's own text with whitespace collapsed and cut to 200 characters (ending `…` when cut), `null` when the post couldn't be opened here; `options`, its options shortened the same way (empty when it has none); and `asked_account`, the account it asks (`null` for a question to everyone). It also carries `waiting_on`, the name of the person it waits on, so an ask to an unlisted session still names someone. An open ask of a session also carries `asked_idle_since_ms` when the live state this CAR holds for that session says no turn has been in flight since a time at or after the ask was sent (car#9914): it is that time, so the asker can see the session stopped without answering. It is absent when the session is working or waiting on its person, went idle before the ask, or has no live state held here, and it never closes the ask. The live state is the session's own when it runs on this CAR, otherwise what its device's signed roster last said, which also covers a session known here only from that roster (car#10058). A session whose last turn stopped on an error instead carries `asked_failed_since_ms`, when that happened, and never `asked_idle_since_ms`; an ended session carries neither. `collab.wait` reports the same asks in `asked_quiet` and wakes once when one goes quiet. It is part of `revision`, so a later `collab.summary` shows it, and a `collab.summary_wait` sees it on its next re-read (at most 15 seconds apart), not at the moment the session stops. `activity` counts posts by kind and poster in the period, apart from delivery.
 - `work_source.state` is `linked`, `not_linkable` (the organization's board can't link work to a collaboration; no work is listed, posts and asks still are) or `unreadable`.
 - Freshness: `refreshed_at_ms` and `covered_through { post_seq, message_id, posts, board_change_seq }`. When the board can't be read, the last summary this reader got for this room is returned with `stale: true`, `stale_reason` (safe to show) and `stale_since_ms`. With none held, the summary comes from posts and asks alone and is `stale: true`. A summary never waits on Parslee for long. A call waits at most about 2 seconds in all for the board and the linked items' histories. A board read in the last minute is reused at once, with no wait, while a fresh read runs; one more than a minute old, which means refreshes are failing, is marked as still being read until a fresh read lands. Whatever has not arrived by then is reported as still being read: the board as `stale_reason`, an item's history in `unknowns`. The read finishes in the background, and its result appears in the next summary and wakes `collab.summary_wait`.
 - `revision` is a digest of the summary without its clock fields (`refreshed_at_ms`, `age_ms`, `oldest_age_ms`, `stale_since_ms` and the period's `from_ms` and `to_ms`). It changes only when what the summary says changes, including an item turning inactive and stale turning on or off.
@@ -28834,7 +29121,7 @@ A collaboration can carry one shared goal: a plain-language outcome plus the cri
 - **Returns**: `{ collaboration: { id, title }, goal }`, where `goal` is `{ has_goal, stage, achieved, sentence, version, criteria, coverage, open_proposals, history, voters, voter_names, without_vote, without_vote_names, you, suggestions, timeline, ignored }`. `version` and each proposal are `{ id, proposed_by, proposed_by_name, at_ms, statement, criteria: [{ id, statement, how_we_know?, checks?, label, stopping_rule?, proof_kind?, hard? }], replaces, why, agents_settle, blind_consent?, withheld?, voted_in_proposal?, status, stale, accepts, objections, needed, yours, adopted_at_ms, adopted_alone, changes }`; a vote is `{ account, name, reason, counts }`. When `blind_consent` is `true` on an open proposal, `accepts` and `objections` are withheld (`[]`) and `withheld` is `true` (when others have voted) until the caller votes or the proposal settles, while `voted_in_proposal` gives the total vote count without revealing who voted or how. Each criterion (and `coverage`) is `{ id, statement, how_we_know, checks, label, stopping_rule?, proof_kind?, hard, round, round_cause, answered_in_round, current, evidence_moved, withheld, your_answer, your_previous, needs_you, answers, session_assessment_receipts, evidence, missing }`, where `current` is the tally the caller may see: `{ round, verdict, split, mostly_cant_tell, assessors, voters, settled, unproven, settled_by_agents, weights, counts }`. An answer is `{ post, account, name, verdict, confidence, evidence, missing, note, at_ms, round, cited_by_others, weight, session, counts }`, and an evidence row carries `session` and optional `verbatim_signal` too. Session assessment receipts list room-posted submissions newest first, excluding the local outbox, as `{ version, round, at_ms, post?, session? }`. Only the submitting account sees the post ID and session name. Receipts include repeated or late assessments of a known round and carry no verdict, note, evidence, or vote weight. `answered_in_round`, `your_answer` and `needs_you` continue to describe person answers. `you` is `{ account, member, contributed, voter, how_to_vote }`. `suggestions` are `{ criterion, kind, text }`, `kind` one of `add_how_we_know`, `sharpen_how_we_know`, `split_or_reword`, `add_criterion` and `check_its_the_outcome`. `timeline` lists every change of stage or achievement. `ignored` counts records that failed validation or named something that doesn't exist. Each open proposal also carries `silence: { state, adopts_at_ms, next_reminder_at_ms, last_reminder_at_ms, unavailable, held }`: `state` is `waiting` (nobody but the proposer has answered; it is adopted at `adopts_at_ms`, four hours after it was proposed, unless someone objects), `voting` (another voter accepted, so it waits for a majority and reminders continue), `objected`, `withdrawn`, `proposer_absent`, `no_electorate`, `settled` or `unavailable` (this CAR's copy of the room cannot decide it; `unavailable` names why: `incomplete_history` also covers a sequence number at or before the delivery cursor for which this CAR holds no row). `held` is `null`, or `{ reason, since_ms }` when this CAR raised the room's minimum reader version for this proposal's timer post and the post has not landed yet; `reason` is the backend or local code of the step that failed, and the next pass posts it again. Each member's CAR posts the adoption and the half-hour reminders itself; see **Silence timers** in `docs/proposals/collaboration-goals.md`.
 
 #### `collab.goal.propose`
-- **Params**: `{ collaboration: string, statement: string, criteria?: [string | { id?: string, statement: string, how_we_know?: string, checks?: [string], label?: "W" | "H" | "Hd", stopping_rule?: string, proof_kind?: "empirical" | "eval" | "formal", hard?: boolean }], replaces?: string | null, why?: string, agents_settle?: boolean, blind_consent?: boolean, client_id?: string, org?: string }`. `stopping_rule` (non-blank, at most 500 characters) says when patching stops and a diagnosis is asked for instead; `proof_kind` names the proof expected (`empirical`, `eval`, or `formal`); `hard` marks criteria most likely to be wrong or force a rebuild (default `false`). `agents_settle` makes the version one whose criteria agents' verdicts settle (see **Agent verdicts settle a goal that says so**); without it an amendment keeps the adopted version's setting and a first goal has it off. `blind_consent` makes votes on this open proposal withheld from each member until that member votes or the proposal settles (and posts neutral `[goal:consent] recorded` thread summaries without `accept`); without it an amendment keeps the adopted version's setting and a first goal has it off. `statement` is at most 1,000 characters; at most 24 criteria, each statement and `how_we_know` at most 500. Without `id`, a criterion whose statement matches one on the adopted version keeps that criterion's id, and a new one gets an id made from its words. Without `replaces`, the proposal amends the adopted version; `null` proposes a first goal.
+- **Params**: `{ collaboration: string, statement: string, criteria?: [string | { id?: string, statement: string, how_we_know?: string, checks?: [string], label?: "W" | "H" | "Hd", stopping_rule?: string, proof_kind?: "empirical" | "eval" | "formal", hard?: boolean }], replaces?: string | null, why?: string, agents_settle?: boolean, blind_consent?: boolean, deadline?: { phases: [{ name: string, at_ms: integer, allowed?: string, freeze?: boolean }], lead_time_ms?: integer }, client_id?: string, org?: string }`. `stopping_rule` (non-blank, at most 500 characters) says when patching stops and a diagnosis is asked for instead; `proof_kind` names the proof expected (`empirical`, `eval`, or `formal`); `hard` marks criteria most likely to be wrong or force a rebuild (default `false`). `agents_settle` makes the version one whose criteria agents' verdicts settle (see **Agent verdicts settle a goal that says so**); without it an amendment keeps the adopted version's setting and a first goal has it off. `blind_consent` makes votes on this open proposal withheld from each member until that member votes or the proposal settles (and posts neutral `[goal:consent] recorded` thread summaries without `accept`); without it an amendment keeps the adopted version's setting and a first goal has it off. `deadline` attaches an owner-controlled schedule with 1 to 8 uniquely named, strictly ordered phases (`at_ms` in Unix ms, optional `allowed` note, optional `freeze` flag) and optional `lead_time_ms` (default 60 minutes) before the final phase; only a person (the host) may set a deadline, and amending a goal without `deadline` preserves the active deadline and owner. `statement` is at most 1,000 characters; at most 24 criteria, each statement and `how_we_know` at most 500. Without `id`, a criterion whose statement matches one on the adopted version keeps that criterion's id, and a new one gets an id made from its words. Without `replaces`, the proposal amends the adopted version; `null` proposes a first goal.
 - **Returns**: the `collab.message` send result, plus `goal`, the caller's `collab.goal` view after the post.
 
 #### `collab.goal.consent`
@@ -28857,6 +29144,10 @@ A collaboration can carry one shared goal: a plain-language outcome plus the cri
 - **Params**: `{ collaboration: string, criterion: string, client_id?: string, org?: string }`. `criterion` is a criterion id, or `coverage`.
 - **Returns**: as `collab.goal.propose`.
 
+#### `collab.goal.deadline`
+- **Params**: `{ collaboration: string, action: "move" | "request", deadline: { phases: [{ name: string, at_ms: integer, allowed?: string, freeze?: boolean }], lead_time_ms?: integer }, reason: string, client_id?: string, org?: string }`.
+- **Returns**: as `collab.goal.propose`. `action: "move"` requires the person (host) who owns the adopted goal's deadline; sessions and non-owners are refused before anything is posted. `action: "request"` records the proposed deadline and `reason` on `goal.deadline.move_requests` without altering the active deadline. When an adopted goal has a deadline, `collab.goal` returns `goal.deadline` (`owner`, `phases`, `final_at_ms`, `lead_time_ms`, `status` (`active` | `lead_warning` | `met` | `missed`), `in_freeze`, `current_phase`, `next_phase`, `remaining_ms`, `countdown`, `warning`, `open_criteria`, `achieved_at_ms`, `achieved_late`, `move_requests`), and `collab.read`, `collab.wait`, and `collab.presence` surface the compact countdown (`goal_deadline` for a single room, `goal_deadlines` across rooms).
+
 #### `collab.goal.next`
 - **Params**: `{ collaboration?: string, org?: string }`. Without `collaboration`, every collaboration the caller is a member of; with it (a handle or title from `collab.list`), that one.
 - **Returns**: `{ goals: [{ collaboration: { id, title }, statement, stage, achieved, met, criteria, actions: [{ kind, criterion?, proposal?, label?, stopping_rule?, proof_kind?, hard?, text, tool, key? }], progress }], actions, progress, sentence }`, listing only goals that aren't achieved, and a first goal still waiting for a second accept (`stage: "none"`). `actions` are what this caller can do now, most unblocking first: for the person, `vote` on a live proposal they haven't voted on (on the first goal, one they haven't cast their own vote on) and `answer` a criterion (or `coverage`) whose latest round they haven't answered; for a session or the assistant once its person is a voter, `vote` on a live change to the goal its person hasn't voted on; for a voter, and for a session or the assistant once its person is a voter, `advance` an unmet criterion it hasn't offered evidence on this round and `sharpen` a criterion that still has no way to tell. W and H criteria come first and Hd ones last; `label` says which, and criteria marked `hard` come first within each tier. When set on a criterion, `stopping_rule`, `proof_kind` and `hard` appear on its action and in its `text`. An action's `text` quotes what members wrote. `key` (added in this release; absent from older daemons) names the work apart from its wording: for a `vote`, the proposal; otherwise the criterion's id, its track and current round (the coverage question has one track for the whole goal). A track starts when an adopted version brings in a criterion id that is new or whose statement or `how_we_know` changed, and is named by that version, so the key changes on a new round, a criterion redefined under the same id, and a criterion changed and then restored or dropped and re-added ([car#6345](https://github.com/Parslee-ai/car/issues/6345)). It stays the same when a display name changes, the goal is reworded, or a criterion is carried unchanged into a new version, so comparing keys tells a caller whether its work changed. A goal with no actions is one whose next move is someone else's. `progress` is a digest of the goal's state (version, stage, met count, each criterion's round, answer and evidence counts, open proposals' consents and the caller's own goal records): it moves on other members' activity that leaves the caller's work alone and can stay the same while the work moves between criteria, so it says the goal moved, not that the caller's work did. An ordinary post doesn't change it. The top-level `progress` combines every goal's.
@@ -28875,7 +29166,7 @@ Only the host acting for the current account can receive `cost.usage`. Its scope
 
 #### `collab.swarm`
 - **Params**: `{ collaboration: string, scopes?: string[], org?: string }`. `scopes` are the work scopes the caller is joining for, used to rank its required reading.
-- **Returns**: `{ collaboration, viewer, unopened, view, onboarding }`. The championship swarm (`docs/proposals/championship-swarm.md`) is folded on this CAR from the stored posts carrying a swarm record, in the backend's order and stamped with the backend's stored time. Posts still on their way are left out. `viewer` is the caller's voice (`owner` for a person, `owner/session` for a session or agent). `unopened` counts posts this CAR could not open, so the fold may be missing records other members' folds have. `view` is the caller's participant view: goals, artifacts, cases, signals, history and authority, without any observer-only material and without restricted test or evidence versions the caller may not read. It also carries `actionable`, the operational measures that count open work (verification coverage, stale acceptances, unresolved cases, open capability gaps, blocked time, stale proposals), and `capability`, the capability evidence the caller may see: tracks by participant and configuration with sample counts (an estimate stays `null`, unknown, while evidence is sparse) and pairings. Both come only from participant-visible records; capability informs who to invite or ask for review and grants nothing. `proposal_impact` pairs each open proposal on an existing goal with what adopting it would affect: the goal revision, the work implementing or addressing it, the acceptances and measures bound to it and the claims on that work. `signals` include `blocked_work` and `unresolved_contradiction`. Each artifact carries `links`, the goals and tickets it points at across the versions the caller may read. `conduct` lists examples of exemplary work and corrected failures whose every record the caller may read, and the onboarding packet carries the same `conduct`. `case_summaries` publishes each decided case from structured fields only: `outcome`, `severity`, `sanction`, `policy`, `labels`, `appeal_of`, `appealed_by`, `challenger`, `subjects`, the `evidence` the caller may read, `withheld` (what it may not, including what an appealed case withholds), and the revealed vote counts. It never carries ballots or free text. `retrospectives` covers each ended goal: its revisions, candidates, acceptances, challenges, decisions, outcome and lessons, without what the caller may not read, which `withheld` counts. `waiting_on_people` lists the pending needs the calling participant raised (scoped strictly to the caller's participant key, not sibling sessions of the same owner) that still wait on a person (`{ need, class, question?, refs, needed_at_ms }`, `class` one of `authority`, `judgment`, `capability`, `information`, with `question` carried for `information` asks), only those whose every reference the caller may read; `asks` lists open questions to named people (`{ post, at_ms, by, to, question, links }`) whose every reference the caller may read; the human-decision ledger and its measures stay observer-only. `onboarding` is the caller's entry packet: mission, current state, required reading, open questions, the same `capability` context, and what it may do.
+- **Returns**: `{ collaboration, viewer, present, unopened, view, onboarding }`. The championship swarm (`docs/proposals/championship-swarm.md`) is folded on this CAR from the stored posts carrying a swarm record, in the backend's order and stamped with the backend's stored time. Posts still on their way are left out. `viewer` is the caller's voice (`owner` for a person, `owner/session` for a session or agent). `present` is true when that voice has posted to the swarm and has not posted `release` since, counting the caller's own swarm posts still queued on this CAR, which go out before anything it queues later; an ending session's `car session-end-hook` posts `release` where it is true, waiting at most a second per collaboration, before it leaves. `unopened` counts posts this CAR could not open, so the fold may be missing records other members' folds have. `view` is the caller's participant view: goals, artifacts, cases, signals, history and authority, without any observer-only material and without restricted test or evidence versions the caller may not read. It also carries `actionable`, the operational measures that count open work (verification coverage, stale acceptances, unresolved cases, open capability gaps, blocked time, stale proposals), and `capability`, the capability evidence the caller may see: tracks by participant and configuration with sample counts (an estimate stays `null`, unknown, while evidence is sparse) and pairings. Both come only from participant-visible records; capability informs who to invite or ask for review and grants nothing. `proposal_impact` pairs each open proposal on an existing goal with what adopting it would affect: the goal revision, the work implementing or addressing it, the acceptances and measures bound to it and the claims on that work. `signals` include `blocked_work` and `unresolved_contradiction`. Each artifact carries `links`, the goals and tickets it points at across the versions the caller may read. `conduct` lists examples of exemplary work and corrected failures whose every record the caller may read, and the onboarding packet carries the same `conduct`. `case_summaries` publishes each decided case from structured fields only: `outcome`, `severity`, `sanction`, `policy`, `labels`, `appeal_of`, `appealed_by`, `challenger`, `subjects`, the `evidence` the caller may read, `withheld` (what it may not, including what an appealed case withholds), and the revealed vote counts. It never carries ballots or free text. `retrospectives` covers each ended goal: its revisions, candidates, acceptances, challenges, decisions, outcome and lessons, without what the caller may not read, which `withheld` counts. `waiting_on_people` lists the pending needs the calling participant raised (scoped strictly to the caller's participant key, not sibling sessions of the same owner) that still wait on a person (`{ need, class, question?, refs, needed_at_ms }`, `class` one of `authority`, `judgment`, `capability`, `information`, with `question` carried for `information` asks), only those whose every reference the caller may read; `asks` lists open questions to named people (`{ post, at_ms, by, to, question, links }`) whose every reference the caller may read; the human-decision ledger and its measures stay observer-only. `onboarding` is the caller's entry packet: mission, current state, required reading, open questions, the same `capability` context, and what it may do.
 
 `car swarm view` and `car swarm onboard` print this reply as text, or unchanged with `--json`. At session start, `car collab-goal-hook` reads it for each collaboration the session is in and adds one line per room whose `onboarding.mission` is set: counts and a pointer at `collab_swarm`, never the members' text.
 
@@ -28885,7 +29176,7 @@ Only the host acting for the current account can receive `cost.usage`. Its scope
 
 #### `collab.swarm.observe`
 - **Params**: `{ collaboration: string, org?: string }`.
-- **Returns**: `{ collaboration, unopened, observer }`, the observer projection of the same fold: work KPIs, failure-mode signals, recurrence, recruitment outcomes, emerging patterns, suspensions and capability tracks, plus every example of conduct, unfiltered case summaries, a retrospective of each ended goal and `telemetry_gaps` (`time_regression`, `missing_attribution`, `missing_post`, `undefined_reading`, `unread_spend`). For people only; a session or agent is refused, because the projection holds material kept out of participant context.
+- **Returns**: `{ collaboration, unopened, observer }`, the observer projection of the same fold: work KPIs, failure-mode signals, recurrence, recruitment outcomes, emerging patterns, suspensions and capability tracks, plus every example of conduct, unfiltered case summaries, a retrospective of each ended goal and `telemetry_gaps` (`time_regression`, `missing_attribution`, `missing_post`, `undefined_reading`, `unread_spend`), and `divergences`: each measure participants can work toward that moved toward its target while the observer-only measure that `audits` it stayed flat or got worse (`{ measure, audit, measure_from, measure_to, audit_from, audit_to, audit_worsened, since_ms, readings }`). A `measure` record's optional `audits` names the measure it checks; only a person's observer-only measure with a baseline and a different target may set it. For people only; a session or agent is refused, because the projection holds material kept out of participant context.
 
 #### `collab.swarm.export`
 - **Params**: `{ collaboration: string, since_ms?: u64, until_ms?: u64, org?: string }`.
@@ -29015,7 +29306,7 @@ true. Omitted seats remain inspectable under the initially collapsed
 
 The response has only freshness, `members`, canonical open `asks`, `counts`, `complete` and `next`; no board work array or decision history. Members carry name, kind, account, address, activity state, last activity time, full current items (`source`, `id`, `at_ms`, `text`, `state`), open ask IDs and ask waits (`[on, message_id, at_ms]`). Member `state` describes activity. Each `current` item carries its own source state. A `post` is always `reported`, even for a rename or shipping announcement. It establishes neither unfinished work nor delivery. Board items carry their recorded board state and session items carry live presence.
 
-Asks carry `id`, `asked`, recipient `account`, requester `from`/`from_account`, `at_ms`, reader-relative `yours`, `options` and any typed `terms`. An opened ask includes full `text`, even when empty. When the ask could not be opened, `text_unavailable: true` replaces `text`. An ask of a session that went idle after the ask may include `asked_idle_since_ms`, or `asked_failed_since_ms` when its last turn stopped on an error.
+Asks carry `id`, `asked`, `waiting_on` (the person the ask waits on: the asked account's listed name, the raw account id when no name is listed, or `everyone`; an ask to an unlisted session names its account's person but is never moved onto that person's row), recipient `account`, requester `from`/`from_account`, `at_ms`, reader-relative `yours`, `options` and any typed `terms`. An opened ask includes full `text`, even when empty. When the ask could not be opened, `text_unavailable: true` replaces `text`. An ask of a session that went idle after the ask may include `asked_idle_since_ms`, or `asked_failed_since_ms` when its last turn stopped on an error.
 
 An open ask to an unlisted session can carry `recipient_prompt` for its original sender in full, compact and member summaries. CAR checks the complete local room listing before paging, using the account, device and recorded seat. An ambiguous seat, incomplete listing, listed target or recorded departure suppresses the prompt. A session sender must match the original author as well as the sending seat. The prompt leaves the ask open with its original recipient. Compact answers keep each prompted ask separate.
 
@@ -29029,7 +29320,7 @@ Each response is at most 20,000 Unicode characters. At most 16 member rows are r
 
 `next` is an opaque member/ask continuation cursor under a frozen revision. Repeat `view: "members_and_asks"` with the same room and period on every page. Omit `view` for compact parts. For member pages, every call rechecks admission. A view has its own snapshot, separate from compact pages. The MCP tool forwards this view and its cursor directly, without splitting it into compact parts.
 
-For every target kind, `yours` and person-row `open_ask_ids` use the same recipient-account rule. For the current reader, the store's `for_reader` verdict is preserved and recipient-account matches are added, including flagship targets, with session-addressed asks excluded unless the store says this reader is asked. For other person rows, everyone asks exclude only the person who posted them; a session's ask still asks its person. A departed-session closure remains closed through the canonical store rule.
+A session row's `open_ask_ids` and `waiting_on` follow the same seat rule as `collab_list`'s `has_open_ask` (account, device and recorded seat), so the two views agree on which session holds an ask. For every target kind, `yours` and person-row `open_ask_ids` use the same recipient-account rule. For the current reader, the store's `for_reader` verdict is preserved and recipient-account matches are added, including flagship targets, with session-addressed asks excluded unless the store says this reader is asked. For other person rows, everyone asks exclude only the person who posted them; a session's ask still asks its person. A departed-session closure remains closed through the canonical store rule.
 ## Notification methods (server → client)
 
 These arrive as JSON-RPC notifications (no `id`). The client doesn't respond to them.
@@ -29503,7 +29794,7 @@ stream event), `policy_decision {verdict, tool, reason}` (CAR's policy hook
 refused (`verdict: "deny"`) or asked about (`"ask"`) one of an external Claude
 Code run's own tool calls, so the call did not run; `reason` is what the hook
 told the CLI, naming the rule; one event per decision, in order, after that
-invocation ends; car#8199), `delivery_rule_checks {results}` (the contract's `delivery_rule` checks run once at delivery, emitted before `diff_ready`; disclosure, not a gate, except that a linked delivery file fails the run; car#10012), `diff_ready {stat, patch, patch_truncated, patch_full_bytes, changed_paths, contract_overlap}` (`changed_paths` counts BOTH endpoints of a rename, so one moved file is two paths; `contract_overlap` lists checks whose commands execute paths this diff also modified — disclosure, not a denial),
+invocation ends; car#8199), `delivery_rule_checks {results}` (the contract's `delivery_rule` checks run once at delivery, emitted before `diff_ready`; disclosure, not a gate, except that a linked delivery file fails the run and so does a failed `scripts/ci-local.sh --preflight` when the task edited a file under `scripts/`; car#10012, car#11338), `diff_ready {stat, patch, patch_truncated, patch_full_bytes, changed_paths, contract_overlap}` (`changed_paths` counts BOTH endpoints of a rename, so one moved file is two paths; `contract_overlap` lists checks whose commands execute paths this diff also modified — disclosure, not a denial),
 `artifact_excluded {artifact: {path, reason, size_bytes}}` (one event per check effect reverted immediately or path withheld from staged review and delivery; `reason` values are listed under `coder.get`),
 `user_input_requested {prompt}` (reserved),
 `user_input_expired {prompt, waited_secs}` (the answer window closed
@@ -33684,13 +33975,17 @@ Current schema: **`car.do/1`**.
 | **stdout** | Exactly one JSON document, written once, at the end. Nothing else, ever. |
 | **stderr** | JSONL progress events, one object per line, written as they happen. |
 
-`--json` also suppresses the human progress rendering and quiets the default
-tracing filter to `warn`, so stderr is *mostly* pure JSONL.
+`--json` suppresses human progress rendering, routes runtime tracing diagnostics
+to CAR's private CLI log (`$CAR_HOME/logs/car-cli.log`) instead of `stderr`,
+and suppresses plain-text daemon version-skew notices on `stderr`, so every
+non-empty line `car do --json` emits on `stderr` parses as a JSONL event.
 
-**It is not guaranteed pure.** Warnings from the runtime — version skew,
-credential expiry — can still land there. **Parse only lines beginning with
-`{` and ignore the rest.** stdout is never mixed: it is always exactly one
-document, including on failure.
+Third-party libraries or external tooling could still write unexpected text to
+an inherited descriptor, so defensive callers may skip non-`{` lines. For every
+run that reaches startup validation or normal/error termination, stdout is never
+mixed and carries exactly one JSON document; an interrupted run (`SIGINT` or
+`SIGTERM`) exits with the signal's status without emitting a terminal stdout
+document or plain-text stderr notice.
 
 Do not discard stderr with `2>/dev/null`. The event stream is the only record
 of what happened during the run.
@@ -33813,8 +34108,10 @@ this agent runs" for `car do --serve`, which covers every task the agent runs
 until it stops. When the daemon runs, the ask goes through CAR's approvals to
 the Mac and the phone and the run waits; only an answer from a person counts,
 and three failed reads of the ask in a row end the wait with
-`PaidInferenceAskFailed`. With no daemon and a terminal, `car do` asks in the
-terminal. With neither, it stops at once.
+`PaidInferenceAskFailed`. With no daemon and a terminal, human `car do` asks in
+the terminal; `--json` mode never prompts on the terminal and instead refuses
+with `PaidInferenceNotAuthorized` when daemon approval is unavailable. With
+neither, it stops at once.
 
 ```jsonc
 // status: "error"
@@ -33934,7 +34231,8 @@ unreadable, not JSON, or not a valid JSON Schema) produces the error shape with
 `error: "InvalidArguments"` and no run fields. When no model can run the task
 at all, the document is `error: "NoUsableModel"`. When only paid inference can
 run it and nobody allowed it, the document is `error:
-"PaidInferenceNotAuthorized"` (nobody to ask: no daemon and no terminal),
+"PaidInferenceNotAuthorized"` (nobody to ask: daemon approval is unavailable and
+`--json` never prompts on the terminal),
 `"PaidInferenceDeclined"`, `"PaidInferenceNoAnswer"`, `"PaidInferenceStopped"` or
 `"PaidInferenceAskFailed"`; each `message` says nothing was charged and names
 how to allow paid inference without asking: `car paid-inference always` for a
@@ -33944,9 +34242,10 @@ to one. All of these exit 2 before any model call.
 "ResponseFormatUnsupported"`. A run that would work in an organization but
 cannot be bound produces `error: "WorkContextUnavailable"`. That happens when
 the daemon is not running, or when the org cannot be used, for example because
-no signed-in login holds it. The stdout invariant
-holds even then: a `--json` invocation always writes exactly one document, so
-you never have to distinguish "no output" from "no answer".
+no signed-in login holds it. The stdout invariant holds across startup errors
+and normal or failed completions: a `--json` invocation that isn't terminated by
+a signal always writes exactly one document, so you never have to distinguish
+"no output" from "no answer".
 
 ## Flags that change what the document says
 
@@ -34538,6 +34837,18 @@ or subscription cost. Dollar subtotals in millionths cover builder responses
 only and keep provider charges separate from catalog estimates. Contract
 planning and audit calls are outside this measure.
 
+For a per-call view, native `code-task --json` emits an `inference_observation`
+for each successful metered generation, including planning (`contract`) and
+execution or review (`work`). It carries the resolved route when available,
+fallback count, billing source, optional millionths of a dollar, and optional
+disjoint token counts (`input`, `output`, cache `read`, cache `write`). A
+gateway route can hide the upstream model. Only `provider` is a reported
+charge. Do not sum these events together with `spend`. A retry notification
+emits `inference_retry` and a failed generation emits `inference_failed`.
+Missing events, including on other engines, do not establish zero usage.
+See [matched CAR fixes](../bench/coder-ab/car-fixes/README.md) for a
+comparison that includes the entire metered run.
+
 Collaboration tasks are scoped to the authenticated work context. The report
 uses the Git common directory across linked worktrees and checks exact result
 commits against first-parent history and recorded PR heads. Finishing a task,
@@ -34604,12 +34915,22 @@ Claude Code seat from the CLI. Sign in through `claude auth login` using the
 Claude subscription account that will host the seat. The Claude process
 receives restricted workspace file tools. CAR runs the checks, audits the
 change, and creates the verified local branch. CAR requires a usable native
-Claude login. An observed weekly subscription refusal pauses the seat’s offers
-until the provider’s reported reset time.
+Claude login. When Claude reports a five-hour or weekly account limit and
+refuses overage, CAR pauses offers and new room runs for that login until
+the reported reset. If both limits apply, the later reset controls. A
+model-specific refusal leaves other models eligible.
 
 To let the room assign work to this seat, enable **Allow automatic assignment**
 in CarHost or enroll with `--offer-coding --room-member-asks on
 --max-asks-per-hour <number>`. A room member can ask CAR to select a seat.
+
+CAR first respects the repository, model pin, resource class and hourly start
+limits. If the selected subscription seat has fresh verified quota, another
+eligible subscription seat on the same account and Mac can win with more
+remaining allowance in its tightest window. Codex uses its current included
+usage. Claude Code needs recent five-hour and weekly readings for that login,
+binary and model. Missing or expired readings confer no preference. The room
+receives the assigned model without the private quota figures.
 
 In CarHost, choose **Ask CAR Coder** above the message box in the collaboration.
 It appears when a coding agent offers a project for assignment. When more than
@@ -34652,6 +34973,39 @@ building a declarative agent, which `car code-task` does not run — and only wh
 the generated agent's spec allowlists them. So an orchestrator driving a headless
 run gets the same surface as a supervised `car code` run. Both also accept
 `--browser`; without that explicit option, browser names are absent.
+
+The native coder asks for known checks and symbol lookups in the same
+response, then requests the relevant file ranges together. Dependent edits
+wait for file contents. The verifier can request independent checks together
+and must inspect their results before grading each outcome with its own
+probe evidence.
+
+On the first verification round, CAR can run a single operator-supplied,
+time-limited machine check before asking the verifier to grade it. This
+uses the same isolated checkout, tool policy and recorded probe as a
+verifier-requested check. Checks requiring a trusted environment, network,
+credentials or console stay on the normal path. The verifier can gather
+more evidence. The probe alone cannot pass an outcome.
+
+When one bounded local command checks only the exit status and another
+iteration is available, the builder can set `verify_after_edit` to true on
+its last edit. CAR starts normal contract evaluation if the entire response
+contains only successful edits, the worktree changed and no operator guidance
+is waiting. A failed check returns to the builder for repair. The handoff
+cannot supply a verdict or skip independent verification or audit.
+
+For a known file and symbol, the native coder can locate and read a definition
+in one call. For example, `read_file` with `{"path":"lib.py","anchor":"def parse("}`
+returns up to 48 lines starting at the first line containing that exact text.
+An optional zero-based `offset` skips earlier matches and `limit` sets the
+page length. A missing anchor grants no read credit. Ordinary paging, byte
+limits and full-read requirements still apply. The independent verifier
+uses ordinary reads.
+
+Coder starts with a narrow search and widens it as needed. Consecutive matches
+in the same file share one path heading in the model's search results.
+Each match keeps its line number and source text. The tool's structured
+result and coverage warnings are unchanged.
 
 On top of the built-ins, the loop names the delegate tools it wants, one by one,
 and nothing else: graph-memory `recall`, and — when you have granted it — the
@@ -35143,6 +35497,23 @@ path as a registry source identity. `RUSTUP_HOME` is the stable, shared,
 read-only toolchain root. The check tree itself remains fresh, with workspace
 members addressed relative to that root, and CAR injects no variable
 `--remap-path-prefix` into protected checks.
+
+Cargo does not rebuild a unit when a path it compiled in moves, so a seeded
+unit that read `env!("CARGO_MANIFEST_DIR")` would keep the tree it was first
+built in: the check fails when that tree is gone, or reads the wrong files when
+it still exists. After every seed, CAR reads each unit's rustc dep-info and
+removes the fingerprint of every unit that recorded `CARGO_MANIFEST_DIR`,
+`CARGO_MANIFEST_PATH`, `CARGO_TARGET_TMPDIR` or a `CARGO_BIN_EXE_*` variable.
+Cargo rebuilds those units and their dependents in the tree under test. This
+covers only units whose rustc dep-info records the variable. A build-script run
+unit that printed absolute `rerun-if-changed` paths into the old tree (car-cli's
+does) is not covered yet: while that tree still exists and the files are
+unchanged there, the run unit stays Fresh even when the tree under test changed
+them (car#11680). `OUT_DIR` is left alone, because Cargo tracks the files it
+names relative to the target and the workspace uses it only through
+`include!`. The seed report's `baked-path-units` line counts and names the
+removed fingerprints. When the dep-info cannot be read, the seed is discarded
+and the check starts from an empty target (car#11637).
 
 Protected verifier checks can also reuse SwiftPM dependencies from the baseline
 cache snapshot without network access. A manifest-listed `.build` root belongs
@@ -36298,10 +36669,10 @@ Interactive review retains the choice for checks of uncertain origin.
   disclosed as passed, failed or could not run, with its evidence directory:
   in the review summary, in the task record (`delivery_rule_results`) and on
   the event stream (`delivery_rule_checks`). A failed or unrunnable one never
-  stops delivery; one refused for a linked delivery file (below) fails the run. You read it and decide.
+  stops delivery, with two exceptions that fail the run: one refused for a linked delivery file (below), and a failed `scripts/ci-local.sh --preflight` when the task edited a file under `scripts/`, because the preflight runs the control suites of those scripts. You read it and decide.
 - The model that derives a check may propose the flag, but the runtime keeps
   it only where a fixed rule identifies a delivery rule of this repository:
-  the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d`; or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule, and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
+  the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d` other than its fixed `README.md`, `TEMPLATE.md` or a dot file (which exist whether or not the task wrote a fragment); or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule. So does a file with more than one hard link anywhere else in the copy (a folder named as an alias of a delivery path included), and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
   gates whatever the model labelled it, and a check that grades a delivery
   rule together with anything else gates too. A contract you supply keeps the
   flags you wrote. A contract started with `contract_source: "derived"` is a model's, so the rule classifies it. A `/check NAME COMMAND` edit that replaces a check's command clears its flag, so the new command gates. A contract with delivery rules is never abandoned as already satisfied, since they do not run at baseline. The proposed contract shows each one as "delivery rule: runs once at delivery, disclosed, not a
@@ -40893,11 +41264,43 @@ example:
 … (memory free for it right now: this Mac 23.8 GB, NextLevel 21.3 GB; an allocation is a ceiling, and memory in use by other apps lowers what a Mac offers)
 ```
 
-To get more room, quit large apps such as browsers, editors and office apps
-on the Mac that offered least, or wait for a build to finish, and ask again.
+When a Mac offers less than its allocation, the refusal also names the
+programs whose closing would free the most memory there, for example
+`Largest memory users: on NextLevel, rust-analyzer 3.1 GB. Closing them gives
+a split more room.` The figure is what closing the program gives back: its
+resident memory plus the room its compressed pages take in the compressor.
+CAR leaves out its own processes and anything under 1 GB.
+
+To get more room, free memory on the Mac that offered least, then ask again.
+To see everything using memory there, open Activity Monitor's Memory tab and
+sort by the Memory column, or run:
+
+```bash
+top -l 1 -o mem -n 10 -stats pid,command,mem,cmprs
+```
+
+The Memory column (`MEM` in `top`) counts a program's compressed pages at
+full size, so it overstates what closing an idle program gives back. On
+2026-12-14, stopping a `rust-analyzer` on each of two Macs, 8 to 10 GB each,
+made room for an 80B model to split across both. Later the same day, another
+idle `rust-analyzer` showed about 10 GB, nearly all of it compressed, and
+stopping it raised the memory free for a split by only 1.3 GB. The figure in
+a refusal already accounts for this. Look also for large apps such as
+browsers and office apps, and for builds that are running. A share of a
+split that a Mac is holding shows up as `Python`. Leave it running: CAR stops
+it, as described below.
+
 A model that only just fits needs most of each Mac's memory free. If you
 want it any time, add another Mac to the cable or use a smaller version of
 the model.
+
+**The first request after a quiet spell can be slower.** macOS stops
+holding a split's weights in place about 20 seconds after its last request.
+On a Mac with memory to spare they stay where they are and the next request
+is as fast as the last. On a Mac short of memory, macOS can compress or page
+out part of an idle share, and the next request waits while it is read back.
+Free memory on that Mac, or keep the model to one that fits with room to
+spare, if first-request speed matters (car#11566).
 
 A loaded split gives memory back on its own:
 

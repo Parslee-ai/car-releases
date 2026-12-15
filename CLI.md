@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.75.0 (2026-12-14). Every subcommand the installed binary reports is
+> 0.76.0 (2026-12-15). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 111 top-level commands, 301 nested subcommands
+> 112 top-level commands, 310 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 111 subcommands spanning several different jobs:
+`car` is one binary with 112 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -210,6 +210,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car speech`](#car-speech) | Manage CAR speech runtime, health checks, and smoke tests |
 | [`car infer`](#car-infer) | Run text generation through the inference router |
 | [`car image`](#car-image) | Generate an image with a local MLX model |
+| [`car spatial`](#car-spatial) | Discover spatial models and reconstruct 3D assets locally |
 | [`car video`](#car-video) | Generate a video with a local MLX model |
 | [`car embed`](#car-embed) | Generate embeddings for text |
 | [`car skills`](#car-skills) | Manage learned skills (SkillRL-inspired) |
@@ -2956,6 +2957,54 @@ Options:
   -h, --help                 Print help
 ```
 
+### car spatial
+
+```text
+Discover spatial models and reconstruct 3D assets locally
+
+Usage: car spatial <COMMAND>
+
+Commands:
+  list      List registered spatial models, inputs, outputs and requirements
+  generate  Reconstruct a local image using an installed spatial model
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car spatial list
+
+```text
+List registered spatial models, inputs, outputs and requirements
+
+Usage: car spatial list [OPTIONS]
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car spatial generate
+
+```text
+Reconstruct a local image using an installed spatial model
+
+Usage: car spatial generate [OPTIONS] --model <MODEL> --image <IMAGE> --output <OUTPUT> --runtime
+<RUNTIME> --weights-dir <WEIGHTS_DIR>
+
+Options:
+  -m, --model <MODEL>              Model ID from car spatial list
+      --image <IMAGE>              Local source image
+  -o, --output <OUTPUT>            New file, with extension selecting a supported format
+      --runtime <RUNTIME>          Trusted local provider environment containing bin/
+      --weights-dir <WEIGHTS_DIR>  Local directory containing the model folders listed by car
+      spatial list
+      --seed <SEED>                [default: 0]
+      --json
+  -h, --help                       Print help
+```
+
 ### car video
 
 ```text
@@ -4646,6 +4695,17 @@ Options:
       --json
           Print the run's full record as JSON on stdout instead of the answer
 
+      --allow-write <DIR>
+          Let the agent write in this folder as well as its working directory. Repeatable. Without
+          it the agent may write only in its working directory
+
+      --allow-network
+          Let the agent reach the network, which an agent that calls a remote model needs. The grant
+          reaches every host, not only its provider
+
+      --uncontained
+          Run the agent with your full permissions instead of confining it
+
   -h, --help
           Print help (see a summary with '-h')
 
@@ -4659,6 +4719,12 @@ tells the agent at once: an `_ai.parslee.car/permissionDelivery` notification, a
 state under `_meta["ai.parslee.car/permissionDelivery"]` on its answer and in --json.
 CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
 turn even when the agent did not ask, though the call may already have run.
+
+On macOS the operating system confines the agent and every process it starts: it may write only
+in its working directory and the folders you name with --allow-write, and reach the network only
+with --allow-network. A call the agent runs without asking is held to the same limits. On other
+platforms CAR cannot confine the agent yet and refuses to start it; --uncontained runs it with
+your full permissions.
 
 Exit status: 0 when every turn ended cleanly (end_turn), a replay-only load succeeded, or capability
 inspection succeeded.
@@ -6361,6 +6427,12 @@ Usage: car cal <COMMAND>
 Commands:
   list    List visible calendars across all sources
   events  List events in an ISO-8601 time range
+  create  Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end"
+  (RFC3339), and optionally "all_day", "notes", "location", "url"}. Prints the result with the new
+  event's id
+  update  Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change
+  ("title", "start", "end", "all_day", "notes", "location", "url")
+  delete  Delete one event by its id (the `id` that `car cal events` and `car cal create` print)
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -6391,6 +6463,42 @@ Options:
       --end <END>              RFC3339 / ISO-8601 end time
       --calendars <CALENDARS>  Optional comma-separated list of calendar IDs
   -h, --help                   Print help
+```
+
+#### car cal create
+
+```text
+Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end" (RFC3339), and
+optionally "all_day", "notes", "location", "url"}. Prints the result with the new event's id
+
+Usage: car cal create
+
+Options:
+  -h, --help  Print help
+```
+
+#### car cal update
+
+```text
+Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change ("title",
+"start", "end", "all_day", "notes", "location", "url")
+
+Usage: car cal update
+
+Options:
+  -h, --help  Print help
+```
+
+#### car cal delete
+
+```text
+Delete one event by its id (the `id` that `car cal events` and `car cal create` print)
+
+Usage: car cal delete --event-id <EVENT_ID>
+
+Options:
+      --event-id <EVENT_ID>  The event's id
+  -h, --help                 Print help
 ```
 
 ### car contacts
@@ -6676,9 +6784,16 @@ macOS Reminders integration
 Usage: car reminders <COMMAND>
 
 Commands:
-  lists  List Reminders.app lists
-  items  List incomplete reminders
-  help   Print this message or the help of the given subcommand(s)
+  lists     List reminder lists with their account (`source`) and whether `create` can add to them
+  (`writable`)
+  items     List incomplete reminders
+  create    Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due"
+  (RFC3339), "all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}.
+  Prints {"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"}
+  complete  Mark one reminder completed by its id (the `id` that `car reminders items` and `car
+  reminders create` print). An already completed reminder is ok
+  delete    Delete one reminder by its id
+  help      Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -6687,7 +6802,7 @@ Options:
 #### car reminders lists
 
 ```text
-List Reminders.app lists
+List reminder lists with their account (`source`) and whether `create` can add to them (`writable`)
 
 Usage: car reminders lists
 
@@ -6704,7 +6819,47 @@ Usage: car reminders items [OPTIONS]
 
 Options:
       --limit <LIMIT>  [default: 50]
+      --list <ID>      Only these lists, by the `id` that `car reminders lists` prints. Repeat the
+      flag or separate ids with commas. An id that names no list is an error, not a wider read
   -h, --help           Print help
+```
+
+#### car reminders create
+
+```text
+Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due" (RFC3339),
+"all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}. Prints
+{"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"}
+
+Usage: car reminders create
+
+Options:
+  -h, --help  Print help
+```
+
+#### car reminders complete
+
+```text
+Mark one reminder completed by its id (the `id` that `car reminders items` and `car reminders
+create` print). An already completed reminder is ok
+
+Usage: car reminders complete --id <ID>
+
+Options:
+      --id <ID>  The reminder's id
+  -h, --help     Print help
+```
+
+#### car reminders delete
+
+```text
+Delete one reminder by its id
+
+Usage: car reminders delete --id <ID>
+
+Options:
+      --id <ID>  The reminder's id
+  -h, --help     Print help
 ```
 
 ### car photos
@@ -7531,6 +7686,8 @@ Commands:
   optionally a paired Mac
   worker                      Show whether this machine takes builds, tests and coding subtasks from
   your other devices, and who last turned builds on or off
+  shared-openrouter-free      Require shared admission for reviewed free OpenRouter chat requests on
+  this device
   shared-parslee-entitlement  Set whether this device uses shared admission for Parslee inference
   enroll                      Enroll this machine as a fleet worker for the named repositories
   build                       Build the Cargo project on an available device
@@ -7644,6 +7801,20 @@ Show whether this machine takes builds, tests and coding subtasks from your othe
 last turned builds on or off
 
 Usage: car fleet worker
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet shared-openrouter-free
+
+```text
+Require shared admission for reviewed free OpenRouter chat requests on this device
+
+Usage: car fleet shared-openrouter-free <ENABLED>
+
+Arguments:
+  <ENABLED>  [possible values: true, false]
 
 Options:
   -h, --help  Print help

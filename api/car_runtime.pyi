@@ -50,7 +50,7 @@ Daemon URL override: ``CAR_DAEMON_URL=ws://...`` (default
 
 import sys
 from types import ModuleType
-from typing import Any, Callable, Dict, List, Literal, NoReturn, Optional, TypedDict, Union, overload
+from typing import Any, Callable, Dict, List, Literal, NoReturn, Optional, Pattern, Sequence, TypedDict, Union, overload
 import sys
 
 if sys.version_info >= (3, 11):
@@ -681,6 +681,116 @@ class ScopedInferenceRuntime:
     def route_model(self, prompt: str, intent_json: Optional[str] = None) -> str: ...
 
 
+class BrowserElementBounds(TypedDict):
+    """Rectangle bounds of an observed browser element in viewport coordinates."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class BrowserElementPoint(TypedDict):
+    """Point in viewport coordinates (e.g. an observed element's click center)."""
+
+    x: float
+    y: float
+
+
+class BrowserElementStates(TypedDict):
+    """Accessibility and interaction state flags of an observed browser element."""
+
+    enabled: bool
+    focused: bool
+    selected: bool
+    checked: Optional[bool]
+    expanded: Optional[bool]
+    readonly: bool
+    required: bool
+
+
+class BrowserElementRecord(TypedDict):
+    """One observed browser element returned by ``observe { elements: true }``
+    (and opt-in ``browse_observe { elements: true }``). Never carries a
+    field's current value; names that expose the element's field value are
+    redacted to ``None``."""
+
+    id: str
+    role: str
+    name: Optional[str]
+    bounds: BrowserElementBounds
+    center: BrowserElementPoint
+    states: BrowserElementStates
+    interactable: bool
+
+
+class BrowserObserveFrameText(TypedDict):
+    """Per-frame text entry attached to ``observe { full_text: true }``."""
+
+    url: str
+    text: NotRequired[str]
+    error: NotRequired[str]
+
+
+class BrowserObserveData(TypedDict):
+    """Structured ``data`` payload of an ``observe`` step in ``browser_run`` / ``browser.run``."""
+
+    url: str
+    title: str
+    element_count: int
+    summary: str
+    elements: NotRequired[List[BrowserElementRecord]]
+    text: NotRequired[str]
+    frames: NotRequired[List[BrowserObserveFrameText]]
+
+
+class BrowserViewport(TypedDict):
+    """Viewport dimensions reported by ``browse_observe``."""
+
+    width: int
+    height: int
+
+
+class BrowserObserveToolResult(TypedDict):
+    """Direct result payload returned by the ``browse_observe`` tool."""
+
+    url: str
+    title: str
+    ui_map: str
+    screenshot_path: str
+    screenshot_base64: NotRequired[str]
+    element_count: int
+    viewport: BrowserViewport
+    elements: NotRequired[List[BrowserElementRecord]]
+    text: NotRequired[List[BrowserObserveFrameText]]
+
+
+class BrowserRunStep(TypedDict):
+    """One step in a ``browser_run`` / ``browser.run`` trace."""
+
+    op: str
+    status: Literal["ok", "error"]
+    data: Any
+    error: Optional[str]
+    duration_ms: int
+
+
+class BrowserRunTrace(TypedDict):
+    """Trace returned (as JSON) by ``browser_run`` / ``browser.run``."""
+
+    steps: List[BrowserRunStep]
+
+
+BrowserObserveSource = Union[
+    str,
+    BrowserRunTrace,
+    BrowserRunStep,
+    BrowserObserveData,
+    BrowserObserveToolResult,
+    Sequence[BrowserElementRecord],
+]
+
+
 class CarRuntime:
     """Persistent CAR runtime instance.
 
@@ -911,6 +1021,9 @@ class CarRuntime:
 
     def accounts_bench(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `accounts.bench` (operator_only).
+
+    def accounts_choice_get(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `accounts.choice.get` (operator).
 
     def accounts_usage(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `accounts.usage` (operator_only).
@@ -1187,6 +1300,9 @@ class CarRuntime:
 
     def collab_goal_consent(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.goal.consent` (operator).
+
+    def collab_goal_deadline(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.goal.deadline` (operator).
 
     def collab_goal_evidence(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.goal.evidence` (operator).
@@ -3753,9 +3869,11 @@ class CarRuntime:
         gated. ``request_json`` is a ``MessagingConfigSetRequest``
         (``{"channel"?, "enabled"?, "allowlisted_handles"?, "add_handles"?,
         "remove_handles"?, "bot_token"?, "app_token"?, "slack_channel"?,
-        "quiet_hours"?, "clear_quiet_hours"?}``). ``quiet_hours``
-        (``{"start", "end", "zone"}``, iMessage only) sets the owner's quiet
-        window; ``clear_quiet_hours: True`` removes it. ``channel`` is
+        "quiet_hours"?, "clear_quiet_hours"?, "calendar_busy_holds"?}``).
+        ``quiet_hours`` (``{"start", "end", "zone"}``, iMessage only) sets the
+        owner's quiet window; ``clear_quiet_hours: True`` removes it;
+        ``calendar_busy_holds`` (iMessage only) holds owner notices while a
+        chosen calendar account shows the owner busy. ``channel`` is
         ``"imessage"`` | ``"slack"``, default ``"imessage"`` when absent
         (back-compat). For ``channel: "slack"``, supplying BOTH ``bot_token``
         (``xoxb-``) and ``app_token`` (``xapp-``) provisions them into the OS
@@ -4795,7 +4913,22 @@ class CarRuntime:
 
     def reminders_lists(self) -> str: ...
 
-    def reminders_items(self, limit: int = 50) -> str: ...
+    def reminders_items(self, limit: int = 50, list_ids: Optional[List[str]] = None) -> str:
+        """Returns JSON incomplete reminders, each ``{id, name, list?, list_id?, due?, completed,
+        external_id?}``. ``list_ids`` keeps only those lists; an unknown id is ``available: false``."""
+        ...
+
+    def reminders_create_item(self, input_json: str) -> str:
+        """Add a reminder from ``{list_id, title, due?, all_day?, notes?}``; returns JSON ``{ok, reminder?, reason?}``."""
+        ...
+
+    def reminders_complete_item(self, id: str) -> str:
+        """Mark a reminder completed by the id ``reminders_items`` returns; returns JSON ``{ok, reminder?, reason?}``."""
+        ...
+
+    def reminders_delete_item(self, id: str) -> str:
+        """Delete a reminder by the id ``reminders_items`` returns; returns JSON ``{ok, reason?}``."""
+        ...
 
     def photos_albums(self) -> str: ...
 
@@ -4838,8 +4971,10 @@ class CarRuntime:
 
         Ops: navigate, observe (``full_text: true`` adds the page's uncut
         text, cross-site frames included; ``elements: true`` adds
-        ``elements``, one ``{id, role, name, bounds, center, states,
-        interactable}`` per observed element, never a field's value), click, type, set_files (absolute
+        ``elements: List[BrowserElementRecord]`` — one ``{id, role, name,
+        bounds, center, states, interactable}`` per observed element, never
+        a field's value — readable via :func:`observed_elements` /
+        :func:`find_browser_element`), click, type, set_files (absolute
         paths, read by the process running the browser; ``via_chooser: true``
         attaches through the file dialog the target opens), select_option,
         set_checked, read_form (password values are always null), scroll,
@@ -4960,6 +5095,9 @@ class HostClient:
 
     def __init__(self, runtime: CarRuntime) -> None: ...
     def daemon_call_host_management(self, method: str, params_json: str) -> str: ...
+
+    def accounts_choice_set(self, params_json: str) -> str: ...
+    # Generated host wrapper for `accounts.choice.set`.
 
     def agent_permissions_evaluate_tool(self, params_json: str) -> str: ...
     # Generated host wrapper for `agent_permissions.evaluate_tool`.
@@ -7265,6 +7403,10 @@ def agents_upsert(spec_json: str) -> str:
             # agent; omitting either keeps the stored value
             "choose_model": False,
             # optional; True asks CAR to choose (refused beside models)
+            "host": "this",
+            # optional; the one machine the agent may run on: "this",
+            # {"id": ..., "name": ...}, or None to unbind; omitting it
+            # keeps the stored binding (car#10034)
         }
 
     Returns JSON ``ManagedAgent``.
@@ -7687,4 +7829,44 @@ def a2ui_validate_payload(value_json: str) -> str:
 
 def agents_session_brief(id: str) -> str:
     """Return only the daemon-compiled session brief; absent or stale output is refused."""
+    ...
+
+
+def observed_elements(source: BrowserObserveSource) -> List[BrowserElementRecord]:
+    """Extract strictly validated, freshly projected
+    :class:`BrowserElementRecord` entries from a ``browser_run`` trace JSON
+    string, parsed :class:`BrowserRunTrace`, single ``observe``
+    :class:`BrowserRunStep`, :class:`BrowserObserveData`,
+    :class:`BrowserObserveToolResult`, or element sequence.
+
+    For a trace, inspects only the latest ``observe`` step: if that latest
+    observation failed or omitted ``elements``, returns ``[]`` instead of
+    falling back to stale element IDs from an earlier observation.
+    """
+    ...
+
+
+def find_browser_elements(
+    source: BrowserObserveSource,
+    *,
+    role: Optional[str] = None,
+    name: Optional[Union[str, Pattern[str]]] = None,
+    exact: bool = False,
+    interactable: Optional[bool] = None,
+) -> List[BrowserElementRecord]:
+    """Find every observed element matching ``role``, ``name``, and
+    ``interactable`` without parsing summary text."""
+    ...
+
+
+def find_browser_element(
+    source: BrowserObserveSource,
+    *,
+    role: Optional[str] = None,
+    name: Optional[Union[str, Pattern[str]]] = None,
+    exact: bool = False,
+    interactable: Optional[bool] = None,
+) -> Optional[BrowserElementRecord]:
+    """Find the first observed element matching ``role``, ``name``, and
+    ``interactable`` without parsing summary text."""
     ...

@@ -31,6 +31,18 @@ or subscription cost. Dollar subtotals in millionths cover builder responses
 only and keep provider charges separate from catalog estimates. Contract
 planning and audit calls are outside this measure.
 
+For a per-call view, native `code-task --json` emits an `inference_observation`
+for each successful metered generation, including planning (`contract`) and
+execution or review (`work`). It carries the resolved route when available,
+fallback count, billing source, optional millionths of a dollar, and optional
+disjoint token counts (`input`, `output`, cache `read`, cache `write`). A
+gateway route can hide the upstream model. Only `provider` is a reported
+charge. Do not sum these events together with `spend`. A retry notification
+emits `inference_retry` and a failed generation emits `inference_failed`.
+Missing events, including on other engines, do not establish zero usage.
+See [matched CAR fixes](../bench/coder-ab/car-fixes/README.md) for a
+comparison that includes the entire metered run.
+
 Collaboration tasks are scoped to the authenticated work context. The report
 uses the Git common directory across linked worktrees and checks exact result
 commits against first-parent history and recorded PR heads. Finishing a task,
@@ -97,12 +109,22 @@ Claude Code seat from the CLI. Sign in through `claude auth login` using the
 Claude subscription account that will host the seat. The Claude process
 receives restricted workspace file tools. CAR runs the checks, audits the
 change, and creates the verified local branch. CAR requires a usable native
-Claude login. An observed weekly subscription refusal pauses the seat’s offers
-until the provider’s reported reset time.
+Claude login. When Claude reports a five-hour or weekly account limit and
+refuses overage, CAR pauses offers and new room runs for that login until
+the reported reset. If both limits apply, the later reset controls. A
+model-specific refusal leaves other models eligible.
 
 To let the room assign work to this seat, enable **Allow automatic assignment**
 in CarHost or enroll with `--offer-coding --room-member-asks on
 --max-asks-per-hour <number>`. A room member can ask CAR to select a seat.
+
+CAR first respects the repository, model pin, resource class and hourly start
+limits. If the selected subscription seat has fresh verified quota, another
+eligible subscription seat on the same account and Mac can win with more
+remaining allowance in its tightest window. Codex uses its current included
+usage. Claude Code needs recent five-hour and weekly readings for that login,
+binary and model. Missing or expired readings confer no preference. The room
+receives the assigned model without the private quota figures.
 
 In CarHost, choose **Ask CAR Coder** above the message box in the collaboration.
 It appears when a coding agent offers a project for assignment. When more than
@@ -145,6 +167,39 @@ building a declarative agent, which `car code-task` does not run — and only wh
 the generated agent's spec allowlists them. So an orchestrator driving a headless
 run gets the same surface as a supervised `car code` run. Both also accept
 `--browser`; without that explicit option, browser names are absent.
+
+The native coder asks for known checks and symbol lookups in the same
+response, then requests the relevant file ranges together. Dependent edits
+wait for file contents. The verifier can request independent checks together
+and must inspect their results before grading each outcome with its own
+probe evidence.
+
+On the first verification round, CAR can run a single operator-supplied,
+time-limited machine check before asking the verifier to grade it. This
+uses the same isolated checkout, tool policy and recorded probe as a
+verifier-requested check. Checks requiring a trusted environment, network,
+credentials or console stay on the normal path. The verifier can gather
+more evidence. The probe alone cannot pass an outcome.
+
+When one bounded local command checks only the exit status and another
+iteration is available, the builder can set `verify_after_edit` to true on
+its last edit. CAR starts normal contract evaluation if the entire response
+contains only successful edits, the worktree changed and no operator guidance
+is waiting. A failed check returns to the builder for repair. The handoff
+cannot supply a verdict or skip independent verification or audit.
+
+For a known file and symbol, the native coder can locate and read a definition
+in one call. For example, `read_file` with `{"path":"lib.py","anchor":"def parse("}`
+returns up to 48 lines starting at the first line containing that exact text.
+An optional zero-based `offset` skips earlier matches and `limit` sets the
+page length. A missing anchor grants no read credit. Ordinary paging, byte
+limits and full-read requirements still apply. The independent verifier
+uses ordinary reads.
+
+Coder starts with a narrow search and widens it as needed. Consecutive matches
+in the same file share one path heading in the model's search results.
+Each match keeps its line number and source text. The tool's structured
+result and coverage warnings are unchanged.
 
 On top of the built-ins, the loop names the delegate tools it wants, one by one,
 and nothing else: graph-memory `recall`, and — when you have granted it — the
@@ -636,6 +691,23 @@ path as a registry source identity. `RUSTUP_HOME` is the stable, shared,
 read-only toolchain root. The check tree itself remains fresh, with workspace
 members addressed relative to that root, and CAR injects no variable
 `--remap-path-prefix` into protected checks.
+
+Cargo does not rebuild a unit when a path it compiled in moves, so a seeded
+unit that read `env!("CARGO_MANIFEST_DIR")` would keep the tree it was first
+built in: the check fails when that tree is gone, or reads the wrong files when
+it still exists. After every seed, CAR reads each unit's rustc dep-info and
+removes the fingerprint of every unit that recorded `CARGO_MANIFEST_DIR`,
+`CARGO_MANIFEST_PATH`, `CARGO_TARGET_TMPDIR` or a `CARGO_BIN_EXE_*` variable.
+Cargo rebuilds those units and their dependents in the tree under test. This
+covers only units whose rustc dep-info records the variable. A build-script run
+unit that printed absolute `rerun-if-changed` paths into the old tree (car-cli's
+does) is not covered yet: while that tree still exists and the files are
+unchanged there, the run unit stays Fresh even when the tree under test changed
+them (car#11680). `OUT_DIR` is left alone, because Cargo tracks the files it
+names relative to the target and the workspace uses it only through
+`include!`. The seed report's `baked-path-units` line counts and names the
+removed fingerprints. When the dep-info cannot be read, the seed is discarded
+and the check starts from an empty target (car#11637).
 
 Protected verifier checks can also reuse SwiftPM dependencies from the baseline
 cache snapshot without network access. A manifest-listed `.build` root belongs
@@ -1791,10 +1863,10 @@ Interactive review retains the choice for checks of uncertain origin.
   disclosed as passed, failed or could not run, with its evidence directory:
   in the review summary, in the task record (`delivery_rule_results`) and on
   the event stream (`delivery_rule_checks`). A failed or unrunnable one never
-  stops delivery; one refused for a linked delivery file (below) fails the run. You read it and decide.
+  stops delivery, with two exceptions that fail the run: one refused for a linked delivery file (below), and a failed `scripts/ci-local.sh --preflight` when the task edited a file under `scripts/`, because the preflight runs the control suites of those scripts. You read it and decide.
 - The model that derives a check may propose the flag, but the runtime keeps
   it only where a fixed rule identifies a delivery rule of this repository:
-  the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d`; or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule, and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
+  the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d` other than its fixed `README.md`, `TEMPLATE.md` or a dot file (which exist whether or not the task wrote a fragment); or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule. So does a file with more than one hard link anywhere else in the copy (a folder named as an alias of a delivery path included), and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
   gates whatever the model labelled it, and a check that grades a delivery
   rule together with anything else gates too. A contract you supply keeps the
   flags you wrote. A contract started with `contract_source: "derived"` is a model's, so the rule classifies it. A `/check NAME COMMAND` edit that replaces a check's command clears its flag, so the new command gates. A contract with delivery rules is never abandoned as already satisfied, since they do not run at baseline. The proposed contract shows each one as "delivery rule: runs once at delivery, disclosed, not a

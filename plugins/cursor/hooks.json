@@ -4,6 +4,9 @@
     "sessionStart": [
       {
         "command": "car board-hook; exit 0"
+      },
+      {
+        "command": "car collab-goal-hook; exit 0"
       }
     ],
     "preToolUse": [
@@ -23,6 +26,9 @@
       },
       {
         "command": "car board-hook; exit 0"
+      },
+      {
+        "command": "car collab-goal-hook; exit 0"
       }
     ]
   }

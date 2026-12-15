@@ -19,7 +19,7 @@ TOOLS = ["collaboration_status", "peer_list", "peer_message", "peer_inbox",
          "collab_list", "collab_start", "collab_invite", "collab_leave", "collab_remove", "collab_rename", "collab_presence",
          "collab_summary", "collab_portfolio", "collab_summary_wait",
          "collab_goal", "collab_goal_propose", "collab_goal_consent", "collab_goal_assess",
-         "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round", "collab_insight", "collab_goal_next",
+         "collab_goal_evidence", "collab_goal_check_result", "collab_goal_round", "collab_goal_deadline", "collab_insight", "collab_goal_next",
          "collab_swarm", "collab_swarm_marginal", "collab_swarm_post",
          "collab_invitations", "collab_accept", "collab_decline"]
 FORWARDED_ENV = ["CAR_AGENT_ID", "CAR_AGENT_TOKEN", "CAR_WORK_CONTEXT", "CAR_DAEMON_URL"]

@@ -340,7 +340,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   `account`, the signed-in member whose certificate the board used. The
   start is kept in memory. Until the first check after restart, the key
   for each of that account's orgs is `unsettled`. While a membership refresh
-  is pending, the last listed account's orgs can only keep existing notices.
+  is pending, the last listed account's orgs can only keep existing notices;
+  switching, removing, or signing out clears that cached account until the
+  new listing completes.
 - The coding assistants' CAR plugin (car#10178), read only from the record
   the release follow writes at `~/.car/doctor/assistant-plugins.json`. The
   first `car` of a new release, and the daemon at start, run that follow

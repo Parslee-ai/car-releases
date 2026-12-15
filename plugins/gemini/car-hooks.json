@@ -9,6 +9,12 @@
             "type": "command",
             "command": "CAR_HOOK_HOST=gemini car board-hook; exit 0",
             "timeout": 10000
+          },
+          {
+            "name": "car-goal",
+            "type": "command",
+            "command": "CAR_HOOK_HOST=gemini car collab-goal-hook; exit 0",
+            "timeout": 10000
           }
         ]
       }

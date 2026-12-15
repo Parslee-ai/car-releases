@@ -7,7 +7,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**97 namespaces, 681 methods.**
+**97 namespaces, 687 methods.**
 
 ## a2a (7)
 
@@ -33,9 +33,11 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`a2ui/subscribe`](websocket-protocol/a2ui.md#a2uisubscribe) — Opt this WS connection into a2ui.event...
 - [`a2ui/unsubscribe`](websocket-protocol/a2ui.md#a2uiunsubscribe) — Idempotent.
 
-## accounts (4)
+## accounts (6)
 
 - [`accounts.bench`](websocket-protocol/accounts.md#accountsbench) — Operator-only. Unknown labels fail. benched: false...
+- [`accounts.choice.get`](websocket-protocol/accounts.md#accountschoiceget) — Which of this Mac's accounts the owner lets the...
+- [`accounts.choice.set`](websocket-protocol/accounts.md#accountschoiceset) — Host-only. A kind the request leaves out keeps its...
 - [`accounts.list`](websocket-protocol/accounts.md#accountslist) — OS-native account discovery.
 - [`accounts.open`](websocket-protocol/accounts.md#accountsopen)
 - [`accounts.usage`](websocket-protocol/accounts.md#accountsusage) — Operator-only: refused to supervised agents.
@@ -75,7 +77,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`agents.chat.cancel`](websocket-protocol/agents.md#agentschatcancel) — Best-effort cancellation.
 - [`agents.detect_external`](websocket-protocol/agents.md#agentsdetect_external) — same as agents.list_external but always...
 - [`agents.health`](websocket-protocol/agents.md#agentshealth) — Use after a system upgrade to surface broken specs...
-- [`agents.health_external`](websocket-protocol/agents.md#agentshealth_external) — not_executable is set by detection, not by an...
+- [`agents.health_external`](websocket-protocol/agents.md#agentshealth_external) — Compatibility — For an account-specific selection,...
 - [`agents.install`](websocket-protocol/agents.md#agentsinstall) — Authorization: host-management authority.
 - [`agents.invoke_external`](websocket-protocol/agents.md#agentsinvoke_external) — Authorization: a host may call it with or without a...
 - [`agents.list`](websocket-protocol/agents.md#agentslist) — blocked_by_pid (car#732) is present only when the...
@@ -195,7 +197,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`calendar.create_event`](websocket-protocol/calendar.md#calendarcreate_event) — Approval: required by the default high-risk WS gate.
 - [`calendar.delete_event`](websocket-protocol/calendar.md#calendardelete_event) — Approval: required by the default high-risk WS gate.
 - [`calendar.events`](websocket-protocol/calendar.md#calendarevents) — Each event also carries external_id?: the calendar...
-- [`calendar.list`](websocket-protocol/calendar.md#calendarlist)
+- [`calendar.list`](websocket-protocol/calendar.md#calendarlist) — Each calendar carries id, title, source (the...
 - [`calendar.update_event`](websocket-protocol/calendar.md#calendarupdate_event) — Approval: required by the default high-risk WS gate.
 
 ## cascade (1)
@@ -240,7 +242,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`coder.unwatch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 - [`coder.watch`](websocket-protocol/coder.md#coderwatch--coderunwatch) — The board's one subscription.
 
-## collab (43)
+## collab (44)
 
 - [`collab.accept`](websocket-protocol/collab.md#collabaccept) — The person accepts an invitation: CAR signs their...
 - [`collab.ack`](websocket-protocol/collab.md#collaback) — Marks read exactly what the receipt covers, or the...
@@ -256,6 +258,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`collab.goal.assess`](websocket-protocol/collab.md#collabgoalassess)
 - [`collab.goal.check_result`](websocket-protocol/collab.md#collabgoalcheck_result)
 - [`collab.goal.consent`](websocket-protocol/collab.md#collabgoalconsent)
+- [`collab.goal.deadline`](websocket-protocol/collab.md#collabgoaldeadline)
 - [`collab.goal.evidence`](websocket-protocol/collab.md#collabgoalevidence)
 - [`collab.goal.next`](websocket-protocol/collab.md#collabgoalnext)
 - [`collab.goal.propose`](websocket-protocol/collab.md#collabgoalpropose)
@@ -752,10 +755,13 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`registry.register`](websocket-protocol/registry.md#registryregister) — Atomic write — concurrent readers never see a...
 - [`registry.unregister`](websocket-protocol/registry.md#registryunregister) — Idempotent. A session bound to a supervised agent...
 
-## reminders (2)
+## reminders (5)
 
-- [`reminders.items`](websocket-protocol/reminders.md#remindersitems)
-- [`reminders.lists`](websocket-protocol/reminders.md#reminderslists)
+- [`reminders.complete_item`](websocket-protocol/reminders.md#reminderscomplete_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.create_item`](websocket-protocol/reminders.md#reminderscreate_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.delete_item`](websocket-protocol/reminders.md#remindersdelete_item) — Approval: required by the default high-risk WS gate.
+- [`reminders.items`](websocket-protocol/reminders.md#remindersitems) — limit 0 means no cap.
+- [`reminders.lists`](websocket-protocol/reminders.md#reminderslists) — ReminderList is { id, name, source?, writable }:...
 
 ## replan (1)
 

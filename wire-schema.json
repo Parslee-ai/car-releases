@@ -349,6 +349,7 @@
         "a2ui.capabilities",
         "a2ui.reap",
         "a2ui.surfaces",
+        "accounts.choice.get",
         "accounts.list",
         "admission.status",
         "agents.health",
@@ -445,7 +446,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 727,
+      "total": 733,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -489,6 +490,7 @@
           "a2ui/replay",
           "a2ui/subscribe",
           "a2ui/unsubscribe",
+          "accounts.choice.set",
           "accounts.open",
           "accounts.usage",
           "agent/getAuthenticatedExtendedCard",
@@ -642,6 +644,7 @@
           "collab.goal.assess",
           "collab.goal.check_result",
           "collab.goal.consent",
+          "collab.goal.deadline",
           "collab.goal.evidence",
           "collab.goal.next",
           "collab.goal.propose",
@@ -877,6 +880,9 @@
           "policy.list",
           "policy.unregister",
           "proposal.submit",
+          "reminders.complete_item",
+          "reminders.create_item",
+          "reminders.delete_item",
           "reminders.items",
           "replan.set_config",
           "runs.get_trace",
@@ -1002,7 +1008,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 727,
+      "total": 733,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1034,6 +1040,8 @@
         "a2ui/subscribe",
         "a2ui/unsubscribe",
         "accounts.bench",
+        "accounts.choice.get",
+        "accounts.choice.set",
         "accounts.list",
         "accounts.open",
         "accounts.usage",
@@ -1208,6 +1216,7 @@
         "collab.goal.assess",
         "collab.goal.check_result",
         "collab.goal.consent",
+        "collab.goal.deadline",
         "collab.goal.evidence",
         "collab.goal.next",
         "collab.goal.propose",
@@ -1559,6 +1568,9 @@
         "registry.reap",
         "registry.register",
         "registry.unregister",
+        "reminders.complete_item",
+        "reminders.create_item",
+        "reminders.delete_item",
         "reminders.items",
         "reminders.lists",
         "replan.set_config",
@@ -2087,6 +2099,25 @@
             }
           ]
         },
+        "HostBinding": {
+          "additionalProperties": false,
+          "description": "The single host a supervised agent is bound to (`agents.upsert` `host`). Shown on `agents.list` and `agents.upsert` rows when bound; omitted when unbound.",
+          "properties": {
+            "id": {
+              "description": "The host's machine identity (`mac:<uuid>`, `linux:<id>`, or `windows:<guid>`).",
+              "type": "string"
+            },
+            "name": {
+              "description": "The host's display name when the agent was bound.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
         "LastError": {
           "additionalProperties": false,
           "description": "A worker's last error: a kind, plus the exit code or signal number when there is one. Numbers and CAR's enum only (I3).",
@@ -2196,6 +2227,17 @@
                 }
               ],
               "description": "The agent's most recent `server.handshake` as this daemon saw it: the wire protocol it settled on, or the refusal, plus both package versions. Absent until the agent has authenticated and handshaken."
+            },
+            "host": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HostBinding"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The single machine this agent is bound to (`{ id, name }`), as set by `agents.upsert`. Absent when the agent is unbound."
             },
             "id": {
               "type": "string"
@@ -6553,6 +6595,13 @@
           "description": "Slack bot token (`xoxb-`) to provision. When BOTH `bot_token` and `app_token` are present (Slack channel only), the daemon writes them to the OS keychain (MC-9) and persists only a keychain *reference* into the config — the bearer value never lands in `messaging.json` nor echoes back in the response. This is a host-gated, write-only provisioning input; an inbound message cannot reach this surface (MC-6). Absent ⇒ no token change (back-compat for the enable/allowlist-only callers).",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "calendar_busy_holds": {
+          "description": "Turn holding notices while the owner's chosen calendar shows them busy on or off (iMessage channel only). Absent means no change.",
+          "type": [
+            "boolean",
             "null"
           ]
         },

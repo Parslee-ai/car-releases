@@ -429,8 +429,11 @@ Hidden clap commands are excluded.
 | `car browse schema` | Print the script schema and the list of supported operations |
 | `car build` | Build a runnable workflow from a natural-language goal |
 | `car cal` | OS-native Calendar integration |
+| `car cal create` | Create one event. JSON payload on stdin: {"calendar_id", "title", "start", "end" (RFC3339), and optionally "all_day", "notes", "location", "url"}. Prints the result with the new event's id |
+| `car cal delete` | Delete one event by its id (the `id` that `car cal events` and `car cal create` print) |
 | `car cal events` | List events in an ISO-8601 time range |
 | `car cal list` | List visible calendars across all sources |
+| `car cal update` | Change one event. JSON payload on stdin: {"event_id"} plus only the fields to change ("title", "start", "end", "all_day", "notes", "location", "url") |
 | `car capabilities` | Print the deterministic CAR capability manifest |
 | `car claude` | Start Claude Code as a CAR-supervised collaboration session. Enrolls a per-session agent bound to the work context `car auth resolve` names for this directory, hands its identity to the CAR plugin's collaboration tools, runs `claude` in this terminal, and removes the agent when it exits. Arguments after `--` go to `claude`. Needs a running daemon. Launch options and the reset point come from sessions.toml (`car sessions settings --explain`); with none set, the `claude` command line is unchanged |
 | `car code` | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
@@ -501,6 +504,7 @@ Hidden clap commands are excluded.
 | `car fleet roster` | Read the live collaboration roster here and on the named paired devices |
 | `car fleet run` | Run one coding goal across the fleet: decompose it, place the independent subtasks on the instances that have this repository, and gate the reassembly **here** |
 | `car fleet sessions` | Every supervised session on this machine and on every other device signed in to your Parslee account |
+| `car fleet shared-openrouter-free` | Require shared admission for reviewed free OpenRouter chat requests on this device |
 | `car fleet shared-parslee-entitlement` | Set whether this device uses shared admission for Parslee inference |
 | `car fleet show` | Every agent, capability, and model across this daemon and every CAR instance it can reach |
 | `car fleet start` | Start a session on any of your devices |
@@ -696,8 +700,11 @@ Hidden clap commands are excluded.
 | `car registry schema` | Print the canonical registry index JSON Schema (the single source of truth, embedded in this binary) to stdout. Regenerate the registry repo's copy with: `car registry schema > schema/index.schema.json` |
 | `car registry validate` | Validate a registry directory (index.json + manifests + schema). This is the registry CI gate |
 | `car reminders` | macOS Reminders integration |
+| `car reminders complete` | Mark one reminder completed by its id (the `id` that `car reminders items` and `car reminders create` print). An already completed reminder is ok |
+| `car reminders create` | Add one reminder. JSON payload on stdin: {"list_id", "title", and optionally "due" (RFC3339), "all_day" (the date as written in "due" is the day; "YYYY-MM-DD" also works), "notes"}. Prints {"ok", "reminder"} with the new reminder's id, or {"ok": false, "reason"} |
+| `car reminders delete` | Delete one reminder by its id |
 | `car reminders items` | List incomplete reminders |
-| `car reminders lists` | List Reminders.app lists |
+| `car reminders lists` | List reminder lists with their account (`source`) and whether `create` can add to them (`writable`) |
 | `car replay` | Replay an event journal and show reconstructed state |
 | `car report` | The daily operating report: `day` prints one day's coverage, agent execution, concurrency, human attention, verified and blocked work, overnight progress and cost per landed change, then what deserves attention today with its evidence, and scores yesterday's recommendations. Reads transcripts into the work-pattern store and the board through the running daemon; writes the store and today's recommendations, nothing else |
 | `car report day` | One day: coverage, agent execution, effective concurrency (overall and by hour), human attention, delivery (landed, and heal's attempts and pull requests, with deployed and verified live unknown where no record shows them), blocked work by cause, overnight progress and cost per landed change; then what deserves attention today (requests and board items ranked by how much blocked work each releases, Ready work for an overnight run, machine contention), each with its evidence, and how yesterday's recommendations turned out. Today's first report stores today's |
@@ -740,6 +747,9 @@ Hidden clap commands are excluded.
 | `car skills` | Manage learned skills (SkillRL-inspired) |
 | `car skills distill` | Distill skills from an event log journal |
 | `car skills list` | List skills in a memory file |
+| `car spatial` | Discover spatial models and reconstruct 3D assets locally |
+| `car spatial generate` | Reconstruct a local image using an installed spatial model |
+| `car spatial list` | List registered spatial models, inputs, outputs and requirements |
 | `car speech` | Manage CAR speech runtime, health checks, and smoke tests |
 | `car speech doctor` | Report managed speech runtime, local model cache, and remote-provider health |
 | `car speech install` | Install the managed speech runtime and curated local speech models |
@@ -922,7 +932,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-726 string-literal dispatch methods across 103 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+732 string-literal dispatch methods across 103 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -959,6 +969,8 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | Method | Caller role | Documented |
 |---|---|---|
 | `accounts.bench` | `operator_only` | yes |
+| `accounts.choice.get` | `operator` | yes |
+| `accounts.choice.set` | `host` | yes |
 | `accounts.list` | `operator` | yes |
 | `accounts.open` | `operator` | yes |
 | `accounts.usage` | `operator_only` | yes |
@@ -1238,6 +1250,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `collab.goal.assess` | `operator` | yes |
 | `collab.goal.check_result` | `operator` | yes |
 | `collab.goal.consent` | `operator` | yes |
+| `collab.goal.deadline` | `operator` | yes |
 | `collab.goal.evidence` | `operator` | yes |
 | `collab.goal.next` | `operator` | yes |
 | `collab.goal.propose` | `operator` | yes |
@@ -1868,6 +1881,9 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 
 | Method | Caller role | Documented |
 |---|---|---|
+| `reminders.complete_item` | `operator` | yes |
+| `reminders.create_item` | `operator` | yes |
+| `reminders.delete_item` | `operator` | yes |
 | `reminders.items` | `operator` | yes |
 | `reminders.lists` | `operator` | yes |
 

@@ -5412,13 +5412,13 @@ When the daemon spawns an external agentic CLI (the *third kind of agent*), it i
 // Claude Code (--mcp-config JSON):
 // {"mcpServers":{"car":{"type":"http","url":endpoint}}}
 // Codex (-c override):
-let value = format!(r#"{{type="http",url="{}"}}"#, endpoint);
+let value = format!(r#"{{url="{}"}}"#, endpoint);
 args.push("-c".to_string());
 args.push(format!("mcp_servers.car={}", value));
 ```
 
 - **Claude Code** — `build_mcp_config_json(endpoint)` produces `{mcpServers:{car:{type:http,url}}}`, passed via `--mcp-config`.
-- **Codex** — `build_codex_args` injects `-c mcp_servers.car={type="http",url="..."}`.
+- **Codex** — `build_codex_args` injects `-c mcp_servers.car={url="..."}` (Codex infers HTTP from `url`; 0.177 refuses a `type` field).
 
 This is what closes the loop: an external CLI's tool call hits CAR's MCP endpoint → routes through `Server::handle` → shares the daemon's engine → is governed by the same capability/policy layers as a native CAR agent.
 

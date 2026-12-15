@@ -353,9 +353,10 @@ when the check could not run. It takes no lock and writes nothing under the
 state root. It does not check ports, credentials or the rest of startup. A
 build older than the flag exits 2 with a usage error. On macOS, `car doctor`
 runs this check with CarHost's installed `car-server` whenever the running
-daemon is not CarHost's own release build (a debug build, or one started from a
-checkout), and prints whether CarHost's build would start, its version, build
-and signer. It never stops or replaces the running daemon.
+daemon is not CarHost's own signed installed release daemon (for example, a
+debug build, a checkout binary, a manually started daemon, or a daemon from
+another app bundle), and prints whether CarHost's build would start, its
+version, build and signer. It never stops or replaces the running daemon.
 
 The lock is a local advisory file lock, so it only excludes daemons that see
 the same lock. It does not exclude a daemon on another host sharing the same
@@ -931,6 +932,9 @@ approval gate gates *what* runs.
 - `calendar.create_event`
 - `calendar.update_event`
 - `calendar.delete_event`
+- `reminders.create_item`
+- `reminders.complete_item`
+- `reminders.delete_item`
 - `vision.ocr`
 
 When one of those arrives, the dispatcher:
@@ -1578,6 +1582,8 @@ headings added later are reachable from the namespace files and
 - <a id="accounts"></a>[accounts](websocket-protocol/accounts.md#accounts)
 - <a id="accountslist"></a>[`accounts.list`](websocket-protocol/accounts.md#accountslist)
 - <a id="accountsopen"></a>[`accounts.open`](websocket-protocol/accounts.md#accountsopen)
+- <a id="accountschoiceget"></a>[`accounts.choice.get`](websocket-protocol/accounts.md#accountschoiceget)
+- <a id="accountschoiceset"></a>[`accounts.choice.set`](websocket-protocol/accounts.md#accountschoiceset)
 - <a id="assistant"></a>[assistant](websocket-protocol/assistant.md#assistant)
 - <a id="assistantidentityget"></a>[`assistant.identity.get`](websocket-protocol/assistant.md#assistantidentityget)
 - <a id="assistantidentityset"></a>[`assistant.identity.set`](websocket-protocol/assistant.md#assistantidentityset)
@@ -1696,6 +1702,9 @@ headings added later are reachable from the namespace files and
 - <a id="reminders"></a>[reminders](websocket-protocol/reminders.md#reminders)
 - <a id="reminderslists"></a>[`reminders.lists`](websocket-protocol/reminders.md#reminderslists)
 - <a id="remindersitems"></a>[`reminders.items`](websocket-protocol/reminders.md#remindersitems)
+- <a id="reminderscreate_item"></a>[`reminders.create_item`](websocket-protocol/reminders.md#reminderscreate_item)
+- <a id="reminderscomplete_item"></a>[`reminders.complete_item`](websocket-protocol/reminders.md#reminderscomplete_item)
+- <a id="remindersdelete_item"></a>[`reminders.delete_item`](websocket-protocol/reminders.md#remindersdelete_item)
 - <a id="photos"></a>[photos](websocket-protocol/photos.md#photos)
 - <a id="photosalbums"></a>[`photos.albums`](websocket-protocol/photos.md#photosalbums)
 - <a id="bookmarks"></a>[bookmarks](websocket-protocol/bookmarks.md#bookmarks)

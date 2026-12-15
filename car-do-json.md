@@ -15,13 +15,17 @@ Current schema: **`car.do/1`**.
 | **stdout** | Exactly one JSON document, written once, at the end. Nothing else, ever. |
 | **stderr** | JSONL progress events, one object per line, written as they happen. |
 
-`--json` also suppresses the human progress rendering and quiets the default
-tracing filter to `warn`, so stderr is *mostly* pure JSONL.
+`--json` suppresses human progress rendering, routes runtime tracing diagnostics
+to CAR's private CLI log (`$CAR_HOME/logs/car-cli.log`) instead of `stderr`,
+and suppresses plain-text daemon version-skew notices on `stderr`, so every
+non-empty line `car do --json` emits on `stderr` parses as a JSONL event.
 
-**It is not guaranteed pure.** Warnings from the runtime — version skew,
-credential expiry — can still land there. **Parse only lines beginning with
-`{` and ignore the rest.** stdout is never mixed: it is always exactly one
-document, including on failure.
+Third-party libraries or external tooling could still write unexpected text to
+an inherited descriptor, so defensive callers may skip non-`{` lines. For every
+run that reaches startup validation or normal/error termination, stdout is never
+mixed and carries exactly one JSON document; an interrupted run (`SIGINT` or
+`SIGTERM`) exits with the signal's status without emitting a terminal stdout
+document or plain-text stderr notice.
 
 Do not discard stderr with `2>/dev/null`. The event stream is the only record
 of what happened during the run.
@@ -144,8 +148,10 @@ this agent runs" for `car do --serve`, which covers every task the agent runs
 until it stops. When the daemon runs, the ask goes through CAR's approvals to
 the Mac and the phone and the run waits; only an answer from a person counts,
 and three failed reads of the ask in a row end the wait with
-`PaidInferenceAskFailed`. With no daemon and a terminal, `car do` asks in the
-terminal. With neither, it stops at once.
+`PaidInferenceAskFailed`. With no daemon and a terminal, human `car do` asks in
+the terminal; `--json` mode never prompts on the terminal and instead refuses
+with `PaidInferenceNotAuthorized` when daemon approval is unavailable. With
+neither, it stops at once.
 
 ```jsonc
 // status: "error"
@@ -265,7 +271,8 @@ unreadable, not JSON, or not a valid JSON Schema) produces the error shape with
 `error: "InvalidArguments"` and no run fields. When no model can run the task
 at all, the document is `error: "NoUsableModel"`. When only paid inference can
 run it and nobody allowed it, the document is `error:
-"PaidInferenceNotAuthorized"` (nobody to ask: no daemon and no terminal),
+"PaidInferenceNotAuthorized"` (nobody to ask: daemon approval is unavailable and
+`--json` never prompts on the terminal),
 `"PaidInferenceDeclined"`, `"PaidInferenceNoAnswer"`, `"PaidInferenceStopped"` or
 `"PaidInferenceAskFailed"`; each `message` says nothing was charged and names
 how to allow paid inference without asking: `car paid-inference always` for a
@@ -275,9 +282,10 @@ to one. All of these exit 2 before any model call.
 "ResponseFormatUnsupported"`. A run that would work in an organization but
 cannot be bound produces `error: "WorkContextUnavailable"`. That happens when
 the daemon is not running, or when the org cannot be used, for example because
-no signed-in login holds it. The stdout invariant
-holds even then: a `--json` invocation always writes exactly one document, so
-you never have to distinguish "no output" from "no answer".
+no signed-in login holds it. The stdout invariant holds across startup errors
+and normal or failed completions: a `--json` invocation that isn't terminated by
+a signal always writes exactly one document, so you never have to distinguish
+"no output" from "no answer".
 
 ## Flags that change what the document says
 
