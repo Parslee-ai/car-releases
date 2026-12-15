@@ -3,6 +3,539 @@
 All notable changes are documented in the [GitHub Releases](https://github.com/Parslee-ai/car-releases/releases) for this repo.
 This file is a chronological index linking to each release's full notes.
 
+## [v0.76.0] — 2026-12-14
+
+### Changes
+
+- Collaboration conversations held on missing or unopenable encryption keys now persist their hold start time across daemon restarts, transition to an honest bounded blocker state (`blocked`) after 15 minutes instead of claiming CAR keeps trying forever, repair failed or missing key copies through authenticated member rewrapping without weakening membership or revocation checks, keep `SyncReport.not_yet` restricted to conversation IDs, and report key-held conversations separately (`held_keys` / `key_held`) from readable waiting private mail so hooks never claim readable private messages are waiting while `collab_read` returns zero (car#10058, car#9915).
+
+- CarHost's Ideas page now uses a fixed top bar ("Ideas · Ready-to-edit drafts for common tasks") with trailing clearance for the browser toggle, replacing the two header paragraphs and "shield icon" note with a quiet info pop-over that links directly to Models and Approvals.
+
+- A release lab command refused by `build.lock` now names the holder, how long ago its label was written, when the lock frees (when that run ends) and the `car-release log <run-id>` command that follows it, and `docs/releasing.md` says why `update` does not proceed beside a running nightly or promotion (car#10611, car#9358).
+
+- `car schedule list` (both table and `--json` output) and the scheduled task status projection now report live macOS `launchd` launch outcomes (`os_launch`) alongside CAR's recorded executions without inventing CAR run records. Pre-CAR OS-killed launches (such as `OS_REASON_CODESIGNING` / Launch Constraint Violation), non-zero pre-CAR OS exits, and stale launch constraints (`needs LWCR update`) are surfaced distinctly from never-ran tasks and unavailable OS status, and `car schedule reconcile` now also refreshes owned launchd jobs when launchd reports `needs LWCR update` (car#10939, car#8682).
+
+- **The boot login is held only at the authority that issued it.** When the daemon decides whether its boot Parslee login is still signed in, after a sign-in change and at each login listing, it now matches the account together with its authority (`api_base`, ignoring a trailing `/`). The same account signed in at another authority no longer keeps the boot login's devices trusted or restores them after a withdrawal (car#10959).
+- **A supervised agent can be bound to one machine.** `agents.upsert` takes `host: "this"` (or `{ id, name? }`, or `null` to unbind) and stores it in the agent's `manifest.toml`. The supervisor on any other machine refuses to start that agent, saying which host owns it, so a copied manifest cannot start a second copy of an agent that must run once. The identity is the machine's own id (Hardware UUID, `/etc/machine-id`, MachineGuid), never its host name. Agents with no binding are unchanged (car#10034).
+
+- Coding-assistant sessions now receive a unique word-based default name at enrollment, show that name first across rooms, `collab_who`, `peer_list`, mail headers, board notifications, and CarHost, allow one-call self-renaming via `collab_rename(name: "...")`, and prompt unnamed sessions at `SessionStart` and subsequent prompts until named.
+
+- `car code` board: a task whose own start token reaches the contract gate now opens its review automatically, even when the slow start reply has not arrived yet, instead of staying on "Waiting for start reply" until Esc and Enter (car#11194, car#11056).
+
+- Models Concierge on Apple Silicon installs Qwen3.6-35B-A3B 4-bit and Gemma 4 26B-A4B QAT 4-bit in CAR's managed oMLX runtime, which offloads experts to SSD so both run from a 13 GiB model budget. The `vllm-mlx` rows for these models stay usable where installed but are no longer recommended, and Concierge offers the move as an upgrade.
+
+- Collaboration goals now support owner-controlled deadlines with ordered phases, lead-time warnings for unsettled criteria, honest met/missed outcomes, countdowns on `collab.read`/`collab.wait`/`collab.presence`, and `collab.goal.deadline` for owner moves and recorded agent move requests, plus allowing short numeric segments in lowercase branch and hostname identifiers past `high_entropy` redaction (Part of #11231, #10992).
+
+- Prevent Gemma 4 MLX inference from looping on empty thought channels when thinking is off or auto, and strip Gemma 4 thought-channel markers cleanly before returning answers.
+
+- The assistant runtime now reports whether a supervised draft save is confirmed in Drafts, confirmed absent or unknown, from a read-only look at the Drafts mailbox after each save and on `mail.draft_status` (#11248).
+
+- Expose typed browser observation element records, TypeScript and Python type definitions, and element-lookup helpers across `browse_observe` and the released SDKs without changing model-facing observation text.
+
+- CarHost first run and Settings > Mail & Calendar list this Mac's Mail and Calendar accounts and let the owner tick which ones CAR may use. The built-in assistant's Calendar and Mail tools, and saved agents' read-only Mail, then use only those accounts from their next call; with no choice saved they keep using every account. The choice is saved per Mac in `<CAR_HOME>/account-choice.json` through the new `accounts.choice.get` and host-only `accounts.choice.set` methods. It is not synced or put in memory. `calendar.list` now gives each calendar its account's `source_id` (#11319).
+- CarHost first run and Settings > Mail & Calendar set quiet hours. Inside them, only emergencies reach the owner at once; other questions and notices wait until quiet hours end (#11319).
+
+- The owner can have CAR hold iMessage notices and questions while a calendar account they chose shows them busy (`messaging.config.set` `calendar_busy_holds`, off by default; a toggle in CarHost Settings > Mail & Calendar). Only explicitly chosen calendar accounts are read, never with a permission prompt. Only the owner's own or accepted timed events of at most 8 hours count, so an invite the owner hasn't accepted can't hold their messages. A held message's receipt says `reason: "calendar_busy"`, and it goes out when the busy stretch ends. When CAR can't tell (no account chosen, no access, a failed or stale read), messages follow quiet hours alone. Emergencies always go out at once (car#11319).
+
+- Synced routing priors now converge into the running inference engine's outcome tracker and flush to disk, and same-machine identity rotation explicitly supersedes prior host endpoints regardless of backward clock skew. (#11329, #11191)
+
+- CarHost Supervision now aligns coding-session provider labels and Copy Resume with the provider that owns the live turn (distinguishing helper activity and marking uncertain or conflicting ownership explicitly), adds an honest Continue on another Mac section with setup links and explicit transfer boundaries for conversation, uncommitted edits, and execution ownership, and reconciles paged board `help_now` lists across pages before promoting actionable cards.
+
+- `car code` delivery rules are stricter in four ways (car#11338, car#11283). A file with more than one hard link is refused anywhere in a delivery rule's disposable copy, not only at a delivery path, so a folder named as an alias of `changelog.d` can no longer carry a link to product source. `test -s changelog.d/README.md` and other checks on the folder's fixed `README.md`, `TEMPLATE.md` and dot files are no longer identified as delivery rules, because they pass whether or not the task wrote a fragment. A failed `scripts/ci-local.sh --preflight` delivery rule now fails the run when the task edited a file under `scripts/`, since the preflight runs that script's control suites; for every other task it is still disclosed and never blocks delivery. Delivery-rule runs name themselves "Delivery-rule check" in their events and write `delivery-rule-caches` evidence instead of saying "Baseline check" and `baseline-caches`.
+
+- Confine check-review source file reads to regular files inside the checkout by walking path components with `openat(..., O_NOFOLLOW)` on Unix and verifying opened handles (`FILE_FLAG_OPEN_REPARSE_POINT`, `GetFileType`, `GetFinalPathNameByHandleW`, and reserved-name/ADS rejection) on Windows so directory symlinks or junctions cannot expose host files outside the repository.
+
+- Supervision clears the previous connection’s coding sessions while it waits for the new daemon. A failed refresh on the same connection still shows last-known data.
+- Compare agents keeps Automatic coding tasks together even when they inherit a saved model. Details show configured models separately from observed authors. Older tasks without a recorded choice appear under “Choice unknown”.
+
+- Supervised agents bound to a single host now include `host: { id, name }` in `agents.list`, `agents.upsert`, and the published wire schema (omitted when unbound), and CarHost displays the owning host on supervised agent rows.
+
+- `car-swarm-eval` live preflight now checks only the executable and interpreter script entrypoint for pre-existing files instead of rejecting commands that pass non-existent relative output paths as arguments.
+
+- Hardened macOS Seatbelt process-info and signal isolation in both the coder check sandbox and the managed agent wall (`(deny process-info*)` and `(deny signal (require-not (signal-number 0)))` before the `same-sandbox` allow rules) so sandboxed processes cannot read unsandboxed same-user processes' `argv` or environment via `KERN_PROCARGS2`, `KERN_PROCARGS`, or non-setuid `ps`, nor deliver non-zero signals outside their sandbox.
+
+- Collaboration goal timers: when a remote `raise_reader_floor` refusal is followed by a store write failure while clearing the pre-raise hold, CAR now suppresses the stale hold in memory immediately and reconciles/clears stale durable `reader_floor_raised_before_post` entries whenever a subsequent room snapshot proves `min_reader_version` is still below `READER_VERSION` (including after restart).
+
+- On macOS, `car doctor` now verifies that a running release daemon actually belongs to the signed installed `CarHost.app` and was started by its sibling `CarHost` process before skipping the takeover readiness check, and applies the same symlink-free and Apple Developer ID release verification before running the installed `car-server --startup-check` binary. Daemons running from unrelated app bundles, ad-hoc or unsigned builds, symlinked bundles, replaced binaries, or manual launches no longer suppress the takeover check, and unverified installed bundles are refused instead of executed (car#11411).
+
+- Preserve Codex CLI stream error recovery guidance when a subsequent turn.completed event arrives without an assistant reply. (#11416)
+
+- `car do --json` now keeps `stderr` pure JSONL on startup and `--resume`: runtime tracing logs go to CAR's private CLI log instead of `stderr`, plain-text startup/skew notices are suppressed in `--json` mode, and checking whether the external `ltx-2-mlx` video CLI matches its command contract no longer emits spurious audio-passthrough warnings during text-only runs.
+
+- Fleet workers defer new background builds and tests during sustained extreme CPU load. Running jobs continue and interactive requests keep their existing capacity checks.
+
+- Add `-C target-feature=+fp16` to `RUSTFLAGS` for the `ubuntu-24.04-arm` scoped-test cache seeder and core lib regression steps so `gemm-f16` compiles under `cargo test` on ARM64 Linux runners while keeping x86_64 `scoped-test.yml` and the workspace clippy cache unchanged.
+
+- External agents tests: made `surviving_descendant_is_quiesced_before_draining_after_child_exit` deterministic under load by cancelling Claude only after the child is reaped while its descendant still holds stderr open (eliminating the 1 s wall-clock race and stray `claude auth status` descendants) and asserting Codex's bounded-stderr-drain `Ok(InvokeResult { is_error: true, .. })` path still quiesces the surviving descendant before draining policy decisions.
+
+- Clear `MissingPost` telemetry gaps in `car-swarm` when the cited post later arrives in the fold (whether accepted or refused), and avoid marking self-references or duplicate citations on the same entry as persistent missing-post warnings.
+
+- The assistant now checks a successful web submission even when the same sentence denies another submission. A misplaced order no longer counts as a placed order (#11438).
+
+- **The supervised assistant now exposes processing failures and recovers paused checks without spending inference budget.** `processingStatus` and budget-independent owner notices surface the failure category, time since the last successful sweep and dispatch, oldest pending escalation age (including restricted mail rows), paused recurring check names, and unresolved write counts while respecting quiet hours and never retrying uncertain deliveries. After restoring the authorized route and spend gate, owners can run `node recover.mjs` or `runtime.recover` to verify route readiness without model calls, safely reactivate eligible paused checks, hold interrupted or unresolved-action checks for manual review, queue at most one reconciliation sweep, and preserve the mail watch cursor (car#11439).
+
+- When a browser action names a tab, the assistant now requires a later observation with the same nonblank tab ID before reporting a web submission as confirmed (#11445).
+
+- Fleet merge verification now waits briefly for the original supervised test after a lost reply. It rechecks the merge and requires the same worker’s signed result without submitting a second job (car#11448).
+
+- Reset partial collaboration reopen retry counts when updating to a new CAR build so each build gets its full set of undecided retry attempts.
+
+- Coder's installed-CAR check guard now holds generated shell checks that resolve or alias the installed `car` binary through `hash` command-cache lookups (`hash -t`, `hash -l`, bare `hash`, `hash -m`, `hash -p` aliases including dynamic names and external wrapper names, and `builtin hash`) as well as path-printing `type` and pattern-matching `-m` lookups (`whence`, `where`, `which`, `hash`) (car#11455).
+
+- Assistant runtime: foreground Bash calls (including owner turns) can no longer modify or weaken an existing workspace `check.sh`, closing the two-command bypass where a script-only edit replaced `check.sh` with a no-op before a second command published invalid files. Replacing an existing `check.sh` now requires the offline operator `publish.mjs` path while Grace is stopped.
+
+- Merged-result verification reports a failed command’s status even after passing test output. Worker group and cleanup errors now identify the operation and errno (car#11457).
+
+- Browser observation element records and page summaries now redact an element's accessible name when it matches or contains the field's value (including raw exact matches, NFKC-normalized/case-folded text with common invisible or directional formatting characters stripped, embedded short numeric or multi-symbol values, token-bounded short alphabetic values, and truncated value prefixes), while preserving ordinary labels that happen to contain short alphabetic inputs.
+
+- Automatic OpenRouter routing now preserves each key’s known daily usage when its free request limit changes. A delayed provider reading can no longer reopen spent capacity in the same CAR process (car#11461).
+
+- `car fleet shared-openrouter-free true` opts this daemon into same-owner admission for reviewed free OpenRouter chat. Participating devices using the same credential cannot spend the same reported daily request count twice (car#11467).
+
+- Prevent pending membership relists from reusing the previous account's `board.key_missing` continuity keys across account switches, account removals, or sign-outs in both the daemon and CarHost (`#11470`).
+
+- Forward explicit `GIT_CONFIG_*`, `GIT_WORK_TREE`, `HOME`/`XDG_CONFIG_HOME`, and leading `-c`/`--config-env` Git settings into `car_fleet::harden_git_command_for_repo`'s driver probe so prepared filter/diff drivers cannot bypass neutralization, while preserving caller settings when `GIT_CONFIG_PARAMETERS` is normalized alongside `GIT_CONFIG_COUNT` overrides.
+- Restore `0644` mode explicitly when staging/recreating `Info.plist` in `scripts/test-build-pkg-distribution.sh` and cover `umask 077` positive and negative controls without changing `scripts/build-pkg.sh` permissions checks.
+
+- `car code` now suggests `/editable` for an explicitly requested test-named file when a shell only syntax-checks the command that mentions it. The file stays protected until a person grants the edit. A check that runs the file still suppresses the suggestion (car#11484).
+
+- Fleet Codex quota comparisons explain which local enrollment check failed before sending or after receiving a reply. A paired device keeps its enrollment details private.
+
+- CAR automatically checks for signed results of interrupted remote builds and tests after reconnect or restart. It never resubmits the command.
+
+- **`car code` check validation now propagates `eval` shell-state mutations back to the enclosing shell.** Command-cache aliases (`hash -p`), dynamic hash aliases, and variable bindings set inside `eval` (including `builtin eval`, `command eval`, nested `eval`, and literal-variable `eval "$cmd"`) are retained across subsequent commands and command substitutions instead of being discarded, while conditional and pipeline `eval` stages cannot erase tracked installed-CAR aliases or bindings (car#11500).
+
+- CarHost keeps a coding session marked as ended when a delayed update from the same host has identical timestamps and turn count.
+
+- **Grace now reports unresolved writes even when all checks are running normally.** An unresolved action or unknown draft marks processing degraded and triggers one quiet-hours-aware owner notice per continuous incident. Recovery waits for CAR to confirm completion, and an expired caller can no longer clear a newer recovery claim (car#11506).
+
+- Isolate scout watch evidence boundaries across definition edits (`source`, `subject`, `measure`, `unit`, `bound`), keep `value: None` readings from clearing breach history, and admit at most one `Open` per `watch.key()` in each `car_scout::tick` pass while pruning replaced watch readings in `car-server-core::scout`.
+- Preserve `reason: "server_sent_no_usage"` for Muse `schemaVersion == 1` null-allowance replies (`state: "no_usage"`) without forwarding arbitrary hints, and distinguish an empty provider window from a failed probe in `car spend --all --capacity`.
+- Reject earlier page observations as grounding for web submission claims after failed page-changing tool attempts (`#11474`).
+
+- Claude Code keeps five-hour and weekly limits separate. A five-hour allowance no longer clears a weekly rejection, and `car spend --all --capacity` shows each reported window.
+
+- Fleet Codex quota comparisons now report unavailable personal sync when looking up a device. An available roster without that device still reports it missing.
+
+- Fleet builds and tests can find a Mac that reconnects over LAN or Thunderbolt while CAR waits for Parslee. CAR checks the connection once more without resubmitting the job.
+
+- **CarHost harness inventory and local trends now verify monotonic account generations across reads so switching away and back cannot mix accounts.** `HarnessInventory.read`, `PairedFixesView`, `SupervisionHarnessDirectory`, and `AgentTrendsView` bracket account-scoped reads with both the daemon's monotonic `auth.authority_hint` generation plus `auth.snapshot` account identity and `ParsleeAccount.accountSwitchGeneration`, failing closed and discarding evidence whenever an account switch or sign-out/sign-in round trip occurs or authority state is unavailable (car#11527).
+
+- **Capture verified snapshots for unpublished explicit fleet revisions (#11533).** `fleet test`/`fleet build` with `--remote-only --revision` now creates a clean commit snapshot when the pinned commit is unpushed and `--no-snapshot` was not passed (never including dirty working tree edits), and `recover_at` reconstructs or verifies the original commit snapshot even after local `HEAD` moves.
+
+- When a direct connection drops before a reply, CAR can retry a paired sync check or the same approval choice through the owner’s relay. An explicit refusal still stops the request (#11535).
+
+- **CAR fixes benchmark now records Muse's reconciled model call count instead of hardcoding one call.** `bench/coder-ab/car-fixes/runner.py` reconciles Muse `run.usage` call counters strictly before recording `routes` and `breakdown`, preserving the measured `calls` count for multi-call runs and leaving `breakdown` empty on mismatched, failed, or malformed call counts (car#11539).
+
+- **CarHost now posts a macOS notification banner once when a new collaboration invitation arrives.** Coalesced background invitation checks run from launch, persist notified invitations per account with `invited_at_ms` across CarHost restarts (so re-invitations notify again while unavailable orgs never lose pending keys), show titled rooms from `collab.list` or untitled `collab.invitations` rows with the inviter's message, report `unverifiable` rows as unopenable with their reason, and route banner clicks to Collaborate showing the clicked invitation or unverifiable reason (car#11541).
+
+- Recognise the build governor's `.car-claim-sums` files and current rustdoc `const implementors` output as compiler output in the build-output allow-list (`scripts/sweep-build-output.sh`), so released pool slots that ran a governed build or `cargo doc` are reclaimed instead of kept (car#11548).
+
+- A spatial provider that times out now takes its whole process group with it, so workers it started no longer keep running after CAR reports the timeout. (#11549)
+
+- Bound the reconnect delay and second direct probe in `compare_cargo_probes` by the shared fleet discovery cutoff so a slow retry never causes `collect_worker_paths` to drop a late worker (`#11558`).
+
+- Require both CarHost and its daemon to report the same stamped build ID during Sync verification and surface side-aware, owner-coordinated recovery guidance when `car fleet verify-sync` or `carhost_sync` detects build skew (#11560).
+
+- The build governor check now reports when a stale Cargo wrapper lacks automatic fleet routing, even if the installation receipt fails validation. It also flags PATH bypasses and local-only settings and preserves owner holds and observation mode.
+
+- Expire and consume one-time outbound phone echo reservations in `apps/assistant-runtime/phone.mjs` so matching owner messages are never permanently suppressed, and require `work.update(done)` proofs in `apps/assistant-runtime/{loop,work}.mjs` to match observed output from a scope-eligible tool call (`#11565`).
+
+- Require every non-function claim token and any observed status/state value in `work.update(done)` proofs to match exact observed tokens from a scope-eligible tool call, and enforce completion evidence on both owner-triggered and background work turns (`#11579`).
+
+- Show an in-progress notice and disable **Submit feedback** when reopening the Feedback sheet while an earlier submission is still in flight (#11589).
+
+- **Assistant work completion checks now catch compound false flags across JSON observations.** `apps/assistant-runtime/work.mjs` unpacks bounded serialized JSON strings (including nested encodings) before extracting evidence, keeps `false` boolean keys out of positive token grounding, decomposes `snake_case`, `camelCase`, and `kebab-case` boolean keys, requires direct positive predicate-to-`false` binding (rejecting inequality operators like `!==`), and isolates per-record matching for single-array object lists of 2–100 records so claims cannot mix attributes across records or let one record's false flag mask another matching record (car#11598).
+
+- Fixed: Drain already-arrived late history after `session_ready` in replay-only ACP `session/load` runs (`#11603`) and add regression tests for the ACP Seatbelt sandbox relative-path and brokered-effect guards (`#11604`).
+
+- **Signed-in governed browser visits now preserve same-origin session assets, persist refreshed host cookies, and report page request failures.** `apps/host-operations/browser-network.mjs` forwards Chrome's session cookies on same-origin assets (`script`, `stylesheet`, `image`, `font`) and same-origin data requests in signed-in profiles while withholding credentials from cross-origin subresources and signed-out sessions, applies protected-path and sensitive-query screening to authenticated same-origin assets before sending cookies, persists host-only and exact-host same-origin `Set-Cookie` updates (enforcing cookie prefixes, `SameSite=None` + `Secure`, and expiry precedence while rejecting parent-domain and `Partitioned` cookies) into the persistent Playwright context across 2xx and safe 3xx responses, and records sanitized non-document request failures so `apps/host-operations/browser.mjs` fails the visit instead of returning `observed` when critical same-origin page requests fail (car#11607).
+
+- Fixed collaboration swarm posts and recruiting estimates failing before they reached CAR (car#11612).
+
+- Fixed scout explorations staying shown as having no room yet while their collaboration room was already created, and retried queued or unconfirmed opening steps within the same pass instead of stalling for five minutes per step (car#11613).
+
+- **Read-only governed browser policy now blocks destructive and mutating GET routes, queries, controls, and select options.** `apps/host-operations/browser-policy.mjs` restores mutating and destructive route verbs (`delete`, `remove`, `revoke`, `destroy`, `purge`, `deactivate`, `disable`, `suspend`, `ban`, `unsubscribe`, `cancel`, `reset`, `wipe`, `deploy`, `rollback`, `restart`, `reboot`, `shutdown`, `terminate`, `kill`, `send`, `reply`, `invite`, `activate`, `confirm`, `approve`, `reject`, `deny`), financial operations (`billing`, `wallet`, `purchase`, `transfer`, `charge`, `payout`), and auth endpoints (`auth`, `authenticate`, `authorize`) in `protectedPath`, screens both normalized and camelCase-split text across URL paths, full query strings (fail-closed for all query parameters including search/filter values containing protected verbs while preserving ordinary read/sort parameters like `q=open`, `sort=updated`, and `order=asc`), fragments, control names, and `select` option labels, and rejects Unicode format characters (`\p{Cf}`) in URLs while preserving benign read-only paths like `/settings/teams/` and `/accounts/security/` (car#11617).
+
+- **CarHost invalidates stale-account collaboration invitation refreshes and banners when an account switch or sign-out begins.** Entering a checking or switching state immediately cancels pending invitation refreshes, rejects late refreshes for the prior account, suppresses foreground banner presentation, and retracts prior-account banners before a new account posts. Pre-submit authorization runs synchronously on the main actor right before handing a notification to macOS; if an external account switch overtakes a background submission already in flight with macOS, CarHost withdraws the banner once submission completes (brief background display during that handoff window remains possible) without marking the invitation as notified (car#11620).
+
+- Count CarHost SwiftPM burst cache drift from the newest `main` cache entry's captured `-src` commit rather than its upload timestamp so commits merged during an earlier seed are never missed (#11626).
+
+- **Spatial provider cancellation, normal exit, and crash now terminate the entire Unix process group before reaping the leader.** `car-rs/crates/car-inference/src/spatial.rs` wraps the spawned provider in a `ProcessGroupChild` guard that observes leader exit without reaping (`waitid` with `WNOWAIT`), kills the process group while the leader PID is still reserved, and then reaps the leader (with `Drop` performing the same PID-reuse-safe group kill on cancellation); `bounded_probe` shares the `WNOWAIT` probe before draining and reaping, checks the stop signal during drain, bounds each pipe read pass so continuous output cannot starve deadlines, and rejects non-positive or overflowing group IDs (car#11629).
+
+- **Swarm divergence reports now order readings by timestamp and exclude future readings.** `Swarm::measure_divergences` in `car-rs/crates/car-swarm/src/observe.rs` filters readings to `[since_ms, now_ms]` (skipping definitions stamped after `now_ms`), orders eligible finite readings chronologically with stable arrival-order tie-breaking, and selects the earliest and newest timestamps for the reported endpoints and attached reading IDs so late-arriving or future-stamped readings cannot overwrite the current audit or measure value (car#11632).
+
+- `car code` verification no longer reads another checkout's files through a seeded cargo target. When a check run or baseline seeds its private target from the published baseline target, CAR now drops the fingerprint of every unit whose rustc dep-info records a compile-time `CARGO_MANIFEST_DIR`, `CARGO_MANIFEST_PATH`, `CARGO_TARGET_TMPDIR` or `CARGO_BIN_EXE_*`, so cargo rebuilds those units (and their dependents) in the tree under test. Build-script run units that recorded absolute `rerun-if-changed` paths into the old tree are not covered yet (car#11680). Before, such a unit kept the path of the tempdir it was first built in: the check failed when that tempdir was gone, and could pass against the wrong tree when it still existed. The seed report gains a `baked-path-units` line, and a seed whose units cannot be checked falls back to an empty target (car#11637).
+
+- Fixed supervised mail intake in `apps/assistant-runtime` so a timer wake that collects while an earlier review is waiting or running reserves a follow-up review credit bounded by remaining 40-item batches instead of swallowing that wake; each review claims its credit upfront before starting so restarts never spend one wake twice, follow-ups enqueue only after a successful review when actionable items remain, and stopping or replacing a watch or hitting a review failure clears remaining credits (car#11646).
+
+- Retire superseded `v1-rust-scoped-arm64-ubuntu-24.04-` Actions caches on `refs/heads/main` once a `v2-rust-scoped-arm64-ubuntu-24.04-` cache save is confirmed (aborting on primary pagination errors), and add provenance-bounded `built-head` recognition in `scripts/sweep-build-output.sh` and `car-machine-inventory` for `car-inference`'s `OUT_DIR` compiled artifacts (`CarFoundationModels.o`, `libCarFoundationModels.a`, `mlx.metallib`) across reruns while continuing to reject markerless, forged, or post-`root-output`-modified files (#11651, #11641, #11648).
+
+- **Cross-origin and signed-out browser assets now enforce destructive-route and protected-term screening.** `webUrl()` in `apps/host-operations/browser-policy.mjs` now checks `hasProtectedTerm` unconditionally across all asset requests (cross-origin, same-origin, signed-in, and signed-out), blocking destructive or mutating GET URLs loaded as images, scripts, stylesheets, or fonts before any network request is dispatched while preserving benign CDN assets and full sensitive-query screening on authenticated same-origin assets (car#11660).
+
+- Track explicit review batch phases (`starting`, `active`, `done`) per mail pump so a wake whose sweep finishes after `processInbox` commits (or finds zero rows) but before `observe('review', ...)` settles reserves a follow-up review credit for all remaining actionable items instead of subtracting `REVIEW_BATCH_LIMIT` (#11677).
+
+- **Seeded Cargo targets now rerun build scripts that watched old-tree files.** When `car code` seeds a Cargo target directory, build-script run units whose `output` recorded absolute `rerun-if-changed` paths outside the target are now invalidated cleanly, symlinks inside the target layout are rejected without following them, and the seeded-target integration tests run on both macOS and Linux.
+
+- Fixed: Allow subsequent relation-only artifact versions in `car-swarm` by matching the latest non-retracted version in digest lookup (`#11682`).
+
+- Defer `clock.mjs` tick publication and revalidate watcher mutations (`tasks.schedule`/`tasks.unschedule`) inside `audit()`, atomically gate scheduled turns, board assignments (`work.mjs`), and queued mail reviews/wakes (`intake.mjs`) against the maintenance drain lease under SQLite `BEGIN IMMEDIATE` transactions without dropping cursors or credits, and expose `maintenance` in agent-facing `runtime.status` (#11684).
+
+- Fixed: Evaluate `car-swarm` measure divergences against the measure and audit definitions in force at `now_ms` so future-dated definitions do not hide historical divergences (`#11687`).
+
+- **Swarm jury reseating now blocks premature short-of-quorum reveals and charter-change identity bypasses.** `Swarm::reveal` refuses reveals before at least `quorum` seated jurors have sealed so silent jurors can still be replaced when sealing closes, and `CaseState` retains the independence unit in effect when the case opened so subsequent `charter` changes cannot let a party or seated juror bypass seating or reseating exclusions (car#11689, car#11692).
+
+- Fixed `fleet_borrow::inference_recovery_is_host_only_and_reopens_a_sealed_reply_on_restart` to complete work-context memory binding and verify both the work-context daemon-global refusal and the tenant-scoped host-role refusal (#11695).
+
+- **CarHost:** Reject malformed quiet-hours configurations instead of displaying them as disabled and allowing a destructive clear on save, and ensure clicking any Home approval preview opens its exact Approvals review without diverting to a collaboration room.
+
+- Scheduled job admission in the assistant runtime now checks the maintenance drain lease and records a drain-visible execution claim atomically inside a single SQLite `BEGIN IMMEDIATE` transaction, and `clock.mjs drain` waits for any already-admitted scheduled execution to finish before reporting success.
+
+- **Fleet sync verification:** Report `pump_health` (`ready`, `pending`, `failed`, `unknown`) and `held_history` (`true`/`false`) independently in CarHost sync verification observations and `car fleet verify-sync` summaries while preserving compatibility with older signed witnesses and keeping model catch-up and credential delivery separate.
+
+- Repeating an inference routing preview with unchanged inputs now reproduces the exploratory choice. New prompts and usage observations continue to explore eligible models.
+
+- Work-completion false-flag checks now preserve unlisted and prefixed `-eed` base verbs (such as `reseed`, `overfeed`, `outspeed`, and `interbreed`) as bases while still deriving `-ee` bases for genuine `-ee` past-tense verbs (`agreed`, `disagreed`, `freed`, `decreed`, `guaranteed`, `refereed`).
+
+- Calendar presence reads now carry a policy generation and sequence token, so an older in-flight read cannot replace newer floor presence after toggling holds, changing chosen calendar accounts, or completing out of order.
+
+- Claude Code room seats pause new offers and launches after a confirmed five-hour subscription refusal. A shorter pause cannot clear an overlapping weekly refusal.
+
+- **CarHost cache-key exclusion now fails closed on computed or dynamic build-script inputs.** When deciding whether a `#[cfg(test)]`-only `src/` change can reuse a cached XCFramework, `scripts/lib/carhost_cache_key.py` now statically verifies every closure build script (at both base and head commits) against directory walks (`read_dir`, `WalkDir`, `glob`), dynamic/computed path expressions, unverified subprocesses, bare `CARGO_MANIFEST_DIR` uses, hidden `#[path]` build helpers, and unverified `[build-dependencies]`.
+
+- Room coding assignments can prefer an eligible Codex or Claude Code seat with more verified subscription headroom on the same Mac. Quota figures stay private. (#11760)
+
+- **Draft verification now requires explicit pagination completion and an unambiguous Drafts mailbox.** `draftsPresence` in the supervised assistant runtime returns `unknown` whenever `mail.messages` omits `has_more: false` (or includes a `next_cursor` or malformed fields) or when an account exposes multiple distinct Drafts mailboxes, preventing false `confirmed_absent` or ambiguous `confirmed_saved` reports.
+
+- Recognise the codegen object file (`*.rcgu.o`) rustc leaves in a `build/<pkg>-<hash>/` directory when a build-script compile is interrupted as compiler output in the build-output allow-list (`scripts/sweep-build-output.sh`), so released pool slots that stopped a build at the disk floor are reclaimed instead of kept (car#11771).
+
+- Recognise the objects (`Car*.o`) and static archives (`libCar*.a`) that the Apple shim crates' build scripts (car-vision, car-translate, car-soundanalysis, car-desktop) write into their `OUT_DIR` as compiler output in the build-output allow-list (`scripts/sweep-build-output.sh`), when the file has object or archive magic and was written inside the build script's run, so released pool slots on macOS are reclaimed instead of kept (car#11777). `car worktree` compiles this table in, so it takes effect after a `car` rebuild.
+
+- Require closure build-script command invocations (`ar`, `xcrun`, and `swift`) to prove every variable path, SDK, and target-triple expression rather than accepting arbitrary dynamic bindings (#11784).
+
+- CarHost Home now surfaces a completed direct Work record that produced no written output as a review row ("No output") instead of hiding it behind an older saved answer (#11785).
+
+- **Assistant runtime:** Surface non-lock database failures during delayed schedule claim cleanup across clock dispatch, background retry timers, maintenance drain waits, and runtime status diagnostics instead of silently discarding them.
+
+- `collab.invite` and `collab.start` can add your own session that runs on another of your computers, by `name` or `name@computer`. CAR finds it among sessions your other computers have posted from or listed in a signed session roster, posts a question asking that session to take its seat, and that computer seats it when the question arrives from your account. A session you removed is not seated again this way (car#8881, car#9954).
+
+- `collab_summary` asks now carry `waiting_on`, the person each open ask waits on, including asks addressed to an unlisted session, and a session's `open_ask_ids` and `waiting_on` now use the same account, device and recorded-seat rule as `collab_list`'s `has_open_ask`, so the two views agree on which session holds an ask (car#9889).
+
+- `car acp run` now starts the ACP agent under an operating-system sandbox on macOS: the agent and every process it starts may write only in its working directory and folders named with `--allow-write`, and reach the network only with `--allow-network`, so a tool call the agent runs without asking is held to the same limits. Other platforms refuse to start a confined agent; `--uncontained` runs it with your full permissions. The Grok adapter grants the network and `~/.grok`; the Kiro adapter runs uncontained. `AgentCommand` gains `containment`, `AcpRunResult` gains `containment`, and `AcpError` gains `Containment`.
+- A loaded or resumed ACP session that sends history after its load or resume answer is now refused instead of silently dropping it: CAR records the messages in `late_history`, cancels the session, sends no prompt and fails the run.
+
+- Compare agents now separates actual incremental inference spend from route estimates per verified CAR fix. Confirmed $0 calls count and missing charges remain unknown.
+
+- Linux ARM64 CI now uses lld for scoped core tests and their shared cache build to avoid a mold linker crash on large test binaries.
+
+- Assistants now check whether CAR saved the exact completed turn after a checkpoint acknowledgement timeout, without repeating the write.
+
+- Repeated assistant saves and lookups now skip superseded encrypted transcripts, reducing delays as conversations grow.
+
+- Supervised mail watchers keep collecting and classifying new messages during long owner requests. The run history shows inbox checks and follow-up reviews separately.
+
+- Host operators can briefly defer new scheduled assistant work while active turns finish before an update. The pause expires automatically.
+
+- Supervised inbox reviews keep their private report through a lost ledger acknowledgement, so the assistant can finish recording the review without repeating the work.
+
+- Supervised assistants can confirm a delayed ledger acknowledgement without repeating a host operation or ledger write.
+
+- Standalone assistant recovery now negotiates catalog identity before checking the pinned subscription, just as the scheduler does.
+
+- On Mac, Browser shows when Return will reopen an existing question and keep your new text in the address bar. Tabs scroll so the active tab and New tab button stay in reach in a narrow drawer.
+
+- CAR reports which step of a supervised browser read failed and distinguishes an empty page from an outdated text offset. Failures omit page content and raw browser errors.
+
+- Signed-in browser visits can load read-only data from regional APIs on the same site when the server explicitly allows the page to read the response.
+
+- Mac setup and Settings preserve saved Mail and Calendar access when an account list is unavailable, offer a retry when preferences cannot load and ask before allowing every account.
+- Quiet Hours now offers a retry when Settings cannot read the saved schedule and clears the saved message when you edit it.
+
+- Mac Approvals labels older questions by age and shows a minimum waiting count when some requests could not be checked.
+
+- Mac Approvals groups sign-in and retry actions when several checks fail. Pending requests stay visible while you resolve connection issues.
+
+- Approvals now offers connection settings after a disconnect, warns when saved requests may be stale, and distinguishes checking from a confirmed empty queue.
+
+- Approvals shows which organization needs sign-in, names the account once and keeps available requests visible. An incomplete queue no longer shows a fresh timestamp.
+
+- Board, Chat, Home, setup and scheduling now release keyboard focus before disabling controls to prevent a window stall during refresh or other state changes.
+
+- On Mac, use the star in the Chat header to pin or unpin the current chat in the sidebar.
+
+- Return to the original chat from a separate Work result window. Copy stays visible while you scroll.
+
+- Home and Chat show the previous and current model before updating a draft, including where each runs when the catalog lists it. Accepting a change keeps the request unsent.
+
+- Selecting a request on Mac Home opens that exact request in Approvals. View all still opens the queue. Home uses the same request list as Approvals and marks saved previews when the check is unavailable.
+- Home uses open Continue slots for running or queued tasks outside Chat while connected.
+
+- Home shows Review Request as soon as you have a draft, even offline. It names the current assistant and model before you apply changed settings.
+
+- Home shows Insert Example in the empty request box. The Send button now spells out the action so you can tell it apart from reviewing a draft in Chat.
+
+- Mac Home keeps the first-time guide visible when live activity fails and shows how to retry or open unavailable approvals without expanding More.
+
+- Home on Mac shows the assistant’s approval rules before you send a request and offers a retry if CAR cannot check them.
+
+- Open the latest interrupted, failed or unanswered direct task from Continue on Mac Home. Narrow windows give titles more room.
+
+- Open Work directly from Home and follow warnings about unreadable or unsaved results from Home and Agents on Mac.
+
+- Mac Chat keeps the cursor at the end of custom and edited Ideas drafts so the first keystroke preserves your bracketed text.
+
+- Mac Ideas keeps Open draft in Chat and its sending guidance visible in short windows. The assistant picker appears only when there is a choice or an existing selection.
+
+- CarHost’s Live controls lists open panels and verified Chat tasks from the current window, with status filters and links to their conversations. A practice form saves one local focus plan in Work.
+
+- The Mac menu bar labels coding sessions and counts the same active states as its dropdown. Concurrent conversations for one agent stay visible. Requests that identify only a shared agent stay in Approvals instead of appearing on an arbitrary conversation.
+- Long session titles leave room for the waiting reason. A menu bar request can be opened for review before deciding.
+- Mac Settings lists Cursor and Copilot CLI under Other assistants and apps, with their current support levels.
+
+- On Mac, Chat and Work show the folder for duplicate output names and offer Try Again and Copy Path when a preview file is unavailable.
+
+- On Mac, Scheduled flags partial history above the runs, avoids duplicate status labels and only suggests New schedule when available. Failed runs distinguish a cut-off error preview from a missing error.
+
+- Search older results in Work without retyping a Mac workspace search and see when saved answers are unavailable.
+
+- Mac sidebar shows the CAR service separately from your account so a working connection no longer looks like a signed-in account.
+
+- CarHost Settings groups panes and supports search by name or topic, including Mail & Calendar and Setup.
+- Settings › Sync shows the active Parslee login and explains device status, sync failures and legacy history recovery in plain language.
+
+- Mac setup now explains when you’ll review sample notes or your own draft in Chat, where Finish setup takes you, and when Done simply closes setup.
+
+- Use View or Control-Command-S to expand or collapse the sidebar. In narrow windows the shortcut opens and closes the drawer without changing the wider layout.
+
+- Supervision now distinguishes a reply without execution evidence from a completed task and shows declined requests consistently with Work.
+
+- The Mac menu bar now flags incomplete approval checks and opens room requests in their own collaborations. The Dock shows a warning instead of a question mark when the count is unknown.
+
+- Search chats, saved results and other work directly from the Mac menu bar, even after closing the dashboard.
+
+- Keep Mac Work search readable and focused when no result matches or the window is resized. Clear Search restores the list and answer.
+
+- Preview files directly from a saved Mac Work result when its linked Chat turn recorded successful writes.
+
+- Mac Work keeps readable results visible when other files fail to load. Open Details to inspect storage issues or Check Again to reload saved results without running tasks.
+
+- On Mac, use the menu beside a Work result to open it in a separate window or copy it. Work also shows when the source conversation is unavailable after a model connection failure.
+
+- Find tasks, saved answers and sessions from View → Search… (⌘K), even with the sidebar hidden.
+
+- CarHost keeps recent chats in the sidebar across workspaces. Use the menu beside Chats to search history, open more tools or customize the sidebar. Coder starts with icons and remembers its own sidebar choice for the window.
+
+- A chat approval card, and the update that closes it, now waits for a busy CarHost connection instead of being dropped after 10 seconds, so a question Claude or a supervised agent asks always reaches the person.
+
+- A Claude chat turn in CarHost now asks before a call that needs permission, instead of failing it. The question shows in the chat with the file and the change (or the command), and in Approvals and on the phone. Approving runs the call; denying, stopping the turn, or no answer within two hours refuses it. `.car/policies` still decides first. (#11259)
+
+- The Claude Code runner can now pass Claude's permission questions to a CAR handler (`--permission-prompt-tool stdio`) instead of refusing every call that needs permission. Time spent waiting on the person doesn't count against the run's time limit, and stopping the run, or Claude taking the question back, withdraws the open question. A question nobody answers within two hours is refused. Room and network-isolated runs never ask. The daemon and CarHost wiring comes next (#11259).
+
+- `car cal create`, `car cal update` and `car cal delete` write Calendar events from the command line, as `car mail send` sends mail. `create` and `update` read a JSON payload on stdin (`calendar_id`, `title`, `start`, `end`, and optionally `all_day`, `notes`, `location`, `url`; `update` takes `event_id` and only the fields to change); `delete` takes `--event-id`. They use the same EventKit integration and permission as `car cal events`, and print the result with the event's id. Scripts and agents that call `car` can now hold time on a calendar without a daemon connection.
+
+- CAR Coder groups search hits by file so more matching lines fit in the model's context and asks for focused reads around the matches.
+
+- Coder CI now checks that both protected edits block confirmation regardless of the order in which conflicts appear.
+
+- CarHost now shows each protected path, the reason for the warning, and the exact `/editable` suggestion before you approve a coding plan. Only a person can grant access.
+
+- CAR Coder can locate and read a definition in one call. It groups independent reads and checks while keeping separate verification evidence for each outcome.
+
+- Codex chats from CarHost start again with Codex CLI 0.177. CAR passed Codex its MCP server with a `type = "http"` field, which Codex never defined and 0.177 refuses ("unknown configuration field"), so every Codex turn exited before its first reply. CAR now passes the `url` alone, which Codex reads as HTTP on every version. (#11435)
+
+- Mac clippy for car-external-agents passes again: ACP agent containment resolves paths through `car_winenv::canonicalize`, as the workspace lint rules require.
+
+- CAR now reaches another of your Macs over a Thunderbolt cable when the address it announced is out of date or unreachable from here, for example after it moved to another network. CAR reads that Mac's links through the Parslee relay and dials its cable address directly, so it can lend, borrow and split over the cable.
+
+- The duty-limits runner now reports when Python cannot start in the macOS sandbox and tells you how to select a compatible interpreter. These attempts no longer count as failed candidate tests.
+
+- Compare agents now shows coding harnesses from your synced devices, with separate indicators for observed sessions, installed tools and missing CAR benchmark results.
+
+- Automatic fleet receipt checks now wait at least five minutes after each probe finishes, even when the journal was busy or the worker returned no result.
+
+- Fleet relay timeouts now say whether the relay confirmed enqueue before the deadline. Delivery remains unconfirmed in both cases.
+
+- Fleet merge verification now reports the retained job ID when dispatch closed without attempts. Reruns still check any recorded retry and stop before submitting another job.
+
+- CarHost Ideas now includes Home starters and agenda search, category and saved-idea filters, and an editable preview. Open a separate unsent Chat draft with your chosen assistant and an optional file attachment.
+
+- A local model refused for lack of free memory now names CAR's emergency reserve and any memory held by running requests in the refusal. A split refusal used to read "needs 25649 MB incremental, 32137 MB live available", which looked contradictory.
+
+- On Mac, Agent-to-agent access labels the optional listener separately and shows how to refresh its status or restore a missing local address.
+
+- On Mac, Agents aligns its header with Models, focuses agent search with ⌘F and keeps Start chat beside long descriptions when space allows. Agents with conflicting identities no longer offer a chat that cannot open.
+
+- Mac Approvals keeps its title and archive control above the scrolling queue. Confirmed empty queues show both zero counts. When all listed requests are archived, the empty view explains how to restore them on this Mac. VoiceOver names the requester on Restore buttons when available.
+
+- On Mac, Board keeps cards and waiting counts together when the board changes during a read. Card menus describe the available actions, and assigning to a teammate named “You” selects that teammate.
+
+- Mac Builder separates Start new from resumable drafts, identifies suggested jobs and warns when starting over could replace answers held only in the current window.
+
+- Mac Chat shows who the next message is addressed to, separates consecutive replies from different assistants or models, and labels Parslee aliases when the underlying model isn’t named.
+
+- Mac Feedback keeps the destination beside the action, distinguishes saving on this Mac from sending to Parslee, and lets you inspect a screenshot at actual size before submitting.
+
+- Mac Home limits question cards to open rooms for the current reader. Needs you counts only the remaining questions. VoiceOver names the room on the action.
+
+- On Mac, Models shows available space with recommended downloads and marks downloaded sizes as estimates. Manage storage now lists downloaded models even when CAR can’t remove them.
+
+- On Mac, Create a room warns when a request may still finish and lets you retry the same request. Room controls are easier to click and use with the keyboard.
+
+- On Mac, room conversations have larger attachment, mention and reply controls. Long file names leave space for the Remove button.
+
+- The Mac room overview shows a confirmed answer once when the latest update is the same reply. A later update stays visible. VoiceOver includes the update time in compact room rows.
+
+- Mac Search no longer matches outdated activity after a refresh fails or opens a replacement coding run from an old selection.
+
+- On Mac, Coder opens with a project chat. Switch between project drafts, find work that needs attention, and review a specific run’s changes and checks. Project history includes sessions started in Terminal.
+
+- On Mac, Coder marks the selected run in both histories and shows recorded branches in Project history. Review keeps the saved run number while the list loads, shows path counts without a patch, and no longer says a check never ran when its result is missing.
+
+- On Mac, sign in to Parslee from Welcome, open parslee.ai to create an account, or choose a local model or your own key. After returning from the website, you can opt in to see sign-in instructions for selected AI tools.
+
+- On Mac, choose which AI tools to check during setup or skip the check. The service confirms your active Parslee account before checking the selected tools. With older services, CAR shows manual setup instructions instead.
+
+- Compare CAR Coder Auto, Codex, Claude Code and Antigravity CLI on the same verified CAR fixes, with estimated cost and elapsed time per fix.
+
+- The managed oMLX live tests configure an unrelated generation model, so retiring the Qwen 3.6 oMLX row is no longer refused as the upgrade of the default Qwen3-30B generation model.
+
+- Installing a managed oMLX model (Qwen 3.6, Gemma 4) now reuses the same pinned files from the Hugging Face cache when they are already on the Mac, for example from the vllm-mlx row, as an APFS clone that takes no extra disk. Each reused file must match the pinned size and SHA-256; anything else is downloaded as before.
+
+- Compare CAR Coder Auto and Codex on the same CAR fixes, with independent checks and the cost of failed attempts included.
+
+- On Mac, People counts the colleagues listed and keeps the organization visible when search narrows the directory. Direct messages use the current recipient name and show the organization beside Send when the conversation names it.
+
+- Reduce delays in personal board and assistant requests during sync. CAR reads only the relevant device and settings records and skips compaction when every journal entry is newer than the shared acknowledgement.
+
+- Agent-to-agent access shows who can connect and whether the listener is on. Connection details are under Advanced.
+
+- On Windows, add, change or clear a due date on supported boards. Undated cards still work.
+
+- Review a browser question in Chat before sending it. Opening the draft does not grant page access.
+
+- Builder separates starting a new agent from resuming a saved draft.
+
+- On Mac, Connect apps groups apps by task and lets you search or show confirmed connections. Open an app to review its setup or manage access. Advanced holds MCP, Agent2Agent, and Lattice controls.
+
+- Review a Feedback report and choose whether to include screenshots or diagnostics.
+
+- On Mac, Home keeps your request and attachments while you check Chat. You can review the saved draft in Chat before sending it.
+
+- On Mac, Models shows your Chat selection, recommends a local model for your task, and explains disk space and peak memory. Search the catalog, download a model without switching Chat, or manage CAR-owned downloads.
+
+- Filter People by organization and see who will receive your message. People explains how Answers for you works. Start a separate room from a direct message, review the new brief and invite your teammate or selected agents. No messages or files are copied.
+
+- On macOS, Coder now restores an outdated managed `ps` copy on the next shim directory lookup without a daemon restart.
+
+- Open a recent conversation directly from Collaborate, review room details before creation and see who can read a post.
+
+- Scheduled shows upcoming and missed runs, available history and pause or resume controls.
+
+- On Mac, Search (⌘K) opens matching rooms, sessions, agents and saved answers.
+
+- Reminders can now be written: `car reminders create` (JSON on stdin: `list_id`, `title`, optional `due` RFC3339, `all_day`, `notes`), `car reminders complete --id <id>` and `car reminders delete --id <id>`, the daemon methods `reminders.create_item`, `reminders.complete_item` and `reminders.delete_item` (in the default approval gate, like `calendar.create_event`), and `remindersCreateItem`/`remindersCompleteItem`/`remindersDeleteItem` (plus `…Async`) and `reminders_create_item`/`reminders_complete_item`/`reminders_delete_item` in the Node and Python bindings. Each returns `{ok, reminder?, reason?}`, mirroring the calendar mutations. Writes are macOS-only; elsewhere they answer `ok: false`.
+- On macOS `reminders.lists` and `reminders.items` now read through EventKit, in a new signed helper (`CAR Reminders Helper`, separate from the Calendar helper so the Calendar grant is untouched) that needs the Reminders permission (System Settings > Privacy & Security > Reminders), a grant of its own. A not-determined permission is asked for and waited on for a bounded time; denied or unanswered answers with a reason instead of hanging. `items` uses `predicateForIncompleteReminders` instead of walking every reminder in every list, so it no longer times out on large stores.
+- Reminder ids changed format on macOS: `reminders.lists` ids are now EventKit calendar identifiers and `reminders.items` ids are EventKit `calendarItemIdentifier`s, the ids `reminders.create_item`, `complete_item` and `delete_item` take. When EventKit is unavailable the two reads fall back to the previous Reminders.app read (`backend: "reminders_app"`, with a `reason` saying so), whose ids the writes cannot use.
+- `reminders.lists` entries gain `source` (the account as Reminders shows it, e.g. `iCloud`) and `writable`; `reminders.items` entries gain `list_id` and, when EventKit knows it, `external_id`, and `due` is ISO-8601 (`YYYY-MM-DD` for a reminder due on a day). `reminders.items` takes `list_ids` (`car reminders items --list <id>`, repeatable or comma-separated) and an id that names no list answers `available: false` with `list_not_found`, never a wider read; the Microsoft Graph backend applies the same filter and fills `list_id`.
+
+- CarHost keeps refused coding tasks separate from newer drafts and attachments. Choose **Restore unsent** to review a task and send it to its original project when a coder is available. Quoted assignment text in ordinary questions stays unchanged.
+
+- A Mac that holds part of a running split now gets the model from that split when it asks for the same model, instead of being told there is no room. Its memory is already in the split, so CAR sends the request to the Mac serving the split over Thunderbolt (#11587).
+
+- Reduce delays in CarHost and assistant requests by skipping unrelated encrypted history when reading session activity and other personal sync registries.
+- Let mail reads use their requested time budget, up to two minutes, before the daemon client times out.
+
+- `agents.health_external` now limits discovery to the requested tools. For account-specific checks, require both `scoped_discovery` and `expected_account_id` in the method’s advertised features and send `ids` with `expected_account_id`. The daemon checks the active Parslee login before discovery. Existing single-tool and all-tool requests still work without a Parslee login.
+
+- Uploading coding session activity no longer holds the personal sync lock during relay requests, keeping local board and assistant reads available.
+
+- Compare CAR Coder, Codex, Claude Code, Antigravity, Grok, Muse and Kiro on the same five CAR fixes. The chart separates quota blocks from failures and labels lower bounds on cost.
+
+- Add `car spatial list` and `car spatial generate` for local image-to-mesh and Gaussian splat export with mlx-spatial on Apple Silicon. (#11524)
+
+- A Mac that serves a running split which another Mac started now answers a request for that model through the split it already serves, instead of trying to start a new one. A split this Mac started itself is left to its own coordinator, which keeps the split's lease renewed.
+
+- The split-models guide (cookbook 16) now shows how to find what is using memory on a Mac that offered too little. It notes that a coding assistant's language server can hold 8 to 10 GB.
+
+- A second request for a model that is already split across your Macs now goes to that split. Before, a request refused on this Mac for memory first stopped every idle split to make room, including the one serving the model it asked for, then had to plan a new split with less free memory and could be refused.
+- CAR no longer deletes an MLX model from a Mac it is too large for until the model has gone unused for the idle period after it arrived. A split across your Macs can run such a model, and a Mac needs its copy on disk to take part. Before, the model concierge retired it as "never runs here" before the first split could use it.
+
+- When a split is refused for memory, the programs CAR names on each Mac are now ranked by what closing them would actually free, counting compressed pages at the room they take in the compressor rather than their full size. A mostly compressed idle program that shows 10 GB but frees about 1 GB no longer heads the list. The split guide also explains why the first request after a quiet spell can be slower on a Mac short of memory (car#11566).
+
+- A split model's rank that starts on a ring whose size does not match its layer split now exits at once, with the reason in its log, instead of failing its first request with "generation thread died".
+
+- When one Mac's part of a split model stops while loading, the refusal now says why: it names the error at the end of that rank's log (for example, that it could not connect to the other Macs over the Thunderbolt cable) or says macOS stopped it for lack of memory. Before, it said only that the rank "stopped while loading" (#11721).
+
+- When a split across Macs is refused for memory, the refusal now names the largest non-CAR programs holding memory on each Mac that offered less than its allocation, for example `Largest memory users: on NextLevel, rust-analyzer 10.1 GB`. The size is each program's physical footprint, which includes compressed pages. A Mac that turns down its share for lack of live memory names them in its own refusal too. Older CAR versions on the other Macs leave the names out and otherwise work as before (car#11545). Cookbook 16 now points to Activity Monitor's Memory column rather than resident memory (RSS), which misses compressed pages.
+
+- Splitting a model across your Macs now sizes it the way each Mac's memory check does, context memory included. A Mac whose cap fell between the model's weights and what it needs to load it whole used to refuse to load it and also stop the split ("can hold this model on its own"), so the request ran nowhere; that Mac now takes part in the split.
+- When a split is refused because one Mac could run the model whole, the message names that Mac instead of showing its device id.
+
+- A Mac can now be a rank when a model is split across your Macs even if its model folder holds a speculative-decoding drafter (an `mtp-drafter` subfolder) beside the Hugging Face snapshot files. Before, the extra files stopped CAR from telling which snapshot the folder held, and the split was refused.
+
+- Personal board, action history and undo lookups skip unrelated assistant transcripts, reducing delays as conversation history grows.
+- The supervised assistant retries a slow host subscription, restores verified inbox review receipts after interruption and keeps refused draft attempts closed. The supplied Jev registration now includes its published token rates so spending limits can apply.
+
+- The supervised assistant installer includes the read-only mailbox metadata lookup required to check Drafts. Existing installations need to update their supervised method list.
+
+- On macOS, Supervision keeps a hidden session or agent's details hidden when the window narrows; select the row again to open them in place.
+
+- Supervision has a New Coding Session button (⇧⌘N). It asks for the app (Claude Code or Codex) and the folder, and shows before anything is sent how that app may act: Claude Code asks before each edit or command, while Codex edits inside the folder on its own. Open Chat starts a fresh chat with both set. New Agent still builds a reusable agent. (#11279)
+
+- On macOS, Supervision groups each session’s activity and status in one row. Open Harnesses to see local sessions, connection instructions and a link to settings. Quotas & Spend shows recorded coding CLI tokens and API cost estimates when CAR reports them.
+
+- CarHost Supervision shows reported session names, offers Retry for incomplete local process scans and marks old hardware samples with their timestamps. Machine & Fleet shows how many machines are directly reachable, distinguishes missing session counts from zero and labels estimated cleanup savings separately from free memory.
+
+- Swarm: a voice that has left the swarm (every participant released) is no longer seated, or used to replace a silent juror, from a case's jury pool. A departing agent's own `release` post no longer seats it. Previously a case opened before an agent left could seat that agent and wait on a vote that would never come.
+
+- An ending coding session posts a championship swarm `release` before it leaves each collaboration where it is still a present participant, so it no longer counts toward juries after it is gone. `collab.swarm` now returns `present`, which says whether the caller's voice is such a participant, counting its own swarm posts still queued on this CAR, so a session whose first post has not gone out yet still releases.
+
+- The duty-limits runner now checks every declared assertion against bounded candidate results in the parent. Unsupported Python tests and missing results fail the run.
+
+- `car-swarm-eval live` now delivers mid-run arrivals: each label in `conditions.arrivals` gets content in the setup's `arrivals` list and lands at the first turn boundary at or after its offset, either as a document the person introduces (recorded in `Episode.delivered`) or as a message in every later agent prompt. Every live role may post an `assess` judgment of a document, and `LiveLog.arrivals` records when each arrival landed.
+
+- `car-swarm-eval live` now runs several episodes per run with membership change between them: the setup's `episodes` name which agents take part in each, and `memory` (`persistent` or `reset`) decides whether a later episode continues the same swarm, where a departing agent posts `release` and a newcomer is onboarded from the fold, or starts a fresh one. Each episode records its own `Episode` with its own hidden checks, the turn budget and wall-clock bound apply per episode, arrivals may be scheduled in any episode, and the measure scores turnover across live episodes. A setup without `episodes` runs one episode with every agent, as before.
+
+- `car-swarm-eval live`: a seated juror's turn now carries only its case, the exact challenged version and the briefs, until it votes. The vote asks for the reason first, then `breaks_brief` true or false, which the driver maps to uphold or dismiss. `verdict` is still accepted. In the first live jury runs, the general prompt buried the duty and the uphold/dismiss form produced verdicts that contradicted their own reasons. Results are in `docs/evidence/championship-swarm-live-jury/`.
+
+- `car-swarm-eval live` agents now serve on swarm juries. A seated juror is shown the case and answers with a verdict and a reason; the driver seals the vote with a nonce it keeps and reveals it when reveals open. The auditor's challenge form is material, which seats a jury, and the verifier's is minor.
+
+- The championship swarm no longer reports a claim released on an already-achieved goal as dropped work, and an agent can link its own artifact to a goal with a new version that keeps the same content. Both came from the swarm's first live run on the installed daemon, recorded in docs/proposals/championship-swarm.md.
+
+- `car-swarm-eval live` reads a record an agent wraps under its kind, such as `{"challenge": {...}}`, as that record. In the first live jury run every material challenge the auditor raised came in this shape, copied from the `{"vote": {...}}` form, and was dropped as a no-op.
+
+- The championship swarm now notices when a measure stops tracking the value behind it. A person can define an observer-only measure that `audits` a measure agents work toward, and the observer view's `divergences` lists every audited measure that improved while its audit stayed flat or got worse. Participants never see the audit or the divergence, so they cannot tune their work to it.
+
+- A championship swarm no longer seats a person on a jury. Juries are drawn from agent voices only, and a material challenge whose only uninvolved voices are people escalates to them. Before, a person who had posted to the swarm could be drawn as a juror, and the case waited half its window for a seal nobody asked them for. CARs that predate this change still seat people, so a room holding both kinds of CAR can fold such a case differently until every member updates.
+
+- A passing check at the version required by a standing lesson can close its goal even after a newer check is published. Participant views use only bindings the viewer can read.
+
+- A championship swarm case no longer waits out its whole window on a juror who never seals, such as an agent session that ended without releasing. Once sealing closes short of the quorum, each silent juror is replaced from the case's pool, and the case escalates if too few voices remain. Replacements come from the same pool, which can still hold ended sessions.
+
+- A championship swarm case's own jurors, current or replaced, can no longer be the post that draws replacement jurors.
+
+- Swarm: a material case whose uninvolved agent voices exactly fill its jury now seats them when the case opens, instead of waiting for one of them to post. In a three-agent swarm the case used to wait until the deadline when the only juror's later posts were refused. Cases with a choice of jurors still wait for an uninvolved post, so the parties cannot steer the draw. The CarHost observer fixture is regenerated for #11752's agent-only juries.
+
+- A coding session that crashes, or whose harness has no exit hook, is now released from a championship swarm too. When the ended-seat sweep or a reclaimed seat takes a session out of a collaboration where it was still a present swarm participant, its CAR posts that session's `release`, sealed with the session's own label. `collab.leave` with `ending: true` does the same before the session leaves, so an older session-end hook, or one that ran out of time, still releases it.
+
+- Removing a device now moves your other devices to a new sync key even when they belong to several Parslee orgs. Before, a device signed in to more orgs than the relay's six directory reads a minute kept reporting "waiting to read Parslee's device directory" and never moved, because a refresh the relay limit held back was treated as an unreadable directory even with a copy fetched moments earlier. A held refresh now counts when that copy is under five minutes old.
+
+- Migrate the shared `v3-rust-capabilities` workflow family (`.github/workflows/ci.yml` `capability-manifest`, `.github/workflows/capabilities-cache.yml` `seed`, `.github/workflows/docs.yml` `build`, and `.github/workflows/integration-next.yml` `integrate`) in lockstep from `ubuntu-24.04` (x86_64) to `ubuntu-24.04-arm` (ARM64) under the mutually prefix-disjoint cache prefix `v3-rust-capabilities-arm64-ubuntu-24.04-` in `scripts/ci-capabilities-cache.py`, add `-C target-feature=+fp16` to `RUSTFLAGS` across all four workflows for ARM64 `gemm-f16` codegen (car#11430), switch `docs.yml`'s `mdBook` download to `aarch64-unknown-linux-musl`, and enforce parity with contract tests and negative mutants (car#6799, W82-5).
+
+- Reclaim ~1.2 GiB of GitHub Actions cache headroom by dropping `~/.cargo/registry/cache` from the ARM64 scoped-test cache (`.github/workflows/scoped-test-cache.yml` and `.github/workflows/ci.yml` core lib regressions) under bumped prefix `v2-rust-scoped-arm64-ubuntu-24.04-` and switching rare manual `full_suites` `daemon-reachability-suite` runs to `save-if: false`, and migrate `CI :: lint` and `CI :: changelog-controls` fallback runners from `ubuntu-latest` to `ubuntu-24.04-arm` while preserving `ubuntu-slim` fast-exits and `car-linux-8core` `workspace_lints` routing (car#6799, W83-1).
+
+- Upgrade `carhost-swiftpm-cache.yml` burst seeding from 2-hourly to hourly across all 18 non-base hours (partitioning all 24 hours with the 4-hourly base schedule) and lower the burst Swift-file drift threshold from 15 to 8 unique changed files, reducing cascading SwiftPM recompiles on PR `build-carhost` runs while allocating zero extra macOS runners during quiet hours (car#6799).
+
+- Add a `full_suite_job` selector to `ci.yml` so manual `full_suites` dispatches can target a single heavy suite without running all eight, migrate `verify-merged-controls` to `ubuntu-24.04-arm`, and document Wave 82–83 CI lessons.
+
+- CarHost CI XCFramework UDL-ABI artifact fallback now excludes fail-closed `#[cfg(test)]`-only `src/` submodules in runtime-inactive closure crates (verified across both base and head commits and unreferenced by closure `src/` or `build.rs` via `include*!` or `#[path]`), avoiding unnecessary macOS XCFramework rebuilds when only out-of-line unit test modules like `car-inference/src/spatial/tests.rs` change.
+
+- CarHost CI `build-carhost` scope selection now excludes fail-closed `#[cfg(test)]`-only `src/` submodules in runtime-inactive transitive closure crates (reusing `transitive_cfg_test_src_module_is_excluded` with per-run closure scan and blob caches), skipping macOS runner allocation on PRs that only edit out-of-line unit test modules such as `car-inference/src/spatial/tests.rs`.
+
+- Allow SwiftUI's `@FocusState.Binding` and `@AccessibilityFocusState.Binding` property wrappers in `carhost_changed_tests` macro detection and run `test_real_carhost_sources_use_no_possible_macro` in `--repo-invariants-only` so unrecognized Swift attributes fail closed on the PR that adds them.
+
+See the [release notes][v0.76.0].
+
 ## [v0.75.0] — 2026-12-13
 
 ### Changes
@@ -10826,6 +11359,7 @@ Windows x64 binaries and wheel; `car`, `car-server`, `car-memgine-eval` ship as 
 ## [v0.3.0] — 2026-04-19
 First public release. Full Python / Node.js binding parity, macOS + Linux binaries and wheels. See the [release notes][v0.3.0].
 
+[v0.76.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.76.0
 [v0.75.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.75.0
 [v0.74.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.74.0
 [v0.73.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.73.0
