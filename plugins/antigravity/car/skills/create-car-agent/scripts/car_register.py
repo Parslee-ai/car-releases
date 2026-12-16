@@ -27,9 +27,8 @@ the secrets declared before.
 
 --work-context JSON names the account or organization the agent works for: an
 object with `api_base` and `account_id`, plus `organization_id` for an org agent.
-Read the values from the daemon's `auth.organizations` (every org each signed-in
-login holds), `auth.default_context.get` (the default org) or
-`auth.resolve_context`. The daemon checks the context against the signed-in
+Read the values from the daemon's `auth.resolve_context` (pass
+`organization_id` for one of the orgs `auth.snapshot` lists). The daemon checks the context against the signed-in
 account or org. It is fixed at the agent's first registration: a later
 registration that omits it keeps it, and one that names a different context (or
 adds one to an agent registered without it) is refused with "agent work context is

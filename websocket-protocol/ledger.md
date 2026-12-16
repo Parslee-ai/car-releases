@@ -68,8 +68,8 @@ rung, initial version 1, ungraded state, and pending dispatch; callers cannot
 supply history or an already-completed entry.
 
 A class has `id`, `name`, `rung`, `allowed_tools`, `denied_tools`,
-`data_scope_tags`, `recipient_scope`, `stance` (`as_grace_openly` or
-`as_keenan_no_disclosure`), nullable `paid_spend_cap` (USD millionths), nullable
+`data_scope_tags`, `recipient_scope`, `stance` (`as_<role>_openly` or
+`as_<role>_no_disclosure`), nullable `paid_spend_cap` (USD millionths), nullable
 `pass_rate_bars` (map keyed by rung, with `min_tap_cases`, `min_clean_streak`,
 `pass_rate`), `tap_graded_case_count`, `clean_streak_length`, and nullable
 `last_mover`, plus optional `approval_rules:string[]`, `report_format:string`,
@@ -97,6 +97,17 @@ a rung. Promotion reads the TARGET rung's `pass_rate_bars[target]`, never the
 departing rung's bar. The target's tap minimum, clean-streak minimum and weighted
 pass rate must all be met; a missing target bar disables that promotion.
 
+The role starts with a lowercase ASCII letter and contains up to 64 lowercase
+ASCII letters, digits and hyphens. Automatically created classes use
+`as_assistant_openly`. Explicit names survive ledger replay unchanged. Stance
+describes a class. It never authorizes impersonation, dispatch or tool access.
+
+The dashboard counts an entry named `<actor>-registry:<class_id>` as a
+registration only when both parts match the record. It strips the optional
+`agent:` prefix from the actor for this comparison. A trailing
+`[<role>-rung: reason]` in the decision's rationale marks owner involvement
+for the report. Neither convention changes the actual rung or permissions.
+
 #### `ledger.put`
 
 **Params:** `{ entry?: LedgerEntry, class?: DecisionClass, expected_class_rung?: "out_loop"|"near_loop"|"draft"|"ask_first" }`.
@@ -121,7 +132,7 @@ Grades include their request, accepted time, weight, and nullable `undo_result`.
 
 Returns entries filtered by class (including all recursive predecessors), inclusive Unix-millisecond time bounds,
 `ungraded|good_tap|good_silence|wrong|undone`, and `actor`. `actor` matches the entry's `actor` exactly, as recorded
-(`grace` and `agent:grace` are different actors). Entries in `test:` classes are left out unless `include_test` is
+(`reader` and `agent:reader` are different actors). Entries in `test:` classes are left out unless `include_test` is
 true or `class_id` names a `test:` class (see Test records above). It only narrows the entries the caller could already read: an actor
 with no entries returns `[]`, and an empty or absent `actor` applies no actor filter. Only completed entries age; refused, pending, dispatched and indeterminate entries never earn silence Good. Reads apply seven-day aging using
 the body's clock. A silence Good weighs 1 versus 4 for a tap Good, does not add
@@ -268,9 +279,9 @@ class is `agent:<owner>`, shared by that owner's tools; classes are never per to
 The executor is generic over class ids and uses the configured class rung.
 Direct messaging RPCs, engine Message actions, proposal.submit callbacks,
 loop-intercepted delegation, and supervised/CLI assistant runs are not covered
-by this boundary. Provider reconciliation and classifier construction are later
-Grace work. Provider-message ids remain null until a provider read-back adapter
-is integrated. Ledger rows are body-owned; cross-device write arbitration is outside this
+by this boundary. Applications supply their own classifiers and reconcile
+provider outcomes. Provider-message ids remain null until a provider read-back
+adapter is integrated. Ledger rows are body-owned. Cross-device write arbitration is outside this
 change. The dashboard's feed and grades are described above; the phone grades
 through the owner's assistant.
 

@@ -36,6 +36,11 @@ transport. Slack keeps its existing approval buttons; general conversation
 delivery on Slack is not implemented. Reservations are persisted before I/O. A known `sent:false` releases the
 reservation and retries on the next tick. An unknown error or cancelled send
 retains its reservation to avoid duplicates. `sent_channels` means reserved, not confirmed delivery.
+For an ordinary `conversation.open` decision from the bound assistant, an interruption
+keeps the delivery reservation. After a confirmed iMessage non-send, CAR can post a
+private prompt to open that assistant's CarHost chat. It reserves `carhost` before
+the local notification and suppresses further automatic attempts on either channel.
+The notification contains no question text. Presentation and answer remain separate.
 Floor state is restored from the device-local sync oplog registry on daemon open,
 including parked/waiting topics, reservations, approval rows and codes. This is
 restart recovery for one device, not cross-device arbitration. Answers are inert data and
@@ -74,6 +79,11 @@ live on `HostClient` and use host authority. Swift/Kotlin can use the generic da
 - `opened_at_ms` is when CAR opened the topic. `presented_at_ms` is when a transport confirmed the first send of the topic to the phone, and `null` until one did; a send whose outcome is unknown leaves it `null`. `sent_channels` still lists the channels a send was reserved on, confirmed or not. Both are `null` on a topic stored by a CAR from before they were kept. `notices` lists each owner message sent with a non-question `message_kind` (`notice`, `standup`, `draft_to_send`, `back_online`) after the transport confirmed it, with that kind, its channel and when it was sent, oldest first; a failed send is not listed. The list is bounded like `topics` and `answers`: once it holds 1,024 entries the oldest are dropped and the newest 512 kept, so it is the recent sends, not every send ever made. Times are milliseconds since the Unix epoch.
 - Host authority required; includes raw owner text.
 
+#### `conversation.withdraw_notice`
+- **Params**: `{ send_id: string, raised_at_ms: number }` from one item in the host's `conversation.list` result under `held_notices`.
+- **Returns**: `{ send_id: string, raised_at_ms: number, withdrawn_at_ms: number }`.
+- Host authority required. An exact match removes a notice before the transport reserves it. A missing notice, changed timestamp or in-flight send is refused. This cannot recall a sent message, answer a question or affect an approval. Repeating a successful request returns its original receipt while retained in `withdrawn_notices` (up to 1,024 recent withdrawals). The floor persists the receipt and removal together.
+
 #### `conversation.get`
 - **Params**: `{ topic_id: string }`.
 - **Returns**: `{ topic: object, answer: { raw_text, attribution } | null, delivery?: object }` (topic shape above, with `opened_at_ms` and `presented_at_ms`). For an `approval:<id>` topic the phone tried to send, `delivery` is the approval's per-channel delivery state, the same object `host.approvals` returns (car#8923).
@@ -81,10 +91,15 @@ live on `HostClient` and use host authority. Swift/Kotlin can use the generic da
 
 #### `conversation.assistant.bind`
 
-- **Params**: `{ agent_id: string }`.
+- **Params**: `{ agent_id: string, expected_assistant_agent_id?: string | null }`.
 - **Returns**: `{ agent_id: string }` after durable persistence.
 - Host-management authority only. Installation binds the owner's assistant by
-  stable agent id, which must already be installed. `agents.install` can also
+  stable agent id, which must already be installed. When
+  `expected_assistant_agent_id` is supplied (`null` for an unbound floor, or
+  the previously observed owner id), the daemon checks the current binding
+  under the floor lock and refuses the bind if another assistant owns the floor
+  (re-binding the same `agent_id` remains idempotent); omitting the field
+  preserves unconditional legacy binds. `agents.install` can also
   bind it with the optional top-level `owner_assistant: true`.
   Unbound floors refuse submissions. Only that authenticated agent may open owner
   questions or send messages to the owner's handle. Plain sessions and CLIs

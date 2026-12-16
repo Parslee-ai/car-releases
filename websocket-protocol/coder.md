@@ -74,7 +74,13 @@ green. Each round creates a frozen copy and a fresh verifier conversation. The
 verifier can probe that copy and submit one `PASS`, `FAIL`, or `UNPROVEN` grade
 per stable outcome id. `PASS` requires recorded command evidence; Page outcomes
 also require an Interceptor macOS walk and an image the verifier opened, while
-Artifact outcomes require a complete read of the produced document. `FAIL`
+Artifact outcomes require a complete read of the produced document. With a
+contract, an outcome is drafted and graded as an Artifact only when its one
+approved check names that document at a single literal path (`grep`, `rg`,
+`cat`, `head`, `tail` or `wc` on one file; a single-quoted pattern may hold any
+character, and `grep` also takes `-E` and `-P`); otherwise drafting moves it to
+the Machine group and grading treats it as a Machine outcome backed by that
+check, so its `PASS` cites a passing `run_check` probe. `FAIL`
 requires a probe whose observed exit code misses its expectation. `UNPROVEN`
 requires a typed network, credential, tool, Interceptor-session, or manual
 prerequisite. A prerequisite whose descriptive fields are all blank counts as
@@ -267,6 +273,11 @@ frozen copy takes its start tree from there rather than through the
 worktree's `.git` link.
 
 A red round returns the session to `running` with outcome-scoped repair text.
+Every builder gets that text for the repair run: the native loop as its opening
+feedback, and an external or foreman engine appended to the task it is handed
+(each external invocation of that run carries it). A run that falls back from
+an external engine to the native loop gets it once, as the native loop's
+opening feedback.
 Before round 2 or later, CAR replays every prior FAIL reproducer in the new
 frozen copy; one that still fails ends the session as `failure_kind:
 "verification"` without starting the next verifier. A builder may answer a
@@ -275,6 +286,80 @@ tool. CAR tests a satisfiable prerequisite itself; a newly runnable probe that
 still fails becomes a FAIL for the next repair round. A declared outcome also
 gets one fresh verification pass. If it is raised UNPROVEN again, the existing
 headless stuck stop ends the session instead of cycling through the builder.
+A daemon session (interactive, or headless through `car code --yes` or the
+SDK's `headless: true`) adds up every `cannot_show_here` declaration from the
+builder's runs, so a builder that declares one outcome per request still
+reaches that fresh pass. A graded round settles the declarations, except that when the rule below gives
+another round, every declared outcome graded UNPROVEN with the same
+prerequisite kind stays declared for that round, and the builder is not asked
+to declare it again (when the prerequisite kind changes, that outcome's earlier
+declaration is cleared as described below).
+
+An external or foreman engine (`external:<cli>`, `foreman:<cli>`) has no
+`cannot_show_here` tool. When the builder run that just finished was such an
+engine, CAR declares for it every outcome the round before graded UNPROVEN
+(other than an UNPROVEN on a `kind: "ci"` check) instead of asking it to
+declare. Its session then gets the same fresh pass, prerequisite checks,
+earned round and limit as a native session, and the stop reason says that CAR
+made the declaration for that engine. A run that fell back to the native loop
+declares for itself.
+
+Here an open outcome is one that is not PASS, NOT_COVERED, or an UNPROVEN
+grade on a `kind: "ci"` check. The rule below applies to a graded round in
+which every open outcome is a declared outcome graded UNPROVEN. A FAIL, a
+missing verdict or an undeclared UNPROVEN beside them gives the builder
+another round instead, and that round does not count toward the limit below.
+
+For a declared outcome graded UNPROVEN with the same prerequisite kind as the
+round before, CAR checks whatever it can check itself:
+
+- A Manual prerequisite: nothing can satisfy it.
+- A NetworkApproval prerequisite: whether the session's confirmed contract
+  approves network access for that check (contract approvals are fixed at
+  confirmation and are not granted mid-run).
+- A Credential prerequisite: whether the session's confirmed contract approves
+  that credential and a live secret value is currently resolvable for it. An
+  approved credential whose secret is missing is treated as unsatisfied; adding
+  the secret later satisfies the recheck and earns one round.
+- A Tool prerequisite: whether the binary is on the daemon's PATH.
+
+An unsatisfied prerequisite stops the session. The first time the check finds
+an outcome's prerequisite satisfied, CAR runs another round (including when
+that happens on the 3rd qualifying round before the cap below), so a tool
+installed or secret added after the declaration gets the round that can use it.
+If a later round grades that outcome UNPROVEN with the same prerequisite and it
+is still satisfied, the verifier had it and did not use it, and the session
+stops.
+
+An InterceptorSession prerequisite is not checked here, so it gets another
+round. When a declared outcome's prerequisite kind changes since the round
+before, CAR clears the builder's earlier declaration for that outcome, notifies
+the builder of the new prerequisite kind in verification feedback, and gives
+another round so the builder can address it or declare against the new
+prerequisite. These rounds are bounded: once a declared outcome has been graded
+UNPROVEN in 3 qualifying rounds without another open outcome (unless the 3rd
+round's prerequisite is newly satisfied and has not yet used its earned round),
+whatever its prerequisite and whatever the builder changed in the tree, the
+session stops. A round that grades the outcome anything else starts its count
+again.
+
+While any declared outcome still earns another round, the session runs it.
+Otherwise it ends as `failure_kind: "verification"`. The reason names each
+outcome, its prerequisite and what was checked, or how many rounds it stayed
+UNPROVEN. It also names the outcomes graded PASS (and NOT_COVERED) in that
+round, says nothing was delivered, and gives the worktree path; the worktree
+is kept.
+
+Two backstops also end the session as `failure_kind: "verification"`, with
+the same kept-worktree tail in the reason:
+
+- A round grades the same delivered tree with the same verdicts and
+  prerequisite kinds as the round before it, a FAIL included. Manual
+  prerequisite wording is not compared, because each round's verifier writes
+  it afresh.
+- The builder runs again after a request to declare and still does not answer
+  it. Only a native builder is asked; CAR declares for an external or foreman
+  engine as described above.
 
 All-PASS rounds continue to a read-only audit. Its serving model must attest a
 vendor different from every writer's actually served vendor (each model in

@@ -1,6 +1,33 @@
 {% raw %}
 # Building agents on CAR
 
+## Explore collaboration on Mac
+
+You can try a handoff with a teammate before building an agent. Both of
+you need to sign in to Parslee and belong to the same organization for
+this example.
+
+1. Open **Collaborate** in CAR and choose **Start a collaboration**.
+   If you have several organizations, select the one you share.
+2. Enter **First handoff** as the room name. In **Purpose (optional)**,
+   write “Help a new teammate choose one useful task. Draft a suggestion
+   and have someone else check it.” CAR posts the purpose as the first
+   message, so include only information everyone you invite may see.
+3. Choose **Create room**. In **Invite**, select your teammate and send
+   the invitation. Ask them to open **Collaborate** and choose **Accept**.
+4. In the room, suggest one task, such as “Summarize a public release
+   note in two sentences.” Include the source link and ask your teammate
+   to check the summary against it. Either of you can use an agent to
+   prepare a draft. Post the result in the room.
+5. Have your teammate reply with a correction or the claim they verified.
+   The handoff is complete when you can both find the source, the final
+   summary and the review in the same room.
+
+If the room was created but the invitation is still pending, check the
+existing room and the organization you selected before starting another.
+
+## Build an agent with a prompt
+
 Two copy-paste prompts that give an LLM (Claude / ChatGPT / Cursor) enough context
 to produce a working CAR agent on the first try — one for a single agent, one for
 a multi-agent system that learns from its own traces. Fill in the `TASK:` line and

@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.76.0 (2026-12-15). Every subcommand the installed binary reports is
+> 0.77.0 (2026-12-16). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 112 top-level commands, 310 nested subcommands
+> 113 top-level commands, 324 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 112 subcommands spanning several different jobs:
+`car` is one binary with 113 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -272,6 +272,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car restart`](#car-restart) | Restart an installed contributed agent |
 | [`car tail-log`](#car-tail-log) | Tail the most recent stdout/stderr lines captured from a supervised agent (Parslee-ai/car#231 §5.2). Calls the daemon's `agents.tail_log`. Closes the DX gap where the daemon captured logs to `~/.car/logs/` (`%USERPROFILE%\.car\logs\` on Windows) but offered no CLI surface to read them. Long alias: `logs` |
 | [`car uninstall`](#car-uninstall) | Uninstall a contributed agent (Parslee-ai/car#182 phase 4). Stops the running child if any, removes the manifest from `~/.car/agents/<id>/`, and reaps the legacy `agents.json` entry. Idempotent |
+| [`car telemetry`](#car-telemetry) | Execution-data collection: see what is collected and what would be sent, turn it off or on, delete or export it, and rate runs |
 | [`car job`](#car-job) | Start a command that keeps running after this shell ends, and read, wait for, follow, cancel or purge it from any later shell (macOS and Linux) |
 | [`car schedule`](#car-schedule) | Schedule commands to run on a cadence (launchd / cron / schtasks) |
 | [`car registry`](#car-registry) | Registry tooling for the contributed-agents registry (Parslee-ai/car#182 phase 5): `digest` a manifest, or `validate` a registry directory (the CI gate run by Parslee-ai/car-agent-registry) |
@@ -467,7 +468,7 @@ Git-backed work beads across enrolled repositories
 Usage: car beads <COMMAND>
 
 Commands:
-  index         Enroll repositories and designate Grace's root-agent identity
+  index         Enroll repositories and designate the root agent
   enrollment    Show the currently enrolled repositories and root agent
   enroll        Add one repository without replacing other enrolled repositories or root agent
   unenroll      Remove one enrolled repository without changing other repositories or root agent
@@ -491,7 +492,7 @@ Options:
 #### car beads index
 
 ```text
-Enroll repositories and designate Grace's root-agent identity
+Enroll repositories and designate the root agent
 
 Usage: car beads index --repos <REPOS> --root-agent <ROOT_AGENT>
 
@@ -716,8 +717,14 @@ Inspect the owner's current question, waiting asks, and answer attributions
 Usage: car conversation [OPTIONS]
 
 Options:
-      --json  Emit the full floor as JSON
-  -h, --help  Print help
+      --withdraw-notice <WITHDRAW_NOTICE>
+          Withdraw a held notice before a delivery has been reserved
+      --raised-at-ms <RAISED_AT_MS>
+          Match the exact original time of the held notice
+      --json
+          Emit the full floor or withdrawal receipt as JSON
+  -h, --help
+          Print help
 ```
 
 ### car capabilities
@@ -1497,6 +1504,7 @@ Multi-device sync through Parslee
 Usage: car sync <COMMAND>
 
 Commands:
+  actions         Read the personal supervised action history for one session as JSON
   history-report  Check this login's current local journal for possible personal writes. Requires
   local host access and a matching stored login. Does not contact the daemon, decrypt or transfer
   records, or determine prior primary status
@@ -1521,6 +1529,23 @@ Commands:
 
 Options:
   -h, --help  Print help
+```
+
+#### car sync actions
+
+```text
+Read the personal supervised action history for one session as JSON
+
+Usage: car sync actions [OPTIONS] --before-ms <BEFORE_MS> <SESSION_ID>
+
+Arguments:
+  <SESSION_ID>
+
+Options:
+      --since-ms <SINCE_MS>    [default: 0]
+      --before-ms <BEFORE_MS>
+      --after-id <AFTER_ID>
+  -h, --help                   Print help
 ```
 
 #### car sync history-report
@@ -2468,13 +2493,18 @@ Arguments:
   <NAME>  Model name (e.g., Qwen3-0.6B, Qwen3-1.7B)
 
 Options:
-      --with-runtime  For an image or video model, also install the pinned engine CAR runs it with
-      (CarHost's Set up button does the same). `car video` refuses an engine that is not the version
-      CAR expects
-      --cancel        Stop a pull of this model that is already running (one started from another
+      --with-runtime     For an image or video model, also install the pinned engine CAR runs it
+      with (CarHost's Set up button does the same). `car video` refuses an engine that is not the
+      version CAR expects
+      --cancel           Stop a pull of this model that is already running (one started from another
       terminal or from CarHost). Files already downloaded stay in the Hugging Face cache, so a later
       pull resumes
-  -h, --help          Print help
+      --device <DEVICE>  Install it on another of your own Macs instead of this one: its name,
+      device ID or key fingerprint (`car fleet sessions` lists names and device IDs). That Mac
+      decides under its own rules: same Parslee account, local models switched on, and it refuses
+      before downloading anything when the model would leave any destination volume below its
+      free-disk floor. The receipt says what it installed, where, and its free disk after
+  -h, --help             Print help
 ```
 
 #### car models resource-policy
@@ -3909,6 +3939,9 @@ Options:
           Run as personal work even where a default org applies. Refused in a repository that
           declares an org. Not with --serve
 
+      --no-telemetry
+          Do not record this run for execution-data collection, even when telemetry is on
+
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -5319,18 +5352,22 @@ Usage: car auth <COMMAND>
 Commands:
   login           Sign in to a Parslee account, or with `--provider openai-codex` a ChatGPT
   subscription, using browser-based OAuth + PKCE
-  status          Show whether CAR has a usable Parslee account token
-  logout          Remove stored account tokens from the OS keychain
-  orgs            List the organizations the signed-in account belongs to (active marked). With
-  `--all`, every org every signed-in login holds (default marked)
+  status          Show who is signed in to Parslee on this CAR: the active login, its organization,
+  any login that must sign in again, and the default org. Read from the running daemon when one
+  answers, else from the same credential record
+  logout          Sign out of Parslee: every login, or one with `--account`. Revokes the refresh
+  tokens and device keys at Parslee and removes the stored tokens
+  orgs            List the organizations the active login belongs to (active marked). With `--all`,
+  every org every signed-in login holds (default marked)
   default-org     Show or set the default organization: the org new work uses when nothing more
   specific (an explicit choice, the repository, the agent) names one. Separate from the active
   login, and cleared — never moved to another login — when its login is removed or its membership
   ends
   resolve         Show which organization a session started in this directory would use, and why —
   or why none can be
-  switch-org      Switch the account's active organization by id (e.g. `org_parslee`)
-  accounts        List all stored Parslee logins (active marked)
+  switch-org      Switch a login's active organization by id (e.g. `org_parslee`). The default org
+  and already-running sessions are not changed
+  accounts        List all stored Parslee logins (active marked, and any that must sign in again)
   switch-account  Switch the active Parslee login by account id
   token           Print the local daemon's token, for a raw HTTP or WebSocket client
   (`CAR_AUTH_TOKEN`, or a client's bearer field). The value is a full daemon credential: anything
@@ -5371,44 +5408,49 @@ Options:
 #### car auth status
 
 ```text
-Show whether CAR has a usable Parslee account token
+Show who is signed in to Parslee on this CAR: the active login, its organization, any login that
+must sign in again, and the default org. Read from the running daemon when one answers, else from
+the same credential record
 
 Usage: car auth status [OPTIONS]
 
 Options:
-      --api-base <API_BASE>  Parslee API base URL override
-      --json                 Print the raw session object from the Parslee API instead of a summary.
-      The shape is the upstream API's and is not a CAR contract
-      --refresh              Also ask the running daemon to issue or renew this CAR's Parslee device
+      --json         Print the auth snapshot as JSON: the same value the daemon pushes to CarHost
+      (`auth.snapshot`)
+      --retry-store  Read the credential store again after it was locked, denied or unreadable. The
+      one explicit retry; nothing else retries it
+      --refresh      Also ask the running daemon to issue or renew this CAR's Parslee device
       certificates now (`peers.cert_status {refresh: true}`). An explicit request, so it may read
       your Parslee credentials; a headless daemon otherwise renews only after a sign-in change
-  -h, --help                 Print help
+  -h, --help         Print help
 ```
 
 #### car auth logout
 
 ```text
-Remove stored account tokens from the OS keychain
+Sign out of Parslee: every login, or one with `--account`. Revokes the refresh tokens and device
+keys at Parslee and removes the stored tokens
 
 Usage: car auth logout [OPTIONS]
 
 Options:
       --provider <PROVIDER>  Credential provider to sign out; accepted value: openai-codex
+      --account <ACCOUNT>    Sign out only this Parslee login (an id from `car auth accounts`); the
+      other logins stay signed in
   -h, --help                 Print help
 ```
 
 #### car auth orgs
 
 ```text
-List the organizations the signed-in account belongs to (active marked). With `--all`, every org
-every signed-in login holds (default marked)
+List the organizations the active login belongs to (active marked). With `--all`, every org every
+signed-in login holds (default marked)
 
 Usage: car auth orgs [OPTIONS]
 
 Options:
-      --api-base <API_BASE>  Parslee API base URL override
-      --all                  List every signed-in login's organizations, read locally
-  -h, --help                 Print help
+      --all   List every signed-in login's organizations
+  -h, --help  Print help
 ```
 
 #### car auth default-org
@@ -5457,7 +5499,8 @@ Options:
 #### car auth switch-org
 
 ```text
-Switch the account's active organization by id (e.g. `org_parslee`)
+Switch a login's active organization by id (e.g. `org_parslee`). The default org and already-running
+sessions are not changed
 
 Usage: car auth switch-org [OPTIONS] <ORGANIZATION_ID>
 
@@ -5465,20 +5508,20 @@ Arguments:
   <ORGANIZATION_ID>  Target organization id
 
 Options:
-      --api-base <API_BASE>  Parslee API base URL override
-  -h, --help                 Print help
+      --account <ACCOUNT>  The login to switch (an id from `car auth accounts`); the active login
+      when omitted
+  -h, --help               Print help
 ```
 
 #### car auth accounts
 
 ```text
-List all stored Parslee logins (active marked)
+List all stored Parslee logins (active marked, and any that must sign in again)
 
-Usage: car auth accounts [OPTIONS]
+Usage: car auth accounts
 
 Options:
-      --api-base <API_BASE>  Parslee API base URL override
-  -h, --help                 Print help
+  -h, --help  Print help
 ```
 
 #### car auth switch-account
@@ -5486,14 +5529,13 @@ Options:
 ```text
 Switch the active Parslee login by account id
 
-Usage: car auth switch-account [OPTIONS] <ACCOUNT_ID>
+Usage: car auth switch-account <ACCOUNT_ID>
 
 Arguments:
   <ACCOUNT_ID>  Target account id (from `car auth accounts`)
 
 Options:
-      --api-base <API_BASE>  Parslee API base URL override
-  -h, --help                 Print help
+  -h, --help  Print help
 ```
 
 #### car auth token
@@ -7279,6 +7321,196 @@ Options:
   -h, --help       Print help
 ```
 
+### car telemetry
+
+```text
+Execution-data collection: see what is collected and what would be sent, turn it off or on, delete
+or export it, and rate runs
+
+Usage: car telemetry <COMMAND>
+
+Commands:
+  status      Show whether collection is on, the highest tier, where the setting came from, and what
+  is queued on this machine
+  on          Turn collection on. It is on by default
+  off         Turn collection off on every device and delete what this machine has not sent. Use
+  `car telemetry delete --all` to delete what was sent
+  show        List the batches waiting to be sent, or print one batch's exact bytes: what you see is
+  what would be uploaded
+  delete      Delete collected data: one run, or everything. Deletes from Parslee too unless
+  --local-only
+  export      Download everything Parslee holds from you
+  stats       What you have contributed, on this machine and in Parslee
+  rate        Rate a run: up or down, with optional reasons (wrong, unsafe, slow, unfinished, great)
+  sync        Sync the setting with Parslee and upload queued batches now
+  check-repo  Check whether a repository is public, so its file contents may be collected when it
+  also carries an open-source licence
+  outcome     Attach an outcome that arrived after its runs ended (a merge, a CI result, a swarm
+  acceptance) to every run linked to a key
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car telemetry status
+
+```text
+Show whether collection is on, the highest tier, where the setting came from, and what is queued on
+this machine
+
+Usage: car telemetry status [OPTIONS]
+
+Options:
+      --json  Print JSON
+  -h, --help  Print help
+```
+
+#### car telemetry on
+
+```text
+Turn collection on. It is on by default
+
+Usage: car telemetry on [OPTIONS]
+
+Options:
+      --tier <TIER>  Highest tier: structure, conversation (default) or repository
+  -h, --help         Print help
+```
+
+#### car telemetry off
+
+```text
+Turn collection off on every device and delete what this machine has not sent. Use `car telemetry
+delete --all` to delete what was sent
+
+Usage: car telemetry off
+
+Options:
+  -h, --help  Print help
+```
+
+#### car telemetry show
+
+```text
+List the batches waiting to be sent, or print one batch's exact bytes: what you see is what would be
+uploaded
+
+Usage: car telemetry show [OPTIONS] [BATCH]
+
+Arguments:
+  [BATCH]  A batch id from the list
+
+Options:
+      --sent  List or read batches already sent (kept 30 days)
+  -h, --help  Print help
+```
+
+#### car telemetry delete
+
+```text
+Delete collected data: one run, or everything. Deletes from Parslee too unless --local-only
+
+Usage: car telemetry delete [OPTIONS] [EXPERIENCE_ID]
+
+Arguments:
+  [EXPERIENCE_ID]  The run's experience id
+
+Options:
+      --all         Delete everything
+      --local-only  Only delete what is on this machine
+  -h, --help        Print help
+```
+
+#### car telemetry export
+
+```text
+Download everything Parslee holds from you
+
+Usage: car telemetry export [OPTIONS]
+
+Options:
+      --out <OUT>  Write to this file instead of standard output
+  -h, --help       Print help
+```
+
+#### car telemetry stats
+
+```text
+What you have contributed, on this machine and in Parslee
+
+Usage: car telemetry stats [OPTIONS]
+
+Options:
+      --json  Print JSON
+  -h, --help  Print help
+```
+
+#### car telemetry rate
+
+```text
+Rate a run: up or down, with optional reasons (wrong, unsafe, slow, unfinished, great)
+
+Usage: car telemetry rate [OPTIONS] <RUN> <VERDICT>
+
+Arguments:
+  <RUN>      The run's experience id, or `last`
+  <VERDICT>  `up` or `down`
+
+Options:
+      --reason <REASONS>  Reasons
+  -h, --help              Print help
+```
+
+#### car telemetry sync
+
+```text
+Sync the setting with Parslee and upload queued batches now
+
+Usage: car telemetry sync [OPTIONS]
+
+Options:
+      --json  Print JSON
+  -h, --help  Print help
+```
+
+#### car telemetry check-repo
+
+```text
+Check whether a repository is public, so its file contents may be collected when it also carries an
+open-source licence
+
+Usage: car telemetry check-repo [DIR]
+
+Arguments:
+  [DIR]  The repository directory (default: the current directory)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car telemetry outcome
+
+```text
+Attach an outcome that arrived after its runs ended (a merge, a CI result, a swarm acceptance) to
+every run linked to a key
+
+Usage: car telemetry outcome [OPTIONS] --source <SOURCE> <KEY>
+
+Arguments:
+  <KEY>  `commit:<sha>`, `branch:<repo>#<branch>`, `pr:<repo>#<n>` or `id:<name>=<value>`
+
+Options:
+      --source <SOURCE>      `pull_request`, `ci`, `verify_merged`, `swarm_accept`, `collab_goal`,
+      `board`, `durability`, ...
+      --passed <PASSED>      Whether it counts as success [possible values: true, false]
+      --strength <STRENGTH>  `self_reported`, `inferred`, `judged` or `verified` (default) [default:
+      verified]
+      --producer <PRODUCER>  What reported it [default: cli]
+      --detail <DETAIL>      Source-specific detail as a JSON object
+  -h, --help                 Print help
+```
+
 ### car job
 
 ```text
@@ -7675,6 +7907,8 @@ running daemon
 Usage: car fleet <COMMAND>
 
 Commands:
+  server                      Run this machine as a fleet server its Parslee organization owns,
+  which every member of the org can send `car fleet test` jobs to
   update                      Ask CarHost here and on enrolled own devices. Installation requires
   local consent
   show                        Every agent, capability, and model across this daemon and every CAR
@@ -7721,6 +7955,24 @@ Commands:
   run                         Run one coding goal across the fleet: decompose it, place the
   independent subtasks on the instances that have this repository, and gate the reassembly **here**
   help                        Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car fleet server
+
+```text
+Run this machine as a fleet server its Parslee organization owns, which every member of the org can
+send `car fleet test` jobs to
+
+Usage: car fleet server <COMMAND>
+
+Commands:
+  enroll  Enroll this machine as a fleet server its Parslee organization owns, with the one-time
+  code an org Owner or Admin created for it. Restart the daemon afterwards to run as the server
+  status  This machine's enrollment, session and certificate expiry, and the org policy in force
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -8348,14 +8600,29 @@ over sync
 Usage: car harness <COMMAND>
 
 Commands:
-  prefs  Show one harness's CAR preferences, or every harness's
-  set    Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`,
-  `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this
-  machine's file and publishes the change so your other machines converge
-  help   Print this message or the help of the given subcommand(s)
+  share-permissions  Manage automatic personal permission sync. Local overrides survive
+  prefs              Show one harness's CAR preferences, or every harness's
+  set                Set one harness's CAR preferences (`key=value`, repeatable). Keys:
+  `car_integration`, `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon:
+  it writes this machine's file and publishes the change so your other machines converge
+  help               Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
+```
+
+#### car harness share-permissions
+
+```text
+Manage automatic personal permission sync. Local overrides survive
+
+Usage: car harness share-permissions [OPTIONS]
+
+Options:
+      --prefer <PREFER>  Prefer this active device name when remote values disagree
+      --instructions     Also share the contents of global AGENTS.md, CLAUDE.md and GEMINI.md
+      --stop             Stop sending and receiving on this device
+  -h, --help             Print help
 ```
 
 #### car harness prefs

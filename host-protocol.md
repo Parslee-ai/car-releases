@@ -258,7 +258,10 @@ echoes it; the daemon forwards it unchanged.
   as aliases for the name and `tool_args`/`input` as aliases for the
   args; object args are shown as compact sorted-key JSON. The
   external-CLI projection (`agents.invoke_external` with `stream`)
-  emits `tool` + `params` (plus a legacy `detail` = name). A
+  emits `tool`, a legacy `detail` name alias and the existing `params`
+  when available. It includes `call_id: string` when the adapter supplies
+  a nonblank tool ID. Codex reports an identified command when it starts,
+  even if the turn ends before the command finishes. A
   `propose_agent` call from the built-in assistant is a draft agent
   rather than an action. The assistant is offered the tool only on turns
   whose `agents.chat` carried `shows_agent_drafts: true` (see
@@ -272,7 +275,12 @@ echoes it; the daemon forwards it unchanged.
   is why the card shows every answer before the person builds. The host
   builds and adds the agent with its own host authority, on the person's
   clicks.
-- `tool_result` — the outcome row immediately following its `tool_call`.
+- `tool_result` — the outcome of a `tool_call`. External CLI runs send
+  `{ call_id: string, tool: string, ok: boolean }` for a matching result.
+  Calls can overlap and finish out of order. Match by ID within the run.
+  The frame omits arguments and output. A call interrupted before a result
+  arrives can remain unsettled.
+  The built-in assistant sends
   `{ tool: string, ok: boolean, excerpt: string, evidence: object }`.
   The daemon scrubs the excerpt through the feedback redactor, keeps at
   most the first 2,048 UTF-8 bytes plus a truncation marker, and sends

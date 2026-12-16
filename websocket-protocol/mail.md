@@ -339,6 +339,15 @@
   approval-transport gate, and on macOS uses the daemon process's Mail
   Automation permission. It does not require Full Disk Access to send; without
   it a send that does not show up in the Outbox is `send_unverified`.
+- **Approval lifetime**. The connection stays responsive during the wait. One
+  gated `mail.send` can be active on the connection. A second call, changed
+  authority, refusal or approval timeout returns `-32003` before Mail dispatch.
+  The error includes `data.method` set to `mail.send`, `data.reason` set to
+  `approval_gate` and `data.dispatched` set to `false`.
+  A disconnected or expired wait leaves a closed row in `host.approvals`. The
+  daemon records the lifecycle reason separately from a person's decision.
+  A transport error by itself cannot establish whether Mail ran. Check the
+  outcome before considering another attempt.
 
 
 {% endraw %}

@@ -2603,6 +2603,59 @@ answered no for, those checks keep gating, and the contract description ends
 with `CHECKS NO EDIT CAN PASS —` naming each with the review's reason, so the
 person revises or drops them at the contract review.
 
+**A check that fails a repair round with the failure verdict lines it showed at
+the start commit asks the person** (car#11550). After a repair round (round 2 or
+later, native and external engines alike), when every red gating check exits
+with the code it exited with at baseline and prints the same failure verdict
+lines (the verdict lines above, read from the full `stdout.txt` and
+`stderr.txt` evidence, the same lines the same number of times), the loop asks
+the person about each such check once. The detail a verdict line points at is
+compared too: the message and the `left:` and `right:` lines after a Rust
+`panicked at` line, and the indented lines under a Go `--- FAIL` line, so an
+assertion that now fails with a different value is a different failure. A
+round in which the builder ended in an error and changed nothing in the
+worktree asks nothing. A differential, a baseline capture and a check that
+reaches the network are never offered a hold. Before comparing, CAR replaces
+what differs between two runs of an unchanged failure: the checkout folder
+each run used, absolute temporary paths under `/tmp`, `/var/tmp` and
+`/var/folders`, the evidence round number, timestamps, the thread id Rust
+prints in `thread 'name' (id) panicked`, and runs of whitespace. On a line
+that compares nothing it also replaces clock times, process ids after `pid`,
+`process id` or `process:`, memory addresses and durations. A line that
+compares (`exceeds`, `budget`, `limit`, `threshold`, `want`, `expected`, `got`,
+`==`, `!=`, `>`, `<` and the like) keeps those values, because there the value
+is the failure. Ports, counts and messages are compared as printed. A check
+with no verdict line, a timeout, or evidence that cannot be read whole is never
+treated as unchanged and keeps gating. The question shows the failure lines
+from the start commit and from the round, both evidence folders, and two
+answers: `hold` moves the check under Not verified with the reason `its check
+stopped gating at a hold answer after it failed a repair round with the failure
+verdict lines it showed at the start commit, so it is run once more on the
+finished work, gates if it passes there, and gates again if it fails there
+differently`, followed by who answered and its failure line; `gate` keeps it
+gating, and the loop goes on as before. On the last repair round the question
+says instead that keeping it gating ends the task with it red. Who answered is
+`the person` for a client holding the host credential, `agent <id>` for a
+client bound to an agent, and `a session owner CAR could not identify`
+otherwise. Nothing passes on its own: no answer within 10 minutes, any other
+answer, a cancelled session, a handed-over contract that locks the check, and
+a hold that would leave no check to run all keep it gating. A headless session
+is never asked, so it behaves as it did before. When the check is the only one
+that failed at the start commit, the question says that holding it leaves no
+check that shows the change works. Until the person holds a check, the
+builder's repair feedback for it is unchanged, repeated-failure warning
+included; after a hold, the native builder's feedback names the held checks
+and tells it not to work on them. A held check stays held when an external
+engine falls back to the native one. When a held check fails on the finished
+work, CAR compares that failure with the one that was held, the same way, even
+when the work edited the check's own files: if the failure changed (other
+verdict lines, another exit code, a timeout, or output it cannot read), or the
+check could not run on a frozen copy of the finished work at all, the check
+goes back into the contract and gates, the task fails with it red, and the plan
+shows why; if it fails the same way, it stays under Not verified with its last
+line, like any held check. A task that fails before its delivery rules ran ends its reason with
+`delivery rules never ran:` and their names.
+
 **An answer to the coder never changes a check** (car#11015). The contract is
 fixed while the task runs. Every `ask_user` question shows the person "Your
 answer guides the coder. It does not change this task's checks: they stay as

@@ -51,6 +51,7 @@ ASSISTANT.md documents `car do` and its tools; `car-mcp` (built from the
 - [Claude Code plugin](https://car.parslee.ai/CLAUDE-CODE.md): public marketplace installation, runtime prerequisites, and updates from `Parslee-ai/car-releases`.
 - [`car do --json` run contract](https://car.parslee.ai/car-do-json.md): the machine-readable stdout/stderr contract (`car.do/1` schema) another agent uses to delegate a task to `car do` and consume the result programmatically.
 - [Governed production assistant](https://car.parslee.ai/governed-production-assistant.md): `car do --serve --governed-host --dir <repo>` — a repository-bound supervised agent registered into CarHost.
+- [Telemetry and execution data](https://car.parslee.ai/telemetry.md): what CAR collects to improve models (on by default, one switch to turn off), what it never collects, and `car telemetry` to see, delete or export it.
 
 ## Build with CAR
 

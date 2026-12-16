@@ -56,10 +56,9 @@ context, or adds one to an agent first registered without it, is refused with
 agent that should work in an organization (and join its collaboration surface) must
 be registered with `--work-context` the first time. The daemon checks the context
 against the signed-in account, or the org's access, at upsert. Get the values from
-the daemon: `auth.organizations` lists every `(api_base, account_id,
-organization_id)` each signed-in login holds, `auth.default_context.get` returns the
-default org, and `auth.resolve_context` resolves the context a directory would use.
-Copy the `context` object as is.
+the daemon: `auth.snapshot` lists every org each signed-in login holds and the
+default org, and `auth.resolve_context` returns the full context a directory, or
+an `organization_id` you pass, would use. Copy its `context` object as is.
 
 ## Command validation (rejected at upsert time — `validate_command`)
 

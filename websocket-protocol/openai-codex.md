@@ -46,7 +46,7 @@ attempt's `state` gets a 400 and the wait continues too, so an old browser tab
 or another local program cannot end the sign-in.
 
 #### `openai_codex.status`
-- **Params**: `{ verify?: boolean }`
+- **Params**: `{ verify?: boolean, model_id?: string }`
 - **Reads no credential by default.** Without `verify` the answer comes from
   what this daemon last learned (a Verify, a sign-in it completed, a
   sign-out) and the catalog's sign-in hint, so a host may call it on every
@@ -70,6 +70,15 @@ or another local program cannot end the sign-in.
     `timed_out` (15 minutes) or `failed`; `message` is written for the user.
 - A Verify also refreshes the catalog's sign-in hint, so the
   `openai-codex/*` rows follow what it found.
+- To check for a known subscription limit, supply `verify: true` and the
+  exact catalog `model_id` of a ChatGPT subscription model. A signed-in
+  result includes `deferred: { model_id, retry_at }` only while the daemon
+  has a current provider deferral for that sign-in and wire model.
+  `retry_at` is a Unix timestamp in seconds. Reasoning effort variants of
+  the same wire model share the limit. A model request without Verify
+  fails before any credential read. The check sends no inference request.
+  A missing deferral does not establish unused capacity. Observations
+  expire at the reported reset or on daemon restart.
 - Only a successful Verify or a sign-in completed here makes the status
   `signed_in`. What was learned stands otherwise: a presence-only signal
   (such as an explicit model list checking that a credential exists) or a

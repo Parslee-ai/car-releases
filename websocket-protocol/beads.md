@@ -14,13 +14,13 @@ newline. Keep these files in git; CAR does not commit them for you.
 
 Each returned entry is `{project, repo, file, root, bead}`. Ids are unique across
 the entire index. Every root cites a claim present on its project's ISA; children stay in that root's project,
-repository and claim. Grace's configured root agent creates and owns roots only;
-a bound factory creates roots under its exact `(project, claim)` bindings and
+repository and claim. The configured root agent creates and owns roots only.
+A bound factory creates roots under its exact `(project, claim)` bindings and
 children under roots it owns. A factory also gets one standing operations root
 under an exact bound project claim. Its allocation survives file deletion and index rebuild.
 
 Each repository defaults to `ISA.md` at its root. To configure another path,
-commit `.car/beads.toml` containing `isa_path = "DIGITAL_ASSISTANT/ISA.md"`.
+commit `.car/beads.toml` containing `isa_path = "project/ISA.md"`.
 The path must stay inside that repository. Roots and factory bindings require
 an exact id from a line `- [ ] <ID>:` or `- [x] <ID>:` in that file; a missing
 file or unknown id is refused with the ISA filename in the reason.

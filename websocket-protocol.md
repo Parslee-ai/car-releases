@@ -622,11 +622,13 @@ Some calls produce ongoing events. After subscribing, clients receive:
   list under `host.event` in the notification reference — sign-in attention
   is deliberately here, not on `browser.view.event`, because this channel is
   on whether or not the drawer is)
-- `auth.credential.event` — host-only, process-owned Parslee credential-read
-  lifecycle `{ generation, state }`, where `state` is `pending`, `configured`,
-  `signed_out`, `denied`, `cancelled`, `timed_out`, or `unreadable`. One
-  generation emits pending before its physical read and one terminal update;
-  generations are monotonic. Authenticated non-host clients receive none.
+- `auth.snapshot.changed` — host-only. Its `params` is the whole
+  `AuthSnapshot` (see [Parslee account sign-in](#parslee-account-sign-in-auth)).
+  Sent once when the connection becomes eligible (host role, protocol
+  negotiated) and again after every change to who is signed in or what is
+  shown about them, including a change the `car auth` CLI or another process
+  made to the credential record. `generation` only grows; drop a snapshot
+  older than the one you hold. Authenticated non-host clients receive none.
 - `supervision.intent` — a proposal is parked at the admission gate awaiting
   your verdict, after `supervision.subscribe`. **Consuming this is mandatory**:
   every matching proposal blocks until you answer or it fails closed
@@ -700,48 +702,108 @@ cannot read, replace, or delete it. The complete reserved contract is:
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `auth.authority_hint` | — | Non-secret passive presentation hint `{ state: "unknown" \| "signed_out" \| "configured", generation, updated_at_unix_ms }`. This never reads the credential store and `configured` is not identity proof. |
 | `auth.start` | `redirect_uri` (req), `api_base?`, `client_id?` (default `parslee-car`), `provider?` (optional Parslee OAuth provider slug; omitted by default so Parslee shows its hosted provider chooser), `prompt?` (`select_account` to add a second login), `account?` (the login to sign in as: an email or account id, matched against held logins by id or by email with case ignored; implies `prompt=select_account` and sends the email as `login_hint`, which Parslee's authorize endpoint does not forward to the identity provider today, car#10289) | `{ authorize_url, state, verifier, attempt_id, expires_at_unix_ms, account }` — `account` is `{ account, label, login_hint? }` or null. When the start named an account, the attempt's completion is refused before anything is stored if the browser returns another account: `auth.completion_status` answers `failed` with `error_code: "wrong_account"`, a `message` naming both accounts, and `returned_account`, the login the browser returned instead (its email when it has one). the authorization base resolves explicit non-empty override → non-empty `PARSLEE_API_BASE` environment → public default, without reading an existing credential to build the URL. It atomically publishes the durable `awaiting_callback` reservation before returning. The daemon-owned response waiter has a 95-second bound; clients use more than 95 seconds. `-32004` with `auth.start coordination deadline before reservation; safe to retry auth.start serially` means no reservation work began and is safe to retry. A 95-second waiter timeout instead says the reservation outcome is ambiguous and still running; do not overlap another start. The GUI opens `authorize_url`, runs a loopback listener on `redirect_uri`, and captures `code`+`state`. |
 | `auth.complete` | `code`, `verifier`, `redirect_uri`, `attempt_id` (req), `api_base?`, `client_id?` | Returns `{ state: "accepted", attempt_id }` only after atomically claiming the exact current reservation as a `redeeming` lease and spawning the daemon-owned redemption task. Accepted therefore implies durable claim, but is not commit proof. Duplicate, expired, or stale attempts fail before exchange and never return accepted. `-32004` beginning `auth coordination deadline before redemption; safe to retry auth.complete` means no claim/code exchange began and permits exactly one bounded retry of the same attempt/code. Any response-waiter timeout or transport ambiguity may have claimed and is proof-only: never replay the code. The worker survives a request connection closing, fetches the new session before mutating credentials, stores tokens plus exact completion proof, and after a successful exchange makes at most one additional bounded `/connect/session` check before publishing a consumed-code failure. |
 | `auth.completion_status` | `attempt_id` (req) | One already-published V2 authoritative snapshot: pending `{ state: "pending", attempt_id, generation, phase: "awaiting_callback" \| "redeeming", expires_at_unix_ms }`; success `{ state: "complete", attempt_id, generation, account_id?, session?, warning? }`, where `warning` says the sign-in committed but its sign-in stamp could not be written on this computer, so a device-certificate notice asking for sign-in may stay until the certificates renew (car#5950); terminal failure `{ state: "failed", attempt_id, generation, error_code: "completion_failed" \| "attempt_expired" \| "daemon_restarted" \| "wrong_account" \| "account_held_at_another_authority", message, retryable: true, returned_account? }` (`returned_account` only on `wrong_account`); or `{ state: "stale", attempt_id, generation }`. No legacy migration, token refresh, publication barrier, or network call. An expired or old-daemon redeeming worker is atomically closed before return, which may require one terminal publication. The daemon-owned proof operation survives socket loss. Its response waiter has a composed 95-second bound; bounded coordination and waiter timeouts use stable `-32004` retry-later messages, while genuine corruption/internal failures remain terminal `-32603`. Clients use a longer timeout and never overlap proof reads. |
-| `auth.snapshot` | — | `{ authenticated, active_account_id? }`. No token refresh or network call. Its first local read may migrate an attributable legacy login into V2; an ambiguous legacy marker degrades to a signed-out snapshot (`authenticated: false`) and the orphan fixed-slot credential is discarded, so a fresh sign-in can proceed. `active_account_id` is omitted when the fixed credential slots cannot be attributed exactly; registry rows are never substituted as proof. |
-| `auth.status` | `retry_keychain_access?: bool` (default `false`) | `{ authenticated: bool, session?, generation?, parslee_sign_in? }`. `parslee_sign_in: "expired"` rides beside `authenticated: true` when CAR still holds the account but its device-certificate renewal was refused in a way only a new sign-in fixes (refresh `invalid_grant`, account gone; car#5739): show "sign in again", not "signed in". It reads the daemon's existing certificate state and makes no network request; a renewal that failed on the network or a busy issuer never sets it. Each refusal remembers which completed sign-in of that account it was refused against; the marker clears on the next read once that account completes a new sign-in (`auth.complete`, or `car auth login` in another process), without waiting for the next certificate renewal. Starting a sign-in without finishing it, switching accounts, changing the context view, a sign-in of a different account, or a relist leave it in place, and a renewal refused again against the new sign-in sets it again. It clears only when a newer sign-in is positively seen: a missing, damaged or unreadable sign-in record keeps it, and so does a refusal recorded while that record could not be read, until a renewal succeeds. The sign-in record (`parslee-sign-ins.json`) stores a random stamp per completed sign-in rather than a monotonic counter, so restoring an older backup copy of that file after a refusal was recorded with no stamp reads as a new sign-in until the next certificate renewal runs (car#5931). A device-key `invalid_grant` refusal leads its remedy with correcting this machine's clock before falling back to signing in again (car#5931). A later retry that fails inconclusively (network, busy issuer, unreadable credential store, a changed account mid-renewal, a malformed issuer reply) keeps the refusal. A retry that ends conclusively for a reason a sign-in cannot fix (the organization denied the account, an invalid context, certificates off on the authority, a revoked or changed device key) replaces it, so the marker goes and the row carries that outcome's own error and remedy. A device-key grant refused with `invalid_organization` is that membership denial; a device-key refusal whose code CAR does not recognise is inconclusive, and its error makes no sign-in claim. A membership denial's remedy says to use an organization the account still belongs to or to ask for access to be restored; certificates off says they are not enabled for this authority and nothing done on this device will change that. The per-org rows, the single-org `lattice.directory` refusal, LAN knock, relay connection errors and `car auth status` show that remedy; `auth.status`, the per-org rows, the `auth_rejected` refusal and the collaboration ask rows carry no sign-in marker for them. The bound agent directory, `collab.who`, Fleet and the relay `dormant_reason` keep their own generic diagnosis (car#5949). Once a newer sign-in supersedes it, the certificate's `error` in the per-org rows, the single-org refusal and `peers.cert_status` reads "this login signed in again; its device certificate is waiting to renew", and the row's `remedy` is no longer a sign-in (car#5836). Every reader of the marker (`auth.status`, the `auth.switch_account` and `auth.switch_org` replies, the per-org `unavailable` rows, the every-org `lattice.directory` reply, the `auth_rejected` refusal and the collaboration ask rows) applies the same rule (car#5930). `generation` is the durable auth-state generation, taken from the `auth.authority_hint` counter when the check began (every credential mutation and authoritative read republishes it), and omitted while that hint is `unknown`. It is **not** the read generation `auth.credential.event` carries, which counts credential reads; never compare the two. A host drops an answer whose `generation` is older than a `signed_out` passive hint it has already applied, so a sign-out that lands during the check is not undone by its late answer. Ordinary calls use the current coordinator state and never clear a failed-read cooldown. Only the literal boolean `retry_keychain_access: true` explicitly clears cooldown and starts one new credential-read generation. A session check Parslee answers with 401 renews the token once; when the token service cannot renew it, the call fails with `"Parslee session token could not be renewed: … You are still signed in — retry shortly."` rather than the 401. |
-| `auth.switch_org` | `organization_id` (req), `api_base?` | `{ authenticated, session, parslee_sign_in? }` — `parslee_sign_in` is set exactly as `auth.status` sets it for the switched-to login (car#5930), so a host can show the result without a second read; **silently** switches the signed-in account's active organization: mints a fresh token scoped to `organization_id` via the refresh grant's `organization_id` override (the backend validates membership; no browser), persists the rotated tokens, and returns the refreshed session. Inference follows immediately (the new token carries `active_org`). The org must be one the login belongs to (`session.Organizations[]`). The daemon then re-activates its Parslee session for the same login, so host identity, the `parslee` field of `session.auth`, and feedback lane binding follow the new org; skipped when `api_base` names a different authority than the active login. |
-| `auth.accounts` | `api_base?` | `{ accounts: [{ id, email?, name?, active }], needs_sign_in: [{ id, email?, name?, active }] }` — every stored Parslee **login** (multiple can coexist; exactly one is `active`). `needs_sign_in` lists the held logins whose refresh token Parslee refused, or that hold none, so only a new browser sign-in renews them; it is read from the daemon's own store with no network request, and `car auth login` reads both lists here when it signs in through this daemon (car#7255). Migrates a pre-multi-login session into the registry on first call. |
-| `auth.switch_account` | `account_id` (req), `api_base?` | `{ authenticated, session, parslee_sign_in? }` — `parslee_sign_in` is set exactly as `auth.status` sets it for the newly active login (car#5930); make another held login the active view (one compare-and-swap publication of the V2 record; every login keeps its own refresh token), refresh, and return the newly-active login's session. The active login is the CLI/UI default view; it does not change the default org. |
-| `auth.remove_account` | `account_id` (req) | `{ ok, accounts, warnings }` — forget a stored login (deletes its stashed tokens). First asks that login's issuer to revoke this device's certificate; a revoke that did not go through (offline, refused) is a line in `warnings` and does not stop the removal. If it was active, another remaining login becomes active, or the session clears when none remain. A default org held by the removed login is cleared, never moved to another login. |
-| `auth.logout` | — | `{ ok: true, warnings, generation }` — clears stored Parslee credentials and the default org. First asks each login's issuer to revoke this device's certificate (`DELETE …/device-cert/{device}`); a revoke that did not go through is a line in `warnings`, the sign-out still happens, and such a certificate expires within 12 hours. Then asks Parslee to revoke every stored refresh token (`POST {api_base}/connect/revoke`, `token_type_hint=refresh_token`, 5 s per request); a token that could not be revoked is also a line in `warnings` and stays valid at Parslee until it expires (car#5091). `generation` is the credential-authority generation of the signed-out record this logout committed: a sign-in is later than this logout exactly when its generation (in `auth.authority_hint` or `auth.status`) is greater (car#7990). |
-| `auth.organizations` | — | `{ organizations: [{ context: { api_base, account_id, organization_id }, email?, role? }], default: WorkContext \| null, default_error? }` — `default_error` names an unreadable `work-contexts.json` without hiding the list. Errors while `PARSLEE_ACCESS_TOKEN` overrides the stored logins. Every (login, org) pair **every** signed-in login holds, not just the active one, read locally from the `memberships` claim of each login's own tokens (no network). Sorted by account, then org. The claim reflects membership when the token was minted; the issuer re-checks it on every context renewal. |
-| `auth.default_context.get` | — | `{ default: WorkContext \| null }` — the person's default org: what new work uses when nothing more specific (an explicit choice, the repository's `.car/config.toml`, the agent's default) names one. Stored in `work-contexts.json` under the CAR state root; separate from the active login. A malformed file is an error, not an empty default. |
-| `auth.default_context.set` | `organization_id` (req), `account_id?` | `{ default: WorkContext }` — set the default org. The signed-in login that holds the org supplies the account; `account_id` is required only when more than one does (otherwise the call fails naming them). The issuer must mint a credential for the org first, so a default is never an org this CAR cannot use. Cleared automatically when its login is removed or signed out, or when the issuer answers `invalid_organization` for it. A refusal whose cause is the Parslee sign-in carries `error.data.parslee_sign_in` (`expired` when the login's credential must be renewed by signing in again, `signed_out` when no signed-in login holds the org) beside `data.kind: "auth_rejected"`; an unreachable or busy issuer, an unreadable store, or a denied membership never does (car#5739). |
-| `auth.default_context.clear` | — | `{ cleared: WorkContext \| null }` — remove the default org; returns the one that was set. |
+| `auth.snapshot` | — | The `AuthSnapshot`, recomposed now. No token refresh, no network call and, when the auth directory is current, no read of the credential store. |
+| `auth.switch_org` | `org_id` (req), `account_id?` | `AuthSnapshot` — re-stamps that login's token for the org (a refresh grant with `organization_id`; the active login when `account_id` is omitted), so its `active_org_id` moves. The default work context is not changed, and a session already bound to a work context is not retargeted. |
+| `auth.switch_account` | `account_id` (req) | `AuthSnapshot` — makes that held login the active one. The daemon's own identity, its primary sync and its owner scope follow it without a restart; sessions already bound to a work context keep it. |
+| `auth.remove_account` | `account_id` (req) | `AuthSnapshot` plus `warnings: string[]` — signs one login out. Asks its issuer to revoke this device's certificate (`DELETE sync/user:{account}/device-cert/{device}`, one call per login, which covers every organization of that account) and that login's refresh tokens (`POST {api_base}/connect/revoke`, including a renewed token CAR was still holding from an unfinished renewal), removes its stored tokens, then tears down what belonged to it: its daemon session, its sync and relay state, its admissions and waits, and the pricing, identity and rejection caches. Other logins are untouched. The revokes are sent with a bearer of that login whichever organization it names: its own unexpired bearer as it is, or one renewal when that has expired. `warnings` is empty when Parslee confirmed every revoke. Otherwise each entry is one sentence a client shows to the person as it is: it names what Parslee did not confirm and what happens to it (this device's certificate expires within 12 hours; a device key's revoke is retried at that login's next sign-in; a refresh token stays valid until it expires). The login is signed out on this machine either way, and the daemon also logs each warning. |
+| `auth.logout` | — | `AuthSnapshot` plus `warnings: string[]` — signs every login out, with the same revocation, `warnings` and teardown as `auth.remove_account`, and clears the default org. |
+| `auth.default_context.set` | `organization_id` (req), `account_id?` | `AuthSnapshot` — set the default org: what new work uses when nothing more specific (an explicit choice, the repository's `.car/config.toml`, the agent's own default) names one. The signed-in login that holds the org supplies the account; `account_id` is needed only when more than one does. The issuer must mint a credential for the org first, so a default is never an org CAR cannot use. A refusal carries `parslee_sign_in` when signing in again is the remedy. |
+| `auth.default_context.clear` | — | `AuthSnapshot` — remove the default org. |
+| `auth.local_only.set` | `local_only: bool` (req) | `AuthSnapshot` — store the durable "Continue locally" choice. `true` suppresses first-launch sign-in cards and the sign-in prompts in Chat and on Home; sign-in stays reachable from the rail and the Parslee page. It is kept through a sign-in and a later sign-out: only this call changes it. |
+| `auth.store.retry` | — | `AuthSnapshot` — the one explicit retry of the credential store after `store` reported `locked`, `denied` or `unreadable`. Clears the read cooldown, performs exactly one new physical read, and activates the stored login when it can be read. Nothing else retries a failed read. |
 | `auth.resolve_context` | `working_dir?` (absolute), `organization_id?`, `personal?: bool` | Which org a session started in `working_dir` would bind, and why: `{ context: WorkContext \| null, source: "explicit" \| "repository" \| "user_default" \| "personal", repository }` or, when the rule refuses, `{ refusal: { code, message }, repository }`. `repository` is `null`, `{ organization_id, declared_in }`, `{ personal: true, declared_in }`, `{ personal: true, declared_in, refused: { owner, reason } }`, or `{ unreadable, error }`. Sources apply in order — explicit choice, the repository, the default org, personal. The repository is its `.car/config.toml` `[organization] id`; or `[organization] personal = true`, which binds personal work even when a default org is set; or, when it declares neither, the CAR org its `origin` owner (`host/owner`) is mapped to in `<state root>/code-hosts.toml` (`[organizations]` `"github.com/acme" = "org_acme"`), whose `declared_in` names that file and owner. A personal declaration stands only when the repository has no `origin`, or its owner is the account `gh` is signed in as on that host and no mapping names it; otherwise every session there is refused (`personal_refused`), naming the owner it judged. A repository's org and a personal declaration are hard constraints: an explicit choice of another org is refused (`repository_mismatch`, `personal_repository_mismatch`), never overridden. A malformed `.car/config.toml` or `code-hosts.toml`, a file declaring both `id` and `personal`, and nested `.car/` files that disagree refuse (`repository_unreadable`) rather than reading as "no org". Previews with no agent definition, so any held org is permitted and personal work is allowed. Refusal codes: `repository_unreadable`, `repository_mismatch`, `personal_repository_mismatch`, `personal_refused`, `not_permitted`, `personal_not_allowed`, `not_held`, `ambiguous`, `context_not_held`, `default_unavailable`, `unresolved`. The rule is `car_context::resolve::resolve`. |
+
+#### The auth snapshot
+
+`AuthSnapshot` is the one thing a client reads about Parslee identity. The
+daemon is the single authority for it: clients never poll a hint file, never
+ask to verify a sign-in, and keep no copy of their own.
+
+```json
+{
+  "generation": 1797007259793,
+  "store": "ready",
+  "active_account_id": "acc_1",
+  "default_context": { "account_id": "acc_1", "org_id": "org_a" },
+  "local_only": false,
+  "accounts": [
+    {
+      "account_id": "acc_1",
+      "name": "Matt",
+      "email": "matt@parslee.ai",
+      "health": "active",
+      "active_org_id": "org_a",
+      "organizations": [
+        { "org_id": "org_a", "name": "Parslee Inc.", "role": "Owner" },
+        { "org_id": "org_b", "name": "Parslee Labs", "role": "Member" }
+      ]
+    }
+  ]
+}
+```
+
+- `generation` — a u64 that grows whenever any other field changes, across
+  daemon restarts too. Drop a snapshot older than the one you hold. Treat the
+  value as opaque.
+- `store` — `ready`, `headless` (this CAR home keeps its credentials in its
+  headless store), or the one recovery state: `locked`, `denied` or
+  `unreadable`. In the recovery state the accounts shown are the last ones
+  read; show one Retry that calls `auth.store.retry`. A daemon never prompts
+  for the store on launch and never retries a failed read on a timer.
+- `active_account_id` — the active login, or `null`.
+- `accounts[].health` — `active` or `needs_reauth`. `needs_reauth` means
+  Parslee refused that login's refresh token, or it holds none and no
+  unexpired bearer, so only a new browser sign-in restores it. One login
+  turning `needs_reauth` changes no other login. Offline, a rate limit or a
+  Parslee error never changes `health`.
+- `accounts[].active_org_id` — the org that login's tokens are stamped for,
+  which `auth.switch_org` moves. `null` when the token names none.
+- `accounts[].organizations[]` — the orgs the login belongs to. `name` and
+  `role` are kept in a non-secret directory beside the credential record, so
+  they are shown offline and after a restart; each is absent only when never
+  learned. `accounts[].name` and `email` likewise.
+- `default_context` — the stored default work context, or `null`. Distinct
+  from `active_org_id`.
+- `local_only` — the durable "Continue locally" choice.
+
+The snapshot holds no secret. It is pushed as `auth.snapshot.changed` (see
+[Server-pushed notifications](#server-pushed-notifications)) and returned by
+every `auth.*` method that changes sign-in state.
+
+The daemon holds it from `parslee-auth-directory.json` under the CAR state
+root, which every credential mutation rewrites beside the credential record,
+so composing one reads no secret store. It watches the non-secret auth files
+through the operating system, so a change made by `car auth` or any other
+process reaches connected clients at once. Where the operating system offers
+no directory watch, the daemon checks those files once a second instead. At startup it publishes
+the snapshot from that directory and then activates the stored login with one
+authoritative read.
 
 **All of these require the host-management role** (`session.auth { host_token }`),
 the same trust root as `openrouter.*`, `permission.*`, and `messaging.*`
 (car#661). They own the daemon's
-Parslee identity: `logout` clears the active login's tokens, `switch_org` /
-`switch_account` silently repoint which identity subsequent inference runs and
-bills against, and `remove_account` drops a stored login — so an authenticated
-but non-host connection could sign the user out of every Parslee-routed model
-with one call. The reads are gated too: `status` / `accounts` enumerate which
-identities exist and which is active, while `snapshot` / `completion_status`
-expose authentication and attempt state. As with the other host-gated surfaces, a
+Parslee identity: `logout` and `remove_account` sign logins out, and
+`switch_org` / `switch_account` repoint which identity new, unbound work runs
+and bills against — so an authenticated but non-host connection could sign the
+user out of every Parslee-routed model with one call. The reads are gated too:
+`snapshot` enumerates which identities exist and which is active, and
+`completion_status` exposes attempt state. As with the other host-gated surfaces, a
 daemon with no host token installed (`--no-auth`, a failed host-token write at
 startup, or an embedder that installs none) has no host, so it refuses every
 session here; it reports `single_principal_mode` with the cause in
 `capabilities.list`, `session.auth` and the refusal.
 
-This costs the CLI nothing: `car auth login` / `logout` / `orgs` / `switch-org` /
-`accounts` never call this surface — they use the `car-auth` crate in-process.
-The native CarHost WebSocket clients authenticate with the host token and
-negotiate protocol v4 before calling this surface.
-
-Credential reads also emit `auth.credential.event` to host-management
-connections after authorization and protocol negotiation. The notification is
-secret-free and generation ordered: `pending` is published before the physical
-read and exactly one terminal state follows for that generation. Non-host
-connections receive no credential events.
+Every `car auth` subcommand (`login`, `logout`, `logout --account`, `status`,
+`accounts`, `orgs`, `switch-account`, `switch-org`, `default-org`) calls this
+surface with the host token whenever a local daemon answers, so the CLI and
+CarHost never hold two views. With no daemon listening, the same subcommand
+works on the same credential record in its own process, and the daemon reads
+that record when it next starts. The native CarHost WebSocket clients
+authenticate with the host token and negotiate protocol v4 before calling this
+surface.
 
 The stored token is what `car-inference` reads at request time for
 `parslee/*` models (`ModelSource::Proprietary` / `OAuth2Pkce`).
@@ -1285,7 +1347,7 @@ definitions.
 
 - **Params**: `{}` for balance, or `{ reservation: { call_id, context: { api_base, account_id, organization_id } } }` to look up a call with its original account and organization. Pass `{ reservation: { call_id, principal } }` to use the authority CAR recorded before dispatch. The two input forms are mutually exclusive.
 - **Auth**: requires host-management authority. Balance reads use the operator's active Parslee organization. Reservation reads require credentials for the original account and organization.
-- **Returns**: `{ state: "observed", scope: "active_organization_token_pool", token_balance, available_inference_tokens?, reserved_inference_tokens?, cumulative_tokens_granted?, cumulative_tokens_consumed?, auto_refill_enabled?, observed_at, refresh_after_secs, pool_updated_at?, overage_estimate_usd? }` or `{ state: "unavailable", reason }`. Times are Unix seconds. The provider balance and cumulative counters describe the organization pool, which can include activity outside CAR. When the provider supplies reservation capacity, CAR checks that available tokens equal the nonnegative balance after committed reservations and uses that figure for shared admission. The optional overage figure is a rate-plan estimate. The result carries no account or organization identifiers, credential, or raw provider response. Read this only when checking provider usage.
+- **Returns**: `{ state: "observed", scope: "active_organization_token_pool", organization_id, token_balance, available_inference_tokens?, reserved_inference_tokens?, cumulative_tokens_granted?, cumulative_tokens_consumed?, auto_refill_enabled?, observed_at, refresh_after_secs, pool_updated_at?, overage_estimate_usd? }` or `{ state: "unavailable", reason }`. Times are Unix seconds. The provider balance and cumulative counters describe the organization pool, which can include activity outside CAR. When the provider supplies reservation capacity, CAR checks that available tokens equal the nonnegative balance after committed reservations and uses that figure for shared admission. The optional overage figure is a rate-plan estimate. The result carries the validated active `organization_id` and no account identifier, credential, or raw provider response. Read this only when checking provider usage.
 - Reservation lookup reads the provider receipt without dispatch. It returns `{ state: "settled", debited_tokens }`, `reserved`, `running`, `released`, `expired`, `unknown`, or `{ state: "unavailable", reason }`. Unknown and unavailable results do not establish that the original call was never admitted. The daemon refuses a mismatched account or organization and does not switch to the active account.
 - CAR looks up unresolved recorded reservations in bounded batches using each call's original authority. It backs off when the gateway cannot confirm a terminal state and retains confirmed terminal outcomes in the local spend state. A lookup never submits inference or creates a replacement reservation.
 - **CLI**: `car spend --all --capacity` for balance and `car parslee reservation <call-id> --api-base <url> --account <id> --organization <id>` for readback. Use `car parslee reservation <call-id> --principal <spend-key>` for a reservation with a recorded authority.
@@ -1383,6 +1445,7 @@ behavior. This section is long — for a compact map of every method with deep l
 - [contacts](websocket-protocol/contacts.md#contacts) <!-- ws-protocol:include -->
 - [health](websocket-protocol/health.md#health) <!-- ws-protocol:include -->
 - [feedback](websocket-protocol/feedback.md#feedback) <!-- ws-protocol:include -->
+- [telemetry](websocket-protocol/telemetry.md#telemetry) <!-- ws-protocol:include -->
 - [host](websocket-protocol/host.md#host) <!-- ws-protocol:include -->
 - [harness](websocket-protocol/harness.md#harness) <!-- ws-protocol:include -->
 - [a2ui](websocket-protocol/a2ui.md#a2ui) <!-- ws-protocol:include -->

@@ -184,8 +184,8 @@ python3 <skill>/scripts/car_register.py \
 - `--work-context '{"api_base": ..., "account_id": ..., "organization_id": ...}'`
   names the account or org the agent works for (`organization_id` is left out for a
   personal agent). The daemon checks it against the signed-in account or org. Read
-  the values from `auth.organizations`, `auth.default_context.get` or
-  `auth.resolve_context`. **It is fixed at the agent's first registration**: a later
+  the values from `auth.resolve_context` (pass `organization_id` for one of the
+  orgs `auth.snapshot` lists). **It is fixed at the agent's first registration**: a later
   registration that omits it keeps it, and one that changes it (or adds one to an
   agent registered without it) is refused. An agent meant for an org's collaboration
   surface must be registered with it from the start, or re-created under a new id.

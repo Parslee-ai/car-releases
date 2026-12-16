@@ -1,0 +1,210 @@
+{% raw %}
+# Telemetry and execution data
+
+CAR records what its runs do so that the people who share it help make the
+models CAR runs better for everyone: routing, harness defaults, and later a
+community fine-tuned open-weight model. Collection is **on by default** and
+**off with one switch** that applies on every device signed in to your
+Parslee account.
+
+This page says what is collected, what never is, and how to see, stop, delete
+or export it. The design behind it is
+`docs/proposals/community-model-improvement.md` in the CAR repository.
+
+## The switch
+
+```bash
+car telemetry status          # on or off, the tier, and what is queued here
+car telemetry off             # off on every device; deletes what this machine has not sent
+car telemetry on [--tier conversation]
+car do --no-telemetry "…"     # do not record this one run
+CAR_TELEMETRY=off car …       # off for one process (CI, automation)
+```
+
+On a Mac, CarHost's **Settings › Data Sharing** has the same switch and tier,
+shows what is recorded and queued on this Mac, opens each queued batch exactly
+as it would be uploaded, and can send now, export or delete everything.
+
+The setting lives in your Parslee account and is cached on each device in
+`~/.car/telemetry.json`. A change made on one device reaches the others
+within an hour, or at once when it is pushed. Without a Parslee sign-in the
+setting is local and nothing is uploaded: records stay queued on the device
+until you sign in or turn collection off.
+
+Apps and SDKs reach the same controls through the daemon's `telemetry.*`
+methods ([reference](websocket-protocol/telemetry.md)). Only the host may call
+them; a supervised agent is refused.
+
+For an individual `infer` or `infer_stream` call, require
+`infer.no-telemetry.v1` at connection setup and set `no_telemetry: true`
+on the request. The supervised assistant runtime does this on every model
+and classifier call. CAR still checks permissions and records usage and
+private action receipts. This setting leaves other calls and devices alone.
+
+## What is collected
+
+Records are grouped by run (`car.experience/1`): one episode per run, one
+record per model call, and outcomes that arrive later.
+
+| Tier | What it holds | When |
+|---|---|---|
+| **Structure** | which models and providers ran, tokens, cost, timings, tool names and argument *shapes*, outcomes (checks passed, ratings, merges), refused tools and stopped loops, error classes, the commit a run produced, CAR build, OS and accelerator class, task family, and for multi-agent runs which episodes belong to one team | whenever telemetry is on |
+| **Conversation** | scrubbed task text, prompts, model answers, tool arguments and results, and the candidate plans a planner weighed beside the one it chose | whenever telemetry is on (the default tier) |
+| **Repository** | file contents, diffs and test output from a repository | only for a repository with an open-source licence at its root and a public remote, or when the project opts in |
+
+A private repository's file contents are not collected unless the project
+sets `share_repository_content = true` in `.car/telemetry.toml`, or your
+organization's admin allows it. Someone running CAR on a client's code cannot
+consent for the client, so the default is no.
+
+## What is never collected
+
+- Hidden model reasoning (thinking blocks), from any provider.
+- Secrets: API keys, tokens, passwords, private keys, cookies, anything read
+  from the keychain or an agent's declared secrets.
+- Content from personal connectors: mail, calendar, Messages, contacts,
+  notes, photos. A record says such a tool ran and whether it succeeded, never
+  what it returned.
+- Images, screen captures, audio and video.
+- Usernames, hostnames, home directory paths, email addresses, phone numbers,
+  card numbers, US social security numbers, IBANs, IP addresses and street
+  addresses. The
+  scrubber replaces them with placeholders such as `<EMAIL_1>`.
+
+## How it is protected
+
+Everything is reduced on the device before it can leave:
+
+1. While a run is recorded, hidden reasoning, media and personal-connector
+   results are dropped, and so are private repository file contents unless
+   allowed.
+2. When a run ends it is sealed into a batch. The scrubber removes secrets
+   (CAR's credential detectors plus exact values CAR knows on the machine),
+   personal data and machine identities.
+3. A second pass runs the detectors again. A record that still trips one is
+   dropped, not sent, and counted in the batch's scrub report.
+4. Batches are uploaded to Parslee over HTTPS, signed with the device's key,
+   at most 50 MB a day. Records carry no account id, name or email; Parslee
+   attaches a pseudonymous contributor id on its side.
+
+Recording never creates CAR's state folder. A `car` command run before CAR
+has a state folder (`CAR_HOME`, else `~/.car`) records nothing; the daemon and
+the commands that set CAR up create it.
+
+## See exactly what would be sent
+
+```bash
+car telemetry show            # batches waiting to be sent
+car telemetry show <batch-id> # the exact bytes of one batch
+car telemetry show --sent     # batches already sent (kept here 30 days)
+```
+
+## Delete and export
+
+```bash
+car telemetry delete <experience-id>   # one run, here and in Parslee
+car telemetry delete --all             # everything, here and in Parslee
+car telemetry delete --all --local-only
+car telemetry export --out mine.json   # everything Parslee holds from you
+car telemetry stats                    # what you have contributed
+```
+
+Parslee keeps scrubbed records for up to 5 years, or until you delete them or
+close your account. Deleting removes records from the store and from every
+future training run. Data already used to train published model weights
+cannot be removed from those weights.
+
+## Organizations
+
+Work done in an organization's work context follows the organization's
+policy, set by its admin in Parslee: off, structure only, structure and
+conversation, or all three tiers. **Until the admin sets a policy, nothing is
+collected from that organization's work.** Personal work on the same machine
+follows your own setting.
+
+## Projects
+
+A project's `.car/telemetry.toml` can lower collection, or allow repository
+content for a repository you own:
+
+```toml
+enabled = false                    # nothing from this project
+tier_max = "structure"             # or lower the tier
+share_repository_content = true    # allow file contents of a private repository
+```
+
+A project file cannot turn collection on when you turned it off. A file that
+does not parse turns collection off for the project.
+
+`car telemetry check-repo` asks the forge (GitHub or GitLab), without
+credentials, whether the current repository is public, and caches the answer.
+CAR never treats a repository as public without that check.
+
+## Outcomes that arrive later
+
+A run links the commit and branch it leaves behind, and its own ids, in an
+index that never leaves this machine. When something learns how the work
+turned out after the run ended, it attaches the outcome by one of those keys,
+and the outcome is sent as a follow-up to that run:
+
+```bash
+car telemetry outcome commit:<sha> --source pull_request --passed true --producer github
+car telemetry outcome branch:github.com/acme/app#fix/parser --source ci --passed false
+car telemetry outcome id:coder_session=<id> --source approval --passed true
+```
+
+CAR attaches these on its own:
+
+- merging a coder session (its acceptance);
+- a pull request on the work board that GitHub reports merged or closed,
+  joined by the item's pull request, branch, commits and runs;
+- the CI checks GitHub reports on that pull request's head commit when it
+  settles (`ci`, failed when any check failed, passed when every check
+  finished green), joined by the head commit and the same keys;
+- a board item marked done;
+- a swarm acceptance, joined by the commits and artifacts it names;
+- a collaboration goal check, with whether a recorded run grounded it;
+- a ledger grade (good, wrong or undo) on an action a run took.
+
+Board overlaps and refused claims are recorded as coordination events. Inside
+a run they belong to that run. A session with no CAR run, such as a coding
+assistant outside CAR writing to the board, gets a short `external_harness`
+episode for each event, tied to its session and the board item, so later
+outcomes reach it; on an organization's board this needs the admin's policy
+like any other organization work. A private
+repository's branch names are hashed in what is sent; only a public
+open-source repository's are sent as written. Runs are kept here for 30 days
+after their last batch was sent, so an outcome must arrive within that time.
+
+## Rate a run
+
+```bash
+car telemetry rate last up
+car telemetry rate <experience-id> down --reason wrong --reason slow
+```
+
+Ratings are the most useful signal you can give: they tell training which
+runs to learn from.
+
+## What participants get back
+
+Participants pay a lower Parslee markup on `parslee/*` routes (10% over
+provider list cost instead of 25%), as Parslee publishes per caller. CAR
+prices those routes from Parslee's published rate for your plan. Turning
+telemetry off ends the discount at the start of the next billing period.
+
+## Coding deliveries in Compare agents
+
+When collection is enabled, eligible coding sessions also produce a structural summary. Organization work requires an explicit telemetry policy allowing at least structure. The summary includes a hashed session key and account binding, work context, executed harness, start and end times, delivery outcome and any measured incremental charges and their source. It omits prompts, checkout details, code, patches, tool output and raw receipts. The usual signed batch, deletion and export controls apply. This does not change collection for other episodes.
+
+The signed-in account can read up to 4,096 recent deliveries over 90 days. Across CAR displays only harness totals from at least ten contributors, capped at 100 sessions per contributor per harness. Dollar and pool averages each require ten contributors with complete receipts in that unit. Shared statistics can take 15 minutes to refresh. These observations describe different work and do not establish a controlled benchmark.
+
+### Automatic coding history
+
+Each running daemon checks the last 90 days on its own device during hourly telemetry sync, starting ten minutes after launch. It needs access to Parslee. Your other computers can be offline. The daemon checks the original login, organization policy and project settings before sending a structural summary. It skips missing projects, unbound sessions and ambiguous identities. Turning collection off or deleting all telemetry prevents this device from importing earlier history again.
+
+CAR Coder and external engines launched through CAR use the same delivery criteria and cost receipts as live runs. For separately enrolled assistants, CAR matches retained work-pattern usage and hook records to the harness conversation and its local identity. For missing Codex and Claude Code entries it can also read local conversation files with matching IDs and working directories, up to 128 MiB per pass. Usage summaries contain counts and times after an hour of inactivity. They supply neither a delivery verdict nor a price. The importer excludes prompts, code, raw session IDs, filenames, account balances and list-price estimates. A missing charge stays unknown.
+
+A retry uses the same signed batch. The daemon confirms a batch against the receiving account's receipt before marking it sent. Deferred history stays local until that account, project and organization permit sharing and the backend supports coding history.
+
+{% endraw %}

@@ -497,6 +497,11 @@
           "readme": true
         },
         {
+          "name": "car-experience",
+          "description": "Execution-experience records for Common Agent Runtime: the car.experience/1 schema, run scopes, the local store, the on-device privacy scrubber, the upload outbox and the telemetry setting",
+          "readme": true
+        },
+        {
           "name": "car-feedback-core",
           "description": "Diagnostic bundle collection and redaction for CAR's in-app feedback system — daemon-free leaf crate",
           "readme": true
@@ -910,7 +915,7 @@
     },
     {
       "path": "auth accounts",
-      "description": "List all stored Parslee logins (active marked)"
+      "description": "List all stored Parslee logins (active marked, and any that must sign in again)"
     },
     {
       "path": "auth default-org",
@@ -922,11 +927,11 @@
     },
     {
       "path": "auth logout",
-      "description": "Remove stored account tokens from the OS keychain"
+      "description": "Sign out of Parslee: every login, or one with `--account`. Revokes the refresh tokens and device keys at Parslee and removes the stored tokens"
     },
     {
       "path": "auth orgs",
-      "description": "List the organizations the signed-in account belongs to (active marked). With `--all`, every org every signed-in login holds (default marked)"
+      "description": "List the organizations the active login belongs to (active marked). With `--all`, every org every signed-in login holds (default marked)"
     },
     {
       "path": "auth resolve",
@@ -934,7 +939,7 @@
     },
     {
       "path": "auth status",
-      "description": "Show whether CAR has a usable Parslee account token"
+      "description": "Show who is signed in to Parslee on this CAR: the active login, its organization, any login that must sign in again, and the default org. Read from the running daemon when one answers, else from the same credential record"
     },
     {
       "path": "auth switch-account",
@@ -942,7 +947,7 @@
     },
     {
       "path": "auth switch-org",
-      "description": "Switch the account's active organization by id (e.g. `org_parslee`)"
+      "description": "Switch a login's active organization by id (e.g. `org_parslee`). The default org and already-running sessions are not changed"
     },
     {
       "path": "auth token",
@@ -1006,7 +1011,7 @@
     },
     {
       "path": "beads index",
-      "description": "Enroll repositories and designate Grace's root-agent identity"
+      "description": "Enroll repositories and designate the root agent"
     },
     {
       "path": "beads list",
@@ -1453,6 +1458,18 @@
       "description": "Run one coding goal across the fleet: decompose it, place the independent subtasks on the instances that have this repository, and gate the reassembly **here**"
     },
     {
+      "path": "fleet server",
+      "description": "Run this machine as a fleet server its Parslee organization owns, which every member of the org can send `car fleet test` jobs to"
+    },
+    {
+      "path": "fleet server enroll",
+      "description": "Enroll this machine as a fleet server its Parslee organization owns, with the one-time code an org Owner or Admin created for it. Restart the daemon afterwards to run as the server"
+    },
+    {
+      "path": "fleet server status",
+      "description": "This machine's enrollment, session and certificate expiry, and the org policy in force"
+    },
+    {
       "path": "fleet sessions",
       "description": "Every supervised session on this machine and on every other device signed in to your Parslee account"
     },
@@ -1511,6 +1528,10 @@
     {
       "path": "harness set",
       "description": "Set one harness's CAR preferences (`key=value`, repeatable). Keys: `car_integration`, `policy` (off, normal, strict), `briefings`, `update_plugin`. Needs the daemon: it writes this machine's file and publishes the change so your other machines converge"
+    },
+    {
+      "path": "harness share-permissions",
+      "description": "Manage automatic personal permission sync. Local overrides survive"
     },
     {
       "path": "heal",
@@ -2505,6 +2526,10 @@
       "description": "Multi-device sync through Parslee"
     },
     {
+      "path": "sync actions",
+      "description": "Read the personal supervised action history for one session as JSON"
+    },
+    {
       "path": "sync approve",
       "description": "Give this device's sync key to the device showing `code` (run `car sync join` there). With no code, list the devices asking to join"
     },
@@ -2535,6 +2560,54 @@
     {
       "path": "tail-log",
       "description": "Tail the most recent stdout/stderr lines captured from a supervised agent (Parslee-ai/car#231 §5.2). Calls the daemon's `agents.tail_log`. Closes the DX gap where the daemon captured logs to `~/.car/logs/` (`%USERPROFILE%\\.car\\logs\\` on Windows) but offered no CLI surface to read them. Long alias: `logs`"
+    },
+    {
+      "path": "telemetry",
+      "description": "Execution-data collection: see what is collected and what would be sent, turn it off or on, delete or export it, and rate runs"
+    },
+    {
+      "path": "telemetry check-repo",
+      "description": "Check whether a repository is public, so its file contents may be collected when it also carries an open-source licence"
+    },
+    {
+      "path": "telemetry delete",
+      "description": "Delete collected data: one run, or everything. Deletes from Parslee too unless --local-only"
+    },
+    {
+      "path": "telemetry export",
+      "description": "Download everything Parslee holds from you"
+    },
+    {
+      "path": "telemetry off",
+      "description": "Turn collection off on every device and delete what this machine has not sent. Use `car telemetry delete --all` to delete what was sent"
+    },
+    {
+      "path": "telemetry on",
+      "description": "Turn collection on. It is on by default"
+    },
+    {
+      "path": "telemetry outcome",
+      "description": "Attach an outcome that arrived after its runs ended (a merge, a CI result, a swarm acceptance) to every run linked to a key"
+    },
+    {
+      "path": "telemetry rate",
+      "description": "Rate a run: up or down, with optional reasons (wrong, unsafe, slow, unfinished, great)"
+    },
+    {
+      "path": "telemetry show",
+      "description": "List the batches waiting to be sent, or print one batch's exact bytes: what you see is what would be uploaded"
+    },
+    {
+      "path": "telemetry stats",
+      "description": "What you have contributed, on this machine and in Parslee"
+    },
+    {
+      "path": "telemetry status",
+      "description": "Show whether collection is on, the highest tier, where the setting came from, and what is queued on this machine"
+    },
+    {
+      "path": "telemetry sync",
+      "description": "Sync the setting with Parslee and upload queued batches now"
     },
     {
       "path": "tools",
@@ -3482,16 +3555,6 @@
       "namespace": "auth",
       "methods": [
         {
-          "method": "auth.accounts",
-          "documented": true,
-          "role": "host"
-        },
-        {
-          "method": "auth.authority_hint",
-          "documented": true,
-          "role": "host"
-        },
-        {
           "method": "auth.complete",
           "documented": true,
           "role": "host"
@@ -3507,22 +3570,17 @@
           "role": "host"
         },
         {
-          "method": "auth.default_context.get",
-          "documented": true,
-          "role": "host"
-        },
-        {
           "method": "auth.default_context.set",
           "documented": true,
           "role": "host"
         },
         {
-          "method": "auth.logout",
+          "method": "auth.local_only.set",
           "documented": true,
           "role": "host"
         },
         {
-          "method": "auth.organizations",
+          "method": "auth.logout",
           "documented": true,
           "role": "host"
         },
@@ -3547,7 +3605,7 @@
           "role": "host"
         },
         {
-          "method": "auth.status",
+          "method": "auth.store.retry",
           "documented": true,
           "role": "host"
         },
@@ -4520,6 +4578,11 @@
           "method": "conversation.open",
           "documented": true,
           "role": "agent"
+        },
+        {
+          "method": "conversation.withdraw_notice",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
@@ -4795,6 +4858,11 @@
           "method": "fleet.inventory",
           "documented": true,
           "role": "operator_only"
+        },
+        {
+          "method": "fleet.models.pull",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "fleet.session.control",
@@ -6892,6 +6960,11 @@
           "role": "agent"
         },
         {
+          "method": "sync.assistant_action.list",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "sync.assistant_action.put",
           "documented": true,
           "role": "agent"
@@ -7050,6 +7123,56 @@
           "method": "tasks/resubscribe",
           "documented": true,
           "role": "operator"
+        }
+      ]
+    },
+    {
+      "namespace": "telemetry",
+      "methods": [
+        {
+          "method": "telemetry.delete",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.export",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.outcome",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.preview",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.rate",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.set",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.stats",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.status",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "telemetry.sync",
+          "documented": true,
+          "role": "operator_only"
         }
       ]
     },

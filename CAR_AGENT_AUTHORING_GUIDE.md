@@ -659,7 +659,7 @@ Practically, this changes four things for an author:
 |---------|-----------------------------|
 | **Install** | You install both a *binding* (or the host app) **and** a *server* — or you let CAR Host.app embed and supervise the server for you. |
 | **Connection** | The binding finds the daemon via `CAR_DAEMON_URL` and authenticates with `CAR_AUTH_TOKEN`. |
-| **Auth flow** | Parslee auth/status/inference paths read the authoritative V2 credentials at request time. `auth.switch_org`, `auth.status` and `parslee.auth` refresh `ServerState.parslee_session` for the same login. Restart `car-server` only when the account or authority changes (a session for a different login is refused and the first stays) or Parslee sync initialization must change. |
+| **Auth flow** | Parslee sign-in, the auth snapshot and inference read the authoritative V2 credentials at request time. A sign-in, `auth.switch_account`, `auth.switch_org` and `parslee.auth` move or refresh `ServerState.parslee_session`, one session per held login with an active pointer. No restart is needed when the account or authority changes: the daemon follows the newly active login. |
 | **Which methods exist** | Some methods are **WebSocket-only**. The direct `infer_stream` PyO3 method is an unsupported compatibility stub that always raises, even when a daemon is running. |
 
 So the FFI surface and the WebSocket surface are not identical: the binding exposes the in-process methods plus daemon-routed ones, and the daemon-only ones fail loudly when the server isn't up. The first thing any setup must guarantee is **"is car-server running and am I authenticated to it?"** — every troubleshooting path, cross-host scenario, and FFI-vs-WS divergence traces back to this.
@@ -886,7 +886,7 @@ car auth logout                      # revoke the refresh tokens at Parslee, the
 
 `car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707).
 
-> **Daemon-first consequence:** request-time readers such as `auth.status`, `parslee.auth`, and Parslee inference pick up the new V2 credentials on their next call; `access_token_refreshing` applies the shared `REFRESH_SKEW_SECS` refresh window. `auth.switch_org`, `auth.status` and `parslee.auth` refresh `ServerState.parslee_session` for the same login. Restart `car-server` only when the account or authority changes (a session for a different login is refused and the first stays) or Parslee sync initialization must change.
+> **Daemon-first consequence:** request-time readers such as `parslee.auth` and Parslee inference pick up the new V2 credentials on their next call; `access_token_refreshing` applies the shared `REFRESH_SKEW_SECS` refresh window. The daemon keeps one Parslee session per held login with an active pointer: a sign-in, `auth.switch_account`, `auth.switch_org` and `parslee.auth` move or refresh `ServerState.parslee_session` with no restart, and a sign-out or account removal clears it.
 
 CAR is a pure OAuth client — there is intentionally no consent/org handling. Org membership is carried in the token via Parslee's hosted consent page during the `/connect/authorize` browser hand-off.
 
@@ -897,33 +897,31 @@ The **GUI/daemon** path uses parallel JSON-RPC methods. The trusted in-process G
 | `auth.start` | `{redirect_uri, api_base?, client_id?='parslee-car', provider?}` → `{authorize_url, state, verifier, attempt_id}` after durable reservation. Its response waiter is explicitly bounded at 95 seconds. A typed pre-reservation coordination `-32004` is safe to retry serially; a 95-second waiter timeout is ambiguous and must not overlap another start. |
 | `auth.complete` | `{redirect_uri, code, verifier, attempt_id, api_base?, client_id?}` → `{state:"accepted", attempt_id}` only after the exact attempt is durably claimed and its daemon-owned redemption task is spawned. Accepted confirms a redeeming fence, not successful sign-in. Duplicate, stale, and expired attempts fail before exchange and never return accepted. A stable pre-redemption coordination `-32004` explicitly permits one bounded same-request retry because no claim/code exchange began; every other timeout or transport ambiguity is proof-only and must never replay the code. After a successful exchange, CAR makes at most one additional bounded session check; if both checks fail, proof states that the code was consumed and no credentials were saved. |
 | `auth.completion_status` | `{attempt_id}` → one already-published V2 authoritative `pending`, `complete`, `failed`, or `stale` snapshot. Pending includes `phase` + `expires_at_unix_ms`; failed includes a stable `error_code`, actionable `message`, and `retryable:true` (start a fresh attempt, never replay the code). No legacy migration, refresh, publication barrier, or network call. The daemon-owned operation survives socket loss and may make one terminal publication for an orphaned/expired lease. Bounded coordination/waiter failures are retryable `-32004`; genuine state/store failures remain terminal `-32603`. |
-| `auth.snapshot` | → `{authenticated, active_account_id?}`. No refresh or network call; the first local read may migrate an attributable legacy login into V2. An ambiguous legacy marker degrades to a signed-out snapshot (`authenticated: false`) and the orphan fixed-slot credential is discarded, so a fresh sign-in can proceed. The ID is omitted when the active credential slots cannot be attributed exactly; registry rows never substitute as proof. |
-| `auth.status` | → `{authenticated, session?, generation?}`. `generation` is the durable auth-state generation when the check began (the counter `auth.authority_hint` publishes, not `auth.credential.event`'s read generation); drop an answer older than a `signed_out` hint you already applied |
-| `auth.logout` | → `{ok:true, warnings, generation}` |
+| `auth.snapshot` | → the `AuthSnapshot`: `{generation, store, active_account_id, default_context, local_only, accounts:[{account_id, name?, email?, health, active_org_id, organizations:[{org_id, name?, role?}]}]}`. No refresh, no network call and, when the auth directory is current, no secret-store read. The same value is pushed as the host-only `auth.snapshot.changed` notification on connect and after every change, and returned by every method below that changes sign-in state. |
+| `auth.switch_account` / `auth.switch_org` / `auth.remove_account` / `auth.default_context.set` / `auth.default_context.clear` / `auth.local_only.set` | → `AuthSnapshot` after the change. `switch_org` takes `{org_id, account_id?}`; `remove_account` and `switch_account` take `{account_id}`; `local_only.set` takes `{local_only}`. |
+| `auth.logout` | → `AuthSnapshot` (signed out). Revocation that Parslee could not be asked for is logged by the daemon. |
+| `auth.store.retry` | → `AuthSnapshot`. The one explicit retry after `store` reported `locked`, `denied` or `unreadable`: clears the read cooldown, performs one new physical read and activates the stored login. |
 | `parslee.auth` | → `{authenticated:true, token_type:"Bearer", access_token, authorization_header:"Bearer …", identity}` (auto-refreshes if expiring within 60s; errors with *"run `car auth login`"* if unauthenticated) |
 
 #### Credential authority is demand-driven
 
-Treat presentation and authority as different layers. Passive startup, Home,
-Models, setup, health, and catalog paths use `auth.authority_hint` plus
-environment presence; they do not read the secret store. **Configured means
-only that a non-secret credential hint exists.** It is not an authenticated
-session, must not hydrate an account identity, and must not authorize a
-credential-backed request.
+Treat presentation and authority as different layers. Every surface shows
+what the pushed auth snapshot says: startup, Home, Models, setup, health and
+catalog paths read `auth.snapshot` (or the `auth.snapshot.changed` push) plus
+environment presence, and none of them reads the secret store. The snapshot
+names the held accounts, so it may hydrate an account identity for display,
+but it is not a credential and does not authorize a credential-backed
+request: request-time routing still resolves its own credential.
 
-An explicit **Verify** action calls `auth.status` without retry parameters and
-joins or starts the coordinator's ordinary authoritative read. If that read is
-denied, cancelled, timed out, unreadable, or in cooldown, keep the terminal
-recovery state stable across rerenders and reconnects. Do not poll
-`auth.status`, call it from an appearance hook, or turn a passive hint into an
-automatic verification attempt.
+There is no Verify action. The daemon activates a stored login itself at
+startup and after every sign-in change. If its read of the credential store
+is denied, cancelled, timed out or unreadable, the snapshot's `store` is
+`denied`, `locked` or `unreadable`; keep that recovery state stable across
+rerenders and reconnects, and never poll or retry from an appearance hook.
 
-An explicit **Retry** sends the literal
-`{"retry_keychain_access": true}`. That is the only UI recovery action that
-clears the cooldown and starts one new credential-read generation; repeated
-clicks coalesce with the in-flight generation. Credential-dependent inference
-and other actions that genuinely need authority may also resolve credentials
-at request time.
+An explicit **Retry** calls `auth.store.retry`. That is the only UI recovery
+action that clears the cooldown and starts one new credential-read
+generation.
 
 For release proof, an authorized, capability-negotiated protocol-v4 host may read
 `diagnostics.secret_store_activity`. It returns only process-lifetime aggregate
@@ -1113,13 +1111,12 @@ On the next runtime boot, `identity.md` becomes the agent's **Identity** context
 - **`pip install car-runtime` but `import car_runtime`** — package name uses a hyphen, import name an underscore.
 - **No "latest" wheel URL** — wheel filenames carry the version; substitute it. Tarballs are stable.
 - **Linux aarch64 has no wheel** — use the platform tarball, not pip's direct-wheel route.
-- **Auth/keys not taking effect** — Parslee auth/status/inference and OpenRouter
+- **Auth/keys not taking effect** — Parslee sign-in, the auth snapshot, inference and OpenRouter
   environment, pasted-keychain, and OAuth credentials are resolved at request
-  time. `auth.switch_org`, `auth.status` and `parslee.auth` refresh the Parslee
-  session for the same login. Restart `car-server` only when the account or
-  authority changes (a different login is refused and the first stays), Parslee
-  sync initialization must change, or a provider client explicitly documents
-  boot-time credential caching.
+  time. A sign-in, `auth.switch_account`, `auth.switch_org` and `parslee.auth` move or refresh the Parslee
+  session, one per held login with an active pointer, with no restart. Restart
+  `car-server` only when a provider client explicitly documents boot-time
+  credential caching.
 - **`verify_proposal` before `execute_proposal`**, every time. `verify` returns `{valid, issues}`.
 - **AgentOutput shape is strict** for multi-agent runs: `{name, answer, turns, tool_calls (INTEGER count, not an array), duration_ms, error}` — missing fields break deserialization silently.
 - **`distill_skills` / `evolve_skills` require configured inference** — without a model they hang; bootstrap with hand-coded skills + `ingest_distilled_skills`.
@@ -4750,7 +4747,7 @@ The daemon mints a fresh 32-byte token (43-char base64url) at startup and writes
 
 **Lifecycle-agent identity binding.** Passing `agent_id` to `session.auth` validates against the **per-agent token the supervisor minted at `agents.upsert`** (not the daemon-wide token), binds the connection to that agent identity (a second connection with the same `agent_id` is rejected — single-claim), and attaches a **daemon-owned persistent memgine** keyed on the id, lazy-loaded from `~/.car/memory/agents/<id>.v2.json` (or the legacy `<id>.json` an older daemon wrote) and retained across restarts. SDKs read `CAR_AGENT_ID` / `CAR_AGENT_TOKEN` from env. Memory ops then route through `effective_memgine()`: a bound connection uses the persistent per-agent engine; unbound (browser/host/CLI) connections use the daemon's shared graph, which the MCP endpoint also serves and the daemon saves to `~/.car/memory/daemon-shared.json` after each memory or skill write (car#3225).
 
-There is also a Parslee-backend OAuth2 PKCE flow (shared with the `car auth login parslee` CLI): `auth.start {redirect_uri, ...}` returns a random `attempt_id`; `auth.complete {code, verifier, attempt_id, ...}` stores tokens and returns an attempt-bound credential-generation proof; `auth.completion_status {attempt_id}` reconciles a lost reply without replaying the one-time code; `auth.snapshot` gives a local, non-refreshing baseline; and `auth.status` / `auth.logout` manage the live session. `parslee.auth` bridges local daemon auth to a Parslee bearer token (`{authenticated, token_type:Bearer, access_token, authorization_header, identity}`). OpenRouter uses a separate daemon-owned flow: `openrouter.auth_start {}` returns `{authority_generation, authorize_url, flow_id, deadline_unix_ms}`, `openrouter.status` returns the same non-secret authority generation, `openrouter.auth_cancel` cancels, and `openrouter.disconnect` removes only OAuth. Every authenticated WebSocket connection receives daemon-wide `openrouter.auth.event` status snapshots. Hosts retain the highest `authority_generation`, reject delayed lower-generation replies/events before flow correlation, and keep exact-flow plus terminal-monotonic checks within one generation. Local contract tests may launch the daemon with `CAR_OPENROUTER_TEST_MODE=1` and set `OPENROUTER_AUTHORIZATION_BASE_URL` plus `OPENROUTER_EXCHANGE_URL`, allowing the unchanged native `openrouter.auth_start {}` action to drive a local OAuth double. Those endpoint environment values are ignored outside explicit test mode.
+There is also a Parslee-backend OAuth2 PKCE flow (shared with the `car auth login parslee` CLI): `auth.start {redirect_uri, ...}` returns a random `attempt_id`; `auth.complete {code, verifier, attempt_id, ...}` stores tokens and returns an attempt-bound credential-generation proof; `auth.completion_status {attempt_id}` reconciles a lost reply without replaying the one-time code; `auth.snapshot` returns the daemon's auth snapshot (also pushed as `auth.snapshot.changed`); and `auth.switch_account` / `auth.switch_org` / `auth.remove_account` / `auth.logout` change the live sign-in state and return the new snapshot. `parslee.auth` bridges local daemon auth to a Parslee bearer token (`{authenticated, token_type:Bearer, access_token, authorization_header, identity}`). OpenRouter uses a separate daemon-owned flow: `openrouter.auth_start {}` returns `{authority_generation, authorize_url, flow_id, deadline_unix_ms}`, `openrouter.status` returns the same non-secret authority generation, `openrouter.auth_cancel` cancels, and `openrouter.disconnect` removes only OAuth. Every authenticated WebSocket connection receives daemon-wide `openrouter.auth.event` status snapshots. Hosts retain the highest `authority_generation`, reject delayed lower-generation replies/events before flow correlation, and keep exact-flow plus terminal-monotonic checks within one generation. Local contract tests may launch the daemon with `CAR_OPENROUTER_TEST_MODE=1` and set `OPENROUTER_AUTHORIZATION_BASE_URL` plus `OPENROUTER_EXCHANGE_URL`, allowing the unchanged native `openrouter.auth_start {}` action to drive a local OAuth double. Those endpoint environment values are ignored outside explicit test mode.
 
 ### The high-risk approval gate
 
@@ -4845,7 +4842,7 @@ All inference RPCs (`infer`, `infer_stream`, `embed`, `classify`, `voice.transcr
 
 The dispatcher exposes 73+ documented methods. The author-relevant core:
 
-**Session / auth** — `session.auth {token, agent_id?}`, `session.init {tools, policies?}`, `session.policy.open` / `session.policy.close`, `tools.register [ToolDefinition]`, `auth.start`/`auth.complete`/`auth.completion_status`/`auth.snapshot`/`auth.status`/`auth.logout`, `parslee.auth`.
+**Session / auth** — `session.auth {token, agent_id?}`, `session.init {tools, policies?}`, `session.policy.open` / `session.policy.close`, `tools.register [ToolDefinition]`, `auth.start`/`auth.complete`/`auth.completion_status`/`auth.snapshot`/`auth.switch_account`/`auth.switch_org`/`auth.remove_account`/`auth.logout`/`auth.default_context.set`/`auth.default_context.clear`/`auth.local_only.set`/`auth.resolve_context`/`auth.store.retry`, `parslee.auth`.
 
 **Execution & verification** — `proposal.submit {proposal, session_id?, scope?}` → `ExecutionResult {final_state, outputs, errors}`; `verify {proposal, initial_state?}` → `{valid, issues:VerifyIssue[], simulated_state}` (pure static analysis — **no `tools.execute` callbacks fire**, 30s timeout); plus the verify family `simulate` / `optimize` / `equivalent`; `replan.set_config {max_replans, delay_ms, verify_before_execute}`; `outcomes.resolve_pending {actionResults:[[traceId,success,confidence,output]]}` → `{recorded}`; `events.count` / `events.stats` / `events.truncate` / `events.clear`.
 
@@ -7127,7 +7124,7 @@ fn cmd_daemon(port: u16) {
 | Command | Flags (defaults) | Effect |
 |---|---|---|
 | `car auth login` | `--api-base https://api.parslee.ai`, `--client-id parslee-car`, `--callback-port 53682`, `--provider <slug>` (omitted for Parslee's chooser, `openai-codex`, or any Parslee OAuth provider slug) | OAuth2+PKCE; validates the fresh session, then atomically publishes the V2 credential state |
-| `car auth status` | `--api-base <url>`, `--json` | Summary of the signed-in account: identity, active org + role, expiry, entitled products. `--json` prints the raw upstream session object (the Parslee API's shape, not a CAR contract) |
+| `car auth status` | `--json`, `--retry-store` | Summary of the signed-in accounts: each held login, its health and organizations, the active account and the default org. `--json` prints the daemon's `AuthSnapshot`. `--retry-store` asks once more for a credential store that was locked, denied or unreadable |
 | `car auth logout` | — | Clears keychain tokens |
 | `car sync enable` | — | Turns on Parslee sync for this machine (host-only `sync.enable_remote`). With a sync passphrase and a Parslee login, a journal whose history is encrypted under the local key stays local, and `sync.status` `local_reason` names this command; CAR never uploads it on its own. Running it moves the machine's `device-id` aside: the local journal stays on disk, but CAR no longer shows or syncs what is in it (knowledge, transcripts, coder conversations), and after a restart Parslee sync starts this machine as a new device. A journal already syncing through Parslee, or an empty one, needs no step (car#4209) |
 | `car sync join` | — | Shows this device's one-time code for joining your personal sync without a passphrase (host-only `sync.join_start` and `sync.join_status`), and starts asking your other devices for the account's sync key. Type the code on a device that already syncs. |
@@ -7161,7 +7158,7 @@ let session = car_auth::fetch_status_with_access(api_base, &token.access_token).
 car_auth::commit_login(api_base, &token, &session, None).await?;
 ```
 
-Gotchas: the Parslee backend must allow the **exact** redirect URI `http://127.0.0.1:<callback-port>/auth/callback`. Request-time auth/status/inference readers observe the newly published V2 record without a daemon restart. `auth.switch_org`, `auth.status` and `parslee.auth` refresh `ServerState.parslee_session` for the same login. Restart `car-server` only when the account or authority changes (a session for a different login is refused and the first stays) or Parslee sync initialization must change.
+Gotchas: the Parslee backend must allow the **exact** redirect URI `http://127.0.0.1:<callback-port>/auth/callback`. Request-time sign-in, snapshot and inference readers observe the newly published V2 record without a daemon restart. A sign-in, `auth.switch_account`, `auth.switch_org` and `parslee.auth` move or refresh `ServerState.parslee_session`, one session per held login with an active pointer. No restart is needed when the account or authority changes: the daemon follows the newly active login.
 
 ### Scaffolding a project: `car init`
 
@@ -8518,7 +8515,7 @@ car-server --a2a-bind <ADDR>
 | memory / skill | `memory.add_fact`, `memory.build_context`, `memory.query`, `skill.ingest` |
 | agents (lifecycle) | `agents.{list,upsert,remove,start,stop,restart,tail_log,health,install}` |
 | agents (external) | `agents.invoke_external`, `agents.list_external`, `agents.chat.event` (streaming, v0.11) |
-| auth | `auth.start`, `auth.complete`, `auth.completion_status`, `auth.snapshot`, `auth.status`, `auth.logout` |
+| auth | `auth.start`, `auth.complete`, `auth.completion_status`, `auth.snapshot`, `auth.switch_account`, `auth.switch_org`, `auth.remove_account`, `auth.logout`, `auth.default_context.set`, `auth.default_context.clear`, `auth.local_only.set`, `auth.store.retry`, `auth.resolve_context` |
 | voice | `voice.dispatch_turn`, `voice.cancel_turn`, `voice.prewarm_turn`, `voice.tts_stream.start/cancel/list` |
 | inference | `inference.register_runner`, `inference.runner.invoke/event/complete/fail` |
 | a2ui | `a2ui.*` (daemon-shared) |

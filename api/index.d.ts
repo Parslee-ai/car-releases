@@ -2224,6 +2224,33 @@ export class CarRuntime {
   /** Generated daemon wrapper for `tasks/resubscribe` (operator). */
   tasksResubscribe(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `telemetry.delete` (operator_only). */
+  telemetryDelete(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.export` (operator_only). */
+  telemetryExport(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.outcome` (operator_only). */
+  telemetryOutcome(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.preview` (operator_only). */
+  telemetryPreview(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.rate` (operator_only). */
+  telemetryRate(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.set` (operator_only). */
+  telemetrySet(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.stats` (operator_only). */
+  telemetryStats(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.status` (operator_only). */
+  telemetryStatus(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `telemetry.sync` (operator_only). */
+  telemetrySync(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `tools.cancel` (operator). */
   toolsCancel(paramsJson: string): Promise<string>;
 
@@ -5356,12 +5383,6 @@ export class HostClient {
   /** Generated host wrapper for `audit.export`. */
   auditExport(paramsJson: string): Promise<string>;
 
-  /** Generated host wrapper for `auth.accounts`. */
-  authAccounts(paramsJson: string): Promise<string>;
-
-  /** Generated host wrapper for `auth.authority_hint`. */
-  authAuthorityHint(paramsJson: string): Promise<string>;
-
   /** Generated host wrapper for `auth.complete`. */
   authComplete(paramsJson: string): Promise<string>;
 
@@ -5371,17 +5392,14 @@ export class HostClient {
   /** Generated host wrapper for `auth.default_context.clear`. */
   authDefaultContextClear(paramsJson: string): Promise<string>;
 
-  /** Generated host wrapper for `auth.default_context.get`. */
-  authDefaultContextGet(paramsJson: string): Promise<string>;
-
   /** Generated host wrapper for `auth.default_context.set`. */
   authDefaultContextSet(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `auth.local_only.set`. */
+  authLocalOnlySet(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `auth.logout`. */
   authLogout(paramsJson: string): Promise<string>;
-
-  /** Generated host wrapper for `auth.organizations`. */
-  authOrganizations(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `auth.remove_account`. */
   authRemoveAccount(paramsJson: string): Promise<string>;
@@ -5395,8 +5413,8 @@ export class HostClient {
   /** Generated host wrapper for `auth.start`. */
   authStart(paramsJson: string): Promise<string>;
 
-  /** Generated host wrapper for `auth.status`. */
-  authStatus(paramsJson: string): Promise<string>;
+  /** Generated host wrapper for `auth.store.retry`. */
+  authStoreRetry(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `auth.switch_account`. */
   authSwitchAccount(paramsJson: string): Promise<string>;
@@ -5485,6 +5503,9 @@ export class HostClient {
   /** Generated host wrapper for `conversation.list`. */
   conversationList(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `conversation.withdraw_notice`. */
+  conversationWithdrawNotice(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `credentials.issue`. */
   credentialsIssue(paramsJson: string): Promise<string>;
 
@@ -5529,6 +5550,9 @@ export class HostClient {
 
   /** Generated host wrapper for `fleet.inference.run`. */
   fleetInferenceRun(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `fleet.models.pull`. */
+  fleetModelsPull(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `fleet.session.control`. */
   fleetSessionControl(paramsJson: string): Promise<string>;
@@ -5802,6 +5826,9 @@ export class HostClient {
 
   /** Generated host wrapper for `sync.approve_join`. */
   syncApproveJoin(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `sync.assistant_action.list`. */
+  syncAssistantActionList(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `sync.chat_model.set`. */
   syncChatModelSet(paramsJson: string): Promise<string>;

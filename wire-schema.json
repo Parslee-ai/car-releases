@@ -356,12 +356,10 @@
         "agents.list",
         "agents.message.pending",
         "assistant.identity.get",
-        "auth.authority_hint",
         "auth.default_context.clear",
-        "auth.default_context.get",
         "auth.logout",
-        "auth.organizations",
         "auth.snapshot",
+        "auth.store.retry",
         "browser.close",
         "browser.handoff",
         "calendar.list",
@@ -410,7 +408,6 @@
         "outcomes.scoreboard",
         "parslee.auth",
         "parslee.capabilities",
-        "parslee.inference_usage",
         "permission.get_tier",
         "permissions.domains",
         "photos.albums",
@@ -446,7 +443,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 733,
+      "total": 742,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -528,14 +525,13 @@
           "agents.upsert",
           "agents.wait",
           "assistant.identity.set",
-          "auth.accounts",
           "auth.complete",
           "auth.completion_status",
           "auth.default_context.set",
+          "auth.local_only.set",
           "auth.remove_account",
           "auth.resolve_context",
           "auth.start",
-          "auth.status",
           "auth.switch_account",
           "auth.switch_org",
           "automation.run_applescript",
@@ -700,6 +696,7 @@
           "conversation.get",
           "conversation.list",
           "conversation.open",
+          "conversation.withdraw_notice",
           "declagents.get",
           "declagents.runs",
           "detokenize",
@@ -713,6 +710,7 @@
           "fleet.composite",
           "fleet.inference.recover",
           "fleet.inference.run",
+          "fleet.models.pull",
           "fleet.session.control",
           "fleet.session.log",
           "fleet.sessions",
@@ -868,6 +866,7 @@
           "openrouter.auth_cancel",
           "openrouter.auth_start",
           "openrouter.status",
+          "parslee.inference_usage",
           "parslee.m365.generate_document",
           "peers.cert_conflict_clear",
           "peers.cert_status",
@@ -942,6 +941,7 @@
           "sync.append",
           "sync.approve_join",
           "sync.assistant_action.get",
+          "sync.assistant_action.list",
           "sync.assistant_action.put",
           "sync.assistant_checkpoint.get",
           "sync.assistant_checkpoint.put",
@@ -966,6 +966,15 @@
           "tasks/pushNotificationConfig/list",
           "tasks/pushNotificationConfig/set",
           "tasks/resubscribe",
+          "telemetry.delete",
+          "telemetry.export",
+          "telemetry.outcome",
+          "telemetry.preview",
+          "telemetry.rate",
+          "telemetry.set",
+          "telemetry.stats",
+          "telemetry.status",
+          "telemetry.sync",
           "tokenize",
           "tools.cancel",
           "tools.poll",
@@ -1008,7 +1017,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 733,
+      "total": 742,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1087,20 +1096,17 @@
         "assistant.identity.set",
         "assistants.invoke",
         "audit.export",
-        "auth.accounts",
-        "auth.authority_hint",
         "auth.complete",
         "auth.completion_status",
         "auth.default_context.clear",
-        "auth.default_context.get",
         "auth.default_context.set",
+        "auth.local_only.set",
         "auth.logout",
-        "auth.organizations",
         "auth.remove_account",
         "auth.resolve_context",
         "auth.snapshot",
         "auth.start",
-        "auth.status",
+        "auth.store.retry",
         "auth.switch_account",
         "auth.switch_org",
         "automation.run_applescript",
@@ -1277,6 +1283,7 @@
         "conversation.get",
         "conversation.list",
         "conversation.open",
+        "conversation.withdraw_notice",
         "credentials.issue",
         "credentials.list",
         "credentials.refusals",
@@ -1325,6 +1332,7 @@
         "fleet.inference.recover",
         "fleet.inference.run",
         "fleet.inventory",
+        "fleet.models.pull",
         "fleet.session.control",
         "fleet.session.log",
         "fleet.sessions",
@@ -1650,6 +1658,7 @@
         "sync.append",
         "sync.approve_join",
         "sync.assistant_action.get",
+        "sync.assistant_action.list",
         "sync.assistant_action.put",
         "sync.assistant_checkpoint.get",
         "sync.assistant_checkpoint.put",
@@ -1682,6 +1691,15 @@
         "tasks/pushNotificationConfig/list",
         "tasks/pushNotificationConfig/set",
         "tasks/resubscribe",
+        "telemetry.delete",
+        "telemetry.export",
+        "telemetry.outcome",
+        "telemetry.preview",
+        "telemetry.rate",
+        "telemetry.set",
+        "telemetry.stats",
+        "telemetry.status",
+        "telemetry.sync",
         "tokenize",
         "transcribe",
         "ui.sign_in",
@@ -4914,6 +4932,31 @@
         "ParsleeSettlement": {
           "description": "Settlement evidence for one call through Parslee's managed inference gateway.",
           "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "charge_micros": {
+                  "format": "uint64",
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "debited_usd"
+                  ],
+                  "type": "string"
+                },
+                "usage_estimated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "charge_micros",
+                "state",
+                "usage_estimated"
+              ],
+              "type": "object"
+            },
             {
               "additionalProperties": false,
               "properties": {

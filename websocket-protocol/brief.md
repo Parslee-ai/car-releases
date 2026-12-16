@@ -99,6 +99,6 @@ Codex launcher accepts that session response. Missing or stale compiler output
 for a mind is still refused before launch. Node/Python use generated HostClient
 `briefCompile` / `brief_compile` and `briefRead` / `brief_read` JSON wrappers.
 
-The live two-Mac writer trace and Grace's own recipe remain unproven here.
+The live two-Mac writer trace remains unverified here.
 
 {% endraw %}
