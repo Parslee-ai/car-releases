@@ -4758,10 +4758,14 @@ automation.run_applescript
 automation.shortcuts.run
 messages.send
 mail.send
+mail.move
+mail.categorize
+mail.mark
+mail.delete_draft
 vision.ocr
 ```
 
-Before dispatch, `gate_high_risk_method` creates an approval (via `host.create_approval`), broadcasts an `approval.requested` host event, and **parks up to 60s** for the user to call `host.resolve_approval`. On deny or timeout the caller receives `-32003` and the loop continues (no connection close). This gate is **WS-only** — in-process FFI consumers skip it entirely. Disable with `--no-approvals` / `CAR_NO_APPROVALS=true` (`ApprovalGate::disabled()`).
+Before dispatch, the approval gate creates an approval (via `host.create_approval`), broadcasts an `approval.requested` host event, and **parks up to 60s** for the user to call `host.resolve_approval`. On deny or timeout the caller receives `-32003` and the connection stays open. While a request waits, the same connection keeps answering its other requests (up to 32 queued gated calls per connection; excess calls receive `-32003` immediately rather than blocking); an approved request passes the connection's admission checks again before it runs, and one whose connection closed never runs (car#12090, car#12162). This gate is **WS-only** — in-process FFI consumers skip it entirely. Disable with `--no-approvals` / `CAR_NO_APPROVALS=true` (`ApprovalGate::disabled()`).
 
 > This is one of four distinct safety layers an author composes: **capabilities** (allow-list what an agent CAN touch), **policies** (deny rules per action, registered via `policy.register`), **inspectors** (hot-path dispatch-time guardrails), and **this approval gate** (high-risk OS actions park until a human approves). Deny wins; the first deny short-circuits.
 
@@ -7131,7 +7135,7 @@ fn cmd_daemon(port: u16) {
 | `car sync approve` | `[code]`, `--device <id>` | With a code, gives this device's sync key to the device showing it (host-only `sync.approve_join`); with none, lists the devices asking to join. |
 | `car sync decline` | `<device>` | Drops a device's pending request to join without answering it (host-only `sync.decline_join`). |
 | `car sync devices` | — | Lists the devices that sync your account, as they announce themselves inside the encrypted stream (host-only `sync.devices`). |
-| `car sync remove` | `<device>` | Removes a device from your sync (host-only `sync.remove_device`). Your other devices then move to a new sync key on their own, so the removed device cannot read what they write next. |
+| `car sync remove` | `<device>` | Removes a device from this login’s sync (host-only `sync.remove_device`). Your remaining devices move to a new key. If another Parslee login on this Mac still lists the device, CAR names that login so you can remove it there too or sign that login out. If the check times out, CAR asks you to check your other logins. |
 
 ```rust
 // parslee_login: loopback OAuth+PKCE

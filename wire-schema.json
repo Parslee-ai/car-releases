@@ -58,16 +58,22 @@
       "rpc.mail.accounts.result",
       "rpc.mail.categorize.params",
       "rpc.mail.categorize.result",
+      "rpc.mail.delete_draft.params",
+      "rpc.mail.delete_draft.result",
       "rpc.mail.inbox.params",
       "rpc.mail.inbox.result",
       "rpc.mail.mailboxes.params",
       "rpc.mail.mailboxes.result",
+      "rpc.mail.mark.params",
+      "rpc.mail.mark.result",
       "rpc.mail.message_body.params",
       "rpc.mail.message_body.result",
       "rpc.mail.messages.params",
       "rpc.mail.messages.result",
       "rpc.mail.move.params",
       "rpc.mail.move.result",
+      "rpc.mail.save_attachments.params",
+      "rpc.mail.save_attachments.result",
       "rpc.mail.send.params",
       "rpc.mail.send.result",
       "rpc.meeting.get.params",
@@ -281,11 +287,14 @@
         "ledger.grade_note",
         "ledger.undo_report",
         "mail.categorize",
+        "mail.delete_draft",
         "mail.inbox",
         "mail.mailboxes",
+        "mail.mark",
         "mail.message_body",
         "mail.messages",
         "mail.move",
+        "mail.save_attachments",
         "mail.send",
         "meeting.get",
         "meeting.list",
@@ -443,7 +452,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 742,
+      "total": 747,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -653,10 +662,12 @@
           "collab.list",
           "collab.message",
           "collab.portfolio",
+          "collab.pr_asks",
           "collab.presence",
           "collab.read",
           "collab.remove",
           "collab.rename",
+          "collab.reopen",
           "collab.set_manifesto",
           "collab.set_purpose",
           "collab.start",
@@ -995,11 +1006,14 @@
         "infer",
         "mail.accounts",
         "mail.categorize",
+        "mail.delete_draft",
         "mail.inbox",
         "mail.mailboxes",
+        "mail.mark",
         "mail.message_body",
         "mail.messages",
         "mail.move",
+        "mail.save_attachments",
         "mail.send",
         "messages.read",
         "models.catalog_snapshot",
@@ -1017,7 +1031,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 742,
+      "total": 747,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1235,10 +1249,12 @@
         "collab.list",
         "collab.message",
         "collab.portfolio",
+        "collab.pr_asks",
         "collab.presence",
         "collab.read",
         "collab.remove",
         "collab.rename",
+        "collab.reopen",
         "collab.set_manifesto",
         "collab.set_purpose",
         "collab.start",
@@ -5603,6 +5619,54 @@
       "title": "CategorizeResult",
       "type": "object"
     },
+    "rpc.mail.delete_draft.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`mail.delete_draft` params: the `draft_id` `mail.send` returned for a draft.",
+      "properties": {
+        "draft_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "draft_id"
+      ],
+      "title": "MailDeleteDraftParams",
+      "type": "object"
+    },
+    "rpc.mail.delete_draft.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "description": "The outcome of [`delete_draft`].",
+      "properties": {
+        "available": {
+          "description": "True if the backend returned real data.",
+          "type": "boolean"
+        },
+        "backend": {
+          "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
+          "type": "string"
+        },
+        "deleted": {
+          "description": "`true` once the draft is out of Drafts. It is in the account's Trash or Deleted Items, where a person can still find it.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "backend",
+        "reason",
+        "deleted"
+      ],
+      "title": "DeleteDraftResult",
+      "type": "object"
+    },
     "rpc.mail.inbox.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "description": "`mail.inbox` and `mail.mailboxes` params: the accounts to read, every account when empty.",
@@ -5801,6 +5865,82 @@
       "title": "MailboxListing",
       "type": "object"
     },
+    "rpc.mail.mark.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`mail.mark` params: the `id` from a `mail.messages` row and the marks to set. A mark left out is not touched; at least one is needed.",
+      "properties": {
+        "flagged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "message_id": {
+          "type": "string"
+        },
+        "read": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "MailMarkParams",
+      "type": "object"
+    },
+    "rpc.mail.mark.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "description": "The outcome of [`mark_message`].",
+      "properties": {
+        "available": {
+          "description": "True if the backend returned real data.",
+          "type": "boolean"
+        },
+        "backend": {
+          "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
+          "type": "string"
+        },
+        "flagged": {
+          "description": "Whether the message is flagged afterwards.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "marked": {
+          "description": "`true` once the message carries every mark asked for.",
+          "type": "boolean"
+        },
+        "read": {
+          "description": "Whether the message is marked read afterwards.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "available",
+        "backend",
+        "reason",
+        "marked",
+        "read",
+        "flagged"
+      ],
+      "title": "MarkResult",
+      "type": "object"
+    },
     "rpc.mail.message_body.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "description": "`mail.message_body` params: the `id` from a `mail.messages` row.",
@@ -5818,6 +5958,90 @@
     "rpc.mail.message_body.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
+      "definitions": {
+        "SenderAuth": {
+          "additionalProperties": false,
+          "description": "Sender authentication for one message, carried on every [`super::MessageSummary`] and [`super::MessageBodyResult`].",
+          "properties": {
+            "authserv": {
+              "description": "The authserv-id of the stamp the verdict was read from (`mx.google.com`, `mx.microsoft.com`); `null` when no trusted stamp was found, or the message lacks Exchange's marks for outside mail.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dmarc": {
+              "description": "The `dmarc=` result in that stamp (`pass`, `fail`, `none`, `other`, ...); `null` when `authserv` is, or the stamp carries no DMARC result.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "header_from": {
+              "description": "The domain that stamp's DMARC check was about (`header.from`); `null` when `authserv` is, or the stamp names none. On a `pass` it is the domain of `from_address` or a parent domain of it, because a receiver may report the organizational domain.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "description": "A short explanation of the verdict, written by CAR.",
+              "type": "string"
+            },
+            "rules": {
+              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 2: before that, in builds that did not send this field, verdicts could be forged.",
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "verdict": {
+              "$ref": "#/definitions/SenderAuthVerdict"
+            }
+          },
+          "required": [
+            "verdict",
+            "authserv",
+            "dmarc",
+            "header_from",
+            "reason",
+            "rules"
+          ],
+          "type": "object"
+        },
+        "SenderAuthVerdict": {
+          "description": "The verdict on one message's sender.",
+          "oneOf": [
+            {
+              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows DMARC passed. On Exchange Online `compauth=pass` also counts where `dmarc` is `none` or `bestguesspass`. It does not say who wrote the message or that it is safe.",
+              "enum": [
+                "pass"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The receiving server checked the sender and its own stamp shows no pass.",
+              "enum": [
+                "fail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Reserved, and never returned under rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
+              "enum": [
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No usable evidence either way; `reason` says why. It is not a failed check, so do not show it as a warning, and it is not a verified sender.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
         "available": {
@@ -5838,12 +6062,55 @@
           "description": "`\"text\"` or `\"html\"`.",
           "type": "string"
         },
+        "from_address": {
+          "description": "As [`MessageSummary::from_address`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "description": "Echo of the requested id, so a caller fetching several bodies can correlate replies without tracking call order.",
           "type": "string"
         },
+        "mailbox": {
+          "description": "The mailbox the message was read from, as [`MessageSummary::mailbox`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_text": {
+          "description": "The part of a text body above the earlier mail it quotes (see [`text_above_quote`]). Omitted when no quoted mail is recognised, so read [`Self::body`] then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "reason": {
           "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sender": {
+          "description": "The message's sender, as [`MessageSummary::sender`]; `None` when the backend did not return it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sender_auth": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SenderAuth"
+            }
+          ],
+          "description": "As [`MessageSummary::sender_auth`], so a caller can judge the body without listing the message again."
+        },
+        "subject": {
+          "description": "The message's subject; `None` when the backend did not return it.",
           "type": [
             "string",
             "null"
@@ -5861,13 +6128,83 @@
         "id",
         "content_type",
         "body",
-        "truncated"
+        "truncated",
+        "sender",
+        "subject",
+        "mailbox",
+        "from_address",
+        "sender_auth"
       ],
       "title": "MessageBodyResult",
       "type": "object"
     },
     "rpc.mail.messages.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "MessageSearch": {
+          "additionalProperties": false,
+          "description": "Conditions a message must meet, all of them, to be listed. Every match is a substring and ignores ASCII case.\n\nOn macOS this reads Mail's Envelope Index, so a mailbox the index does not hold is named in [`super::MessageListing::unresolved`] instead of being read without the conditions. Microsoft Graph refuses a query that has any.",
+          "properties": {
+            "attachment": {
+              "description": "Matches the file name of an attachment.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "from": {
+              "description": "Matches the sender's address or display name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "has_attachment": {
+              "description": "`true` keeps messages with an attachment, `false` those without. Mail counts an image inside a signature as an attachment.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "subject": {
+              "description": "Matches the subject, without its `Re:` or `Fwd:` prefix.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "Matches the subject or the message's text. The text comes from the copies Mail keeps on disk, read newest first until the page is full or the time bound is reached; [`super::MessageListing::search_incomplete`] says when some text was not searched.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "thread_of": {
+              "description": "Keeps the conversation the message with this id belongs to, as Mail groups it. Use [`super::MessageQuery::all_mailboxes`] to include the replies filed in Sent.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "to": {
+              "description": "Matches the address or display name of any To, CC or BCC recipient.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unread": {
+              "description": "`true` keeps unread messages, `false` read ones.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
       "description": "Which messages to read.\n\nEvery field has a default, and the defaults reproduce the pre-existing INBOX-only behaviour: `mailbox: None` means [`DEFAULT_MAILBOX`], so a caller that sends `{}` reads exactly what it read before this query existed.",
       "properties": {
         "account_ids": {
@@ -5910,6 +6247,14 @@
           "description": "Preserve distinct physical message copies that share an RFC `Message-ID` within the same account during [`Self::all_mailboxes`] reads instead of collapsing them to one row. Defaults to `false`.",
           "type": "boolean"
         },
+        "search": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MessageSearch"
+            }
+          ],
+          "description": "Conditions a message must meet besides the mailbox and time window."
+        },
         "shared_mailbox": {
           "description": "Read a shared mailbox the signed-in Microsoft 365 account has delegated access to, by its address, instead of that account's own. Microsoft Graph only: macOS refuses it, because Mail sees a delegated mailbox only as another account (read that by its account id).",
           "type": [
@@ -5950,12 +6295,45 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "AttachmentInfo": {
+          "additionalProperties": false,
+          "description": "One file attached to a message.",
+          "properties": {
+            "id": {
+              "description": "Opaque, and only unique within its message.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The file name the sender gave it: text a stranger can write, so never a path to open or write as it is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
         "MessageSummary": {
           "additionalProperties": false,
           "description": "One message row. Header-weight by design — `body` is populated only when the caller asked for it via [`MessageQuery::include_body`].",
           "properties": {
             "account_id": {
               "type": "string"
+            },
+            "attachments": {
+              "description": "The attachments Mail lists on the message, images inside its text and signature included. macOS only; omitted when there are none.",
+              "items": {
+                "$ref": "#/definitions/AttachmentInfo"
+              },
+              "type": "array"
+            },
+            "attachments_unavailable": {
+              "description": "Why [`Self::attachments`] is empty although the message has some: they were not listed in time. Microsoft Graph only.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "body": {
               "type": [
@@ -5983,6 +6361,13 @@
             },
             "date_received": {
               "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "from_address": {
+              "description": "The address in the message's From header, parsed strictly from the raw message: `null` unless the header is there once and holds exactly one plain address. Unlike `sender` it has no display name. Always `null` on Microsoft Graph.",
               "type": [
                 "string",
                 "null"
@@ -6026,7 +6411,22 @@
                 "null"
               ]
             },
+            "sender_auth": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/SenderAuth"
+                }
+              ],
+              "description": "How the receiving server judged the sender, read from its own `Authentication-Results` stamp (see [`sender_auth`]). `pass` means only that its check passed for the domain of `from_address`: the display name, subject and body are untrusted text under every verdict. Always present; Microsoft Graph rows are `unknown` until that backend evaluates headers."
+            },
             "subject": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "thread_id": {
+              "description": "Opaque: rows with the same value are one conversation, as the backend groups it. [`MessageSearch::thread_of`] lists a conversation. Omitted when the backend does not group the message.",
               "type": [
                 "string",
                 "null"
@@ -6045,9 +6445,93 @@
             "date_received",
             "read",
             "preview",
-            "body"
+            "body",
+            "from_address",
+            "sender_auth"
           ],
           "type": "object"
+        },
+        "SenderAuth": {
+          "additionalProperties": false,
+          "description": "Sender authentication for one message, carried on every [`super::MessageSummary`] and [`super::MessageBodyResult`].",
+          "properties": {
+            "authserv": {
+              "description": "The authserv-id of the stamp the verdict was read from (`mx.google.com`, `mx.microsoft.com`); `null` when no trusted stamp was found, or the message lacks Exchange's marks for outside mail.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dmarc": {
+              "description": "The `dmarc=` result in that stamp (`pass`, `fail`, `none`, `other`, ...); `null` when `authserv` is, or the stamp carries no DMARC result.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "header_from": {
+              "description": "The domain that stamp's DMARC check was about (`header.from`); `null` when `authserv` is, or the stamp names none. On a `pass` it is the domain of `from_address` or a parent domain of it, because a receiver may report the organizational domain.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "description": "A short explanation of the verdict, written by CAR.",
+              "type": "string"
+            },
+            "rules": {
+              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 2: before that, in builds that did not send this field, verdicts could be forged.",
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "verdict": {
+              "$ref": "#/definitions/SenderAuthVerdict"
+            }
+          },
+          "required": [
+            "verdict",
+            "authserv",
+            "dmarc",
+            "header_from",
+            "reason",
+            "rules"
+          ],
+          "type": "object"
+        },
+        "SenderAuthVerdict": {
+          "description": "The verdict on one message's sender.",
+          "oneOf": [
+            {
+              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows DMARC passed. On Exchange Online `compauth=pass` also counts where `dmarc` is `none` or `bestguesspass`. It does not say who wrote the message or that it is safe.",
+              "enum": [
+                "pass"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The receiving server checked the sender and its own stamp shows no pass.",
+              "enum": [
+                "fail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Reserved, and never returned under rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
+              "enum": [
+                "internal"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No usable evidence either way; `reason` says why. It is not a failed check, so do not show it as a warning, and it is not a verified sender.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
         },
         "UnresolvedMailbox": {
           "additionalProperties": false,
@@ -6114,6 +6598,13 @@
             "null"
           ]
         },
+        "search_incomplete": {
+          "description": "Why a [`MessageSearch::text`] search did not look at every message it could have: the time bound was reached, or some messages have no readable copy on this Mac. Omitted when every message was searched.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "unresolved": {
           "description": "Mailboxes (or whole accounts) an [`MessageQuery::all_mailboxes`] read did not read, with why, so a partial merge never reads as the whole answer (Parslee-ai/car-releases#93). `messages` is newest-first over everything that WAS read. Also filled when nothing was read (`available: false`): a locked index lists every mailbox, and when Mail reports it cannot list the mailboxes (or the short walk after a locked index does not finish) each requested account is listed with `mailbox: null` (none when `account_ids` was empty, since there is no account to name). Omitted when nothing was skipped; a single-mailbox read reports failure through `available: false` instead.",
           "items": {
@@ -6164,7 +6655,7 @@
           "type": "string"
         },
         "id": {
-          "description": "The message's id in its new folder. Graph gives a moved message a new id, so the id it was moved by no longer reads it.",
+          "description": "The message's id in its new folder: the id it was moved by no longer reads it. Absent when the message moved but could not be found there yet; list the folder for it.",
           "type": [
             "string",
             "null"
@@ -6192,6 +6683,133 @@
       "title": "MoveResult",
       "type": "object"
     },
+    "rpc.mail.save_attachments.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`mail.save_attachments` params: the `id` from a `mail.messages` row and the ids of the attachments to save, every one when empty.",
+      "properties": {
+        "attachment_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "message_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "MailSaveAttachmentsParams",
+      "type": "object"
+    },
+    "rpc.mail.save_attachments.result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "SavedAttachment": {
+          "additionalProperties": false,
+          "description": "One attachment written to disk.",
+          "properties": {
+            "id": {
+              "description": "[`AttachmentInfo::id`].",
+              "type": "string"
+            },
+            "name": {
+              "description": "The file name the sender gave it, which `path` may have had to change.",
+              "type": "string"
+            },
+            "path": {
+              "description": "The absolute path of the copy, readable only by this user.",
+              "type": "string"
+            },
+            "size": {
+              "description": "Its size in bytes.",
+              "format": "uint64",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "size"
+          ],
+          "type": "object"
+        },
+        "UnsavedAttachment": {
+          "additionalProperties": false,
+          "description": "One attachment that was not written.",
+          "properties": {
+            "id": {
+              "description": "[`AttachmentInfo::id`].",
+              "type": "string"
+            },
+            "name": {
+              "description": "[`AttachmentInfo::name`].",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why, in words for a person.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "description": "What [`super::save_attachments`] did with a message's attachments.",
+      "properties": {
+        "available": {
+          "description": "True if the backend returned real data.",
+          "type": "boolean"
+        },
+        "backend": {
+          "description": "Backend that was attempted (`\"eventkit\"`, `\"msgraph\"`, `\"eds\"`, ...).",
+          "type": "string"
+        },
+        "id": {
+          "description": "The message id asked for.",
+          "type": "string"
+        },
+        "not_saved": {
+          "description": "The attachments that were not written, each with the reason.",
+          "items": {
+            "$ref": "#/definitions/UnsavedAttachment"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "saved": {
+          "description": "The files written, in the order Mail lists them.",
+          "items": {
+            "$ref": "#/definitions/SavedAttachment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "available",
+        "backend",
+        "reason",
+        "id",
+        "saved",
+        "not_saved"
+      ],
+      "title": "SaveAttachmentsResult",
+      "type": "object"
+    },
     "rpc.mail.send.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "anyOf": [
@@ -6202,6 +6820,13 @@
           "properties": {
             "account_id": {
               "type": "string"
+            },
+            "attachments": {
+              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most 3 MB in all. A refusal is `attachment_refused:` before Mail is asked.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "bcc": {
               "items": {
@@ -6221,6 +6846,13 @@
             "draft_only": {
               "description": "When `true`, just save the message as a draft — don't send.",
               "type": "boolean"
+            },
+            "replaces_draft": {
+              "description": "With `draft_only`, the [`SendResult::draft_id`] of a draft CAR saved earlier that this one takes the place of. The new draft is saved first, then the old one is deleted. If a person has edited, sent or deleted the old one, nothing is saved and the reason says which.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "reply": {
               "not": {}
@@ -6254,6 +6886,10 @@
             "message_id": {
               "type": "string"
             },
+            "reply_all": {
+              "description": "Reply to everyone on the original rather than only its sender. The request's `to` and `cc` still replace Mail's recipients; only a draft (`request.draft_only`) with both empty keeps the recipients Mail's reply-all chose, since a send must name who it goes to.",
+              "type": "boolean"
+            },
             "request": {
               "$ref": "#/definitions/SendRequest"
             }
@@ -6282,6 +6918,13 @@
             "account_id": {
               "type": "string"
             },
+            "attachments": {
+              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most 3 MB in all. A refusal is `attachment_refused:` before Mail is asked.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "bcc": {
               "items": {
                 "type": "string"
@@ -6300,6 +6943,13 @@
             "draft_only": {
               "description": "When `true`, just save the message as a draft — don't send.",
               "type": "boolean"
+            },
+            "replaces_draft": {
+              "description": "With `draft_only`, the [`SendResult::draft_id`] of a draft CAR saved earlier that this one takes the place of. The new draft is saved first, then the old one is deleted. If a person has edited, sent or deleted the old one, nothing is saved and the reason says which.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "subject": {
               "type": "string"
@@ -6375,6 +7025,13 @@
           ],
           "description": "What CAR saw of a Mail.app send after Mail accepted it. Absent for a draft, a refused send and a backend that doesn't check (car#4842)."
         },
+        "draft_id": {
+          "description": "On a saved draft, the id [`SendRequest::replaces_draft`] and [`delete_draft`] take. Absent when CAR could not find the draft it had just saved, so it can't be changed later.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "message_id": {
           "type": [
             "string",
@@ -6392,6 +7049,13 @@
           "description": "When `available` is false, human-readable explanation. A mail send that is `available` can carry one too: why it is unconfirmed (`send_unconfirmed:`) or unverified (`send_unverified:`), each with `sent: false` and the matching `delivery`. A Chromium bookmark listing that is `available` carries one when some profiles' `Bookmarks` files could not be read: it names those files, and the listing holds the bookmarks from the profiles that were read.",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "replaced_draft": {
+          "description": "With [`SendRequest::replaces_draft`], whether the earlier draft is gone. `false` means both drafts are in Drafts.",
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -10243,12 +10907,16 @@
           "format": "int64",
           "type": "integer"
         },
+        "guid": {
+          "description": "`message.guid`. A received twin has its own guid; the poll uses it so the same guid cannot absorb a second logged send.",
+          "type": "string"
+        },
         "handle_id": {
           "description": "`handle.id` — the sender handle (phone number / Apple ID email).",
           "type": "string"
         },
         "own_echo": {
-          "description": "Received twin of an earlier same-chat send within the echo delay.",
+          "description": "Received twin of one logged send in the same chat, same decoded body, inside the echo window. Each send absorbs at most one.",
           "type": "boolean"
         },
         "rowid": {
@@ -10259,6 +10927,7 @@
       },
       "required": [
         "rowid",
+        "guid",
         "handle_id",
         "body",
         "date",

@@ -1,42 +1,10 @@
 # Common Agent Runtime (CAR)
 
-> The runtime a business runs its agents on: a deterministic execution layer, written in Rust. Models propose; the runtime validates and executes. Ships as the `car` CLI, an MCP server (`car-mcp`), and embeddable bindings for Node.js (NAPI), Python (PyO3), and WebSocket (JSON-RPC).
+> CAR by Parslee coordinates people and agents across tools. Connect Claude Code, Codex and other supported tools, share work in a collaboration and review decisions with your team or a partner.
 
-CAR's source repository is private. This file, and everything it links to, is
-the complete public surface — there is nothing else to discover by browsing
-the source. Every link below is published on the public release mirror and
-reachable today. A GitHub Pages site backed by a private repo returns HTTP 200
-for an anonymous request and then silently redirects it to a GitHub
-sign-in page — `curl -s -o /dev/null -w "%{http_code}" -L <url>` reports 200
-the whole way through, so status-code alone is not evidence a page is
-public. Checking properly needs `--no-netrc` (refuse any locally cached
-GitHub auth) plus `-w "%{url_effective}"` (see where the redirect actually
-lands) or a look at the returned `<title>`. Every link below has been
-repointed away from that trap onto the public release mirror and published
-there; `scripts/check-public-docs-parity.sh` fails the build if this index
-tags a published page as still pending, so a claim like that cannot go stale
-silently again.
-
-Two audiences, two kinds of page. **Using the `car` CLI or
-`car-mcp` as a product?** Start at "Product usage" below. **Embedding the
-CAR runtime as a library in your own agent?** Start at "Build with CAR".
-Every page under "Build with CAR" assumes you're writing code against
-`CarRuntime`/proposals/tool callbacks; every page under "Product usage"
-assumes you're running the CAR binaries directly. Neither set of pages
-currently declares its own audience inline — infer it from which section
-of this index linked you there.
-
-There is one public origin: `https://car.parslee.ai`, the release mirror —
-binaries, install docs, the wire-protocol reference, runnable examples, and
-(as of this revision) the full mdBook prose that used to live only on the
-private source repo's GitHub Pages mdBook site. That mdBook is built from
-the same private repo's `docs/` tree on every push to `main`; it is not, and
-never was, reachable by an external reader or agent — see the
-HTTP-200-is-not-enough note above. It is no longer linked from this file.
-Everything it carried (specs, architecture notes, the cookbook) is now
-mirrored verbatim into the release mirror by
-`scripts/sync-car-releases-docs.sh` and served from `car.parslee.ai` as
-plain `.md`, not rendered `.html`.
+Start with the [integration guide](https://car.parslee.ai/TOOL-INTEGRATIONS.md)
+for the plugins, hooks and MCP capabilities supported by each tool. CAR also
+provides the car CLI, a WebSocket API and libraries for Node.js and Python.
 
 ## Product usage
 
@@ -77,12 +45,8 @@ ASSISTANT.md documents `car do` and its tools; `car-mcp` (built from the
 
 ## The whole thing in one file
 
-- [llms-full.txt](https://car.parslee.ai/llms-full.txt): every document listed
-  below, concatenated in a stable order. **Roughly 976 KB / 244K tokens** — it
-  exceeds a 200K-token context on its own, so check your budget before fetching
-  it. Prefer this index and pull only the documents you need; each one is
-  published individually. Regenerated every release from the same sources, so
-  it cannot drift from the pages it bundles.
+- [llms-full.txt](https://car.parslee.ai/llms-full.txt): combined documentation, regenerated with each release.
+  For a specific task, use the individual pages above to save context.
 
 ## API reference (typed, complete)
 

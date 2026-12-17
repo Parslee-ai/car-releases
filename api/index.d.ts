@@ -1528,6 +1528,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.portfolio` (operator). */
   collabPortfolio(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.pr_asks` (operator). */
+  collabPrAsks(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.presence` (operator). */
   collabPresence(paramsJson: string): Promise<string>;
 
@@ -4955,7 +4958,8 @@ export class CarRuntime {
 
   /**
    * Fetch one message body by the `id` from a `mailMessages` row. Returns
-   * `{ available, backend, reason?, id, content_type, body, truncated }`;
+   * `{ available, backend, reason?, id, content_type, body, new_text?, truncated }`;
+   * `new_text` is the part above the earlier mail it quotes, when recognised;
    * bodies are cut at 100,000 characters with `truncated: true`.
    *
    * Blocks the JS event loop for the whole call; on a server or any request path use `mailMessageBodyAsync`.
@@ -4964,25 +4968,61 @@ export class CarRuntime {
   mailMessageBody(messageId: string): string;
 
   /**
+   * Copy a message's attachments, by the `id` from a `mailMessages` row, into
+   * CAR's `mail-attachments` folder, one folder per message. `attachmentIds`
+   * are ids from the row's `attachments`; omit it to save them all. Returns
+   * `{ available, backend, reason?, id, saved: [{ id, name, path, size }],
+   * not_saved: [{ id, name, reason }] }`. The files came from whoever sent the
+   * message: treat them as untrusted. macOS Mail needs Full Disk Access;
+   * Microsoft Graph downloads the files.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailSaveAttachmentsAsync`.
+   */
+  mailSaveAttachments(messageId: string, attachmentIds?: string[]): string;
+
+  /**
    * Move a message, by the `id` from a `mailMessages` row, to another folder
    * of its mailbox. `destination` is a well-known folder (`inbox`,
    * `archive`, `deleteditems`, `junkemail`, `drafts`, `sentitems`), a
    * folder's `full_name` from `mailMailboxes`, or its display name. Returns
-   * `{ available, backend, reason?, moved, id }`: Microsoft Graph gives a
-   * moved message a new `id`, so use the returned one afterwards. Asks the
-   * person first, like `mailSend`. Windows and Linux (Microsoft Graph); macOS
-   * throws.
+   * `{ available, backend, reason?, moved, id }`: a moved message
+   * has a new `id`, so use the returned one afterwards. `id` is null when the
+   * message moved but was not found in its new folder yet. Asks the person
+   * first, like `mailSend`.
    *
    * Blocks the JS event loop for the whole call; on a server or any request path use `mailMoveAsync`.
    */
   mailMove(messageId: string, destination: string): string;
 
   /**
+   * Mark a message read or unread, and flagged or not, by the `id` from a
+   * `mailMessages` row. A mark left out is not touched; at least one is
+   * needed. Returns `{ available, backend, reason?, marked, read, flagged }`,
+   * the marks as the mailbox reports them afterwards. Asks the person first,
+   * like `mailSend`.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailMarkAsync`.
+   */
+  mailMark(messageId: string, read?: boolean | null, flagged?: boolean | null): string;
+
+  /**
+   * Delete a draft CAR saved, by the `draft_id` `mailSend` returned for it.
+   * Returns `{ available, backend, reason?, deleted }`. A draft CAR has no
+   * record of (`draft_unknown`), or that a person has edited
+   * (`draft_changed`), sent or deleted (`draft_gone`), is left alone. The
+   * draft goes to Trash. Asks the person first, like `mailSend`.
+   *
+   * Blocks the JS event loop for the whole call; on a server or any request path use `mailDeleteDraftAsync`.
+   */
+  mailDeleteDraft(draftId: string): string;
+
+  /**
    * Replace a message's Microsoft 365 categories; an empty list clears them.
    * Names need not be in the mailbox's category list. Returns `{ available,
    * backend, reason?, categorized, categories }`. Asks the person first, like
-   * `mailSend`. Windows and Linux (Microsoft Graph); macOS throws, since Apple
-   * Mail has no categories.
+   * `mailSend`. Microsoft Graph only: on macOS the messages of an account added
+   * with `car mail connect`; a Mail.app message throws, since Apple Mail has no
+   * categories.
    *
    * Blocks the JS event loop for the whole call; on a server or any request path use `mailCategorizeAsync`.
    */
@@ -4990,8 +5030,15 @@ export class CarRuntime {
 
   /**
    * Send or draft mail. `sendRequestJson` is `{account_id, to, cc?, bcc?,
-   * subject, body, draft_only?}`; `draft_only: true` saves a draft in
-   * `account_id`'s Drafts instead of sending. Returns JSON `{available,
+   * subject, body, draft_only?, attachments?, replaces_draft?}`, or `{reply: {message_id,
+   * mailbox, reply_all?, request}}` for a native Mail.app reply, which
+   * `request.draft_only` saves to Drafts above the quoted original;
+   * `draft_only: true` saves a draft in `account_id`'s Drafts instead of
+   * sending. `attachments` are absolute paths of files staged in the
+   * attachment outbox (`~/.car/outbox`), at most 10 and 20 MB in all (3 MB on
+   * Microsoft Graph); anything else is refused with `attachment_refused: …`,
+   * and a message Mail lists short of a file is `attachment_failed: …`.
+   * Returns JSON `{available,
    * backend, reason?, sent, message_id, delivery?, queued?}`: `sent: false` with a `reason`
    * (e.g. `sender_override_failed: …` or `drafts_unavailable: …`, saying
    * what to change in Mail's account settings) when Mail will not use
@@ -5008,7 +5055,10 @@ export class CarRuntime {
    * could not be read, or Mail did not say which account sent it, `sent:
    * false`, `delivery: "unverified"` and a `send_unverified:` reason (check
    * Sent before sending it again). `delivery` is absent for a draft, a
-   * refused send and other backends.
+   * refused send and other backends. A saved draft carries `draft_id`: pass it
+   * as `replaces_draft` with `draft_only` to put a new draft in its place
+   * (`replaced_draft` says whether the old one is gone), or to
+   * `mailDeleteDraft`.
    *
    * Blocks the JS event loop for the whole call; on a server or any request path use `mailSendAsync`.
    * A send drives Mail.app through scripts and waits for it to confirm: up to about 3 minutes.
@@ -5253,8 +5303,17 @@ export class CarRuntime {
   /** Non-blocking `mailMessageBody`: same arguments and result, off the JS thread. */
   mailMessageBodyAsync(messageId: string): Promise<string>;
 
+  /** Non-blocking `mailSaveAttachments`: same arguments and result, off the JS thread. */
+  mailSaveAttachmentsAsync(messageId: string, attachmentIds?: string[]): Promise<string>;
+
   /** Non-blocking `mailMove`: same arguments and result, off the JS thread. */
   mailMoveAsync(messageId: string, destination: string): Promise<string>;
+
+  /** Non-blocking `mailMark`: same arguments and result, off the JS thread. */
+  mailMarkAsync(messageId: string, read?: boolean | null, flagged?: boolean | null): Promise<string>;
+
+  /** Non-blocking `mailDeleteDraft`: same arguments and result, off the JS thread. */
+  mailDeleteDraftAsync(draftId: string): Promise<string>;
 
   /** Non-blocking `mailCategorize`: same arguments and result, off the JS thread. */
   mailCategorizeAsync(messageId: string, categories: string[]): Promise<string>;
@@ -5475,6 +5534,9 @@ export class HostClient {
 
   /** Generated host wrapper for `collab.guests`. */
   collabGuests(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `collab.reopen`. */
+  collabReopen(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `collab.set_manifesto`. */
   collabSetManifesto(paramsJson: string): Promise<string>;

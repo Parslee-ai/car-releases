@@ -11,6 +11,20 @@
   enabled. It is **not** in the default approval-transport gate. On macOS the
   Mail.app path uses the daemon process's Mail Automation permission (and can
   fall back to Internet Accounts); it does not require Full Disk Access.
+- **Outlook accounts**: `car mail connect --client-id <id> [--tenant <tenant>]`
+  signs a person in to an Outlook or Microsoft 365 account through Microsoft
+  Graph, on macOS as well as Windows and Linux. The client id is an Azure app
+  registration that allows public client flows and the delegated permissions
+  `User.Read`, `Mail.ReadWrite` and `Mail.Send`; CAR ships none. The account is
+  then listed here with the id `outlook:<address>`, and
+  `car mail disconnect <address>` forgets it. There is no daemon method for
+  either: signing in needs the person at the terminal. Every other `mail.*`
+  method reaches the account when a call names it, by that id in `account_ids`
+  or `account_id`, or by the `id` of one of its messages (`msgraph-account:…`).
+  Name one such account per call, by itself; a call that names no account reads
+  what it read before. `shared_mailbox` cannot be combined with one yet.
+  Listing accounts reads no secret; the saved sign-in is read from CAR's secret
+  store when a call names the account.
 
 #### `mail.inbox`
 - **Params**: `{ account_ids?: string[] }`
@@ -101,7 +115,36 @@
   `500`), since?: string (RFC3339), until?: string (RFC3339),
   include_undated?: boolean, cursor?: string, include_body?: boolean,
   all_mailboxes?: boolean, preserve_duplicates?: boolean, timeout_ms?: number,
-  shared_mailbox?: string }`
+  shared_mailbox?: string, search?: { from?: string, to?: string,
+  subject?: string, text?: string, attachment?: string,
+  has_attachment?: boolean, unread?: boolean, thread_of?: string } }`
+- **Search**: a message must meet every condition in `search`. Terms
+  match part of a value and ignore ASCII case; `%` and `_` are ordinary
+  characters. Combine it with `all_mailboxes`, `since` and `until`.
+  - `from` and `to` match an address or display name (`to` covers To, CC and
+    BCC); `subject` leaves out the `Re:` prefix; `attachment` matches a file
+    name; `has_attachment` counts images inside a signature, as Mail does.
+  - `thread_of` takes a row's `id` and lists its conversation as Mail groups
+    it. Add `all_mailboxes: true` to include the replies in Sent.
+  - `text` matches the subject or the message's text, read newest first from
+    the copies Mail keeps on this Mac. When the page fills or the body budget
+    (10 s, less under a lower `timeout_ms`) runs out, `next_cursor` continues
+    from there, so a page can hold few or no rows and still have
+    `has_more: true`. `search_incomplete` says why some text was not searched.
+  - It needs Mail's Envelope Index (Full Disk Access). Without it the call is
+    `available: false`, and a mailbox the index does not hold is listed in
+    `unresolved`; neither is ever answered with unfiltered rows.
+  - On Microsoft Graph, words are matched by Outlook's own search: whole words
+    and word beginnings, not any part of a value, and `has_attachment` leaves
+    out images inside the text. One search reads at most 1,000 matches and
+    says so in `search_incomplete`; narrow it with `since` and `until`.
+    `thread_of` cannot be combined with `from`, `to`, `subject`, `text` or
+    `attachment` there.
+- **Attachments and threads**: a row lists `attachments` as `{ id, name }` and
+  carries an opaque `thread_id` shared by the rows of one conversation. Both are
+  omitted when empty. An attachment `name` is text the sender wrote: never use
+  it as a path. On Microsoft Graph a row whose attachments were not listed in
+  time says so in `attachments_unavailable`.
 - **Shared mailboxes** (Microsoft Graph backend, Windows and Linux):
   `shared_mailbox` reads a mailbox the signed-in Microsoft 365 account has
   delegated access to, by its address, through `/users/{address}` instead of
@@ -119,7 +162,11 @@
   where `MessageSummary` is `{ id, message_id: string | null, account_id,
   mailbox, subject?, sender?, recipients: string[], cc: string[],
   date_received?, read, preview?, body?, body_truncated?: boolean,
-  body_unavailable?: string }` and
+  body_unavailable?: string, from_address: string | null, sender_auth:
+  SenderAuth }`, `SenderAuth` is `{ verdict: "pass" | "fail" | "internal" |
+  "unknown", authserv: string | null, dmarc: string | null, header_from:
+  string | null, reason: string, rules: number }` (see **Sender
+  authentication** below) and
   `UnresolvedMailbox` is `{ account_id, mailbox: string | null, reason,
   timed_out: boolean }`
 - **Errors**: a Mail.app read that does not finish within its bound fails
@@ -199,13 +246,19 @@
     off at the listing body cap, `body_truncated` is `true` (omitted when
     `false`). Passing `until < since` is rejected before any
     backend call.
+  - For a dated Mail.app inbox or folder window starting after the Unix
+    epoch, CAR also passes the lower bound directly to the Envelope Index.
+    That lets SQLite seek to recent messages for both mailbox and label
+    matches. The same whole-second comparison still governs filtering,
+    ordering and cursor ties, including fractional timestamps.
   - **Pagination and explicit completeness**: `has_more` is always present
     (`false` when the listing is exhausted — including an exact-`limit` final
     page — and `true` whenever at least one additional matching row exists
     beyond this page). When `has_more` is `true`, `next_cursor` carries an
     opaque, integrity-protected continuation token (`mailcur:v2:`) bound to the
     query parameters (`account_ids`, `mailbox`, `all_mailboxes`, `since`,
-    `until`, `include_undated`, `preserve_duplicates`, and `shared_mailbox`) and authenticated with an HMAC-SHA256 tag
+    `until`, `include_undated`, `preserve_duplicates`, `shared_mailbox` and
+    `search`) and authenticated with an HMAC-SHA256 tag
     under the local daemon key (`mail-cursor.key`); pass it back as `cursor`
     with the same query to walk the next page without dropping or duplicating
     rows across equal-timestamp boundaries. On the final page
@@ -229,8 +282,12 @@
     locked or does not answer within its 2 s bound returns `available: false`
     with the reason instead, because the Apple Events fallback is the slow
     read this path replaces. With `include_body`, bodies are fetched only for
-    the rows returned, one lookup per row, and no new lookup starts once a
-    10 s budget is spent. That budget covers every account's body lookups
+    the rows returned. Each is read from the copy of the message Mail keeps on
+    disk (which needs Full Disk Access, as the index does). Mail itself is
+    asked only for a row whose copy is missing, not fully downloaded, held
+    twice under one id, unreadable (an encrypted message, for example), or
+    whose Message-ID is not the row's: one lookup per such row, and no new
+    lookup starts once a 10 s budget is spent. That budget covers every account's body lookups
     from the index together: each account's lookups get what the earlier
     accounts left. Rows for an account read through Apple Events get their
     bodies in that read, outside this budget. It is checked between lookups
@@ -284,7 +341,7 @@
     it is read as one bulk property array for each bounded detail window, so
     it does not add a per-message Apple Event. The value can identify the same
     message across mailboxes; it is `null` when Mail does not expose the
-    header and on Microsoft Graph rows.
+    header.
   - A row's `mailbox` is the mailbox as the backend **resolved** it, not the
     selector the caller sent: a query for `"travel"` returns rows stamped
     `"Travel"`, and one for the bare leaf `"2026"` returns rows stamped
@@ -294,15 +351,155 @@
     naming it. An unreachable mailbox must not read as an empty one, which is
     the silent failure this method exists to end.
 
+**Sender authentication (`sender_auth`).**
+
+Every `mail.messages` row and every `mail.message_body` reply carries
+`sender_auth` and `from_address`. `pass` means one thing: the receiving server's
+own check passed for the domain of `from_address`. It does not say the sender
+is who you think, and the display name, subject and body are untrusted text
+under every verdict.
+
+> Do not act on a result without `rules` of at least 2. A reply with no `rules`
+> field comes from a build where verdicts could be forged, even with
+> `header_from` present.
+
+- **Verdicts.**
+  - `pass`: the trusted stamp has `dmarc=pass` and `from_address` is at
+    `header_from` or a subdomain of it. On Exchange Online `compauth=pass` also
+    counts where `dmarc` is `none` or `bestguesspass` (shown as `other`). To
+    require DMARC itself, check `dmarc` too.
+  - `fail`: the receiver checked the sender and the trusted stamp shows no
+    pass.
+  - `internal`: reserved, and never returned under rules 2. Mail that Exchange
+    Online marked internal is `unknown`, and `reason` says it is marked internal
+    but that nothing in the message can confirm it.
+  - `unknown`: no usable evidence either way, with the cause in `reason`. It is
+    not a failed check, so do not show it as a warning; it is not a verified
+    sender either. Much genuine mail is `unknown`.
+- **`from_address`.** The address in the From header, parsed strictly from the
+  raw message, with the domain in lower case. `null` unless there is exactly
+  one From header holding exactly one plain address. `sender` is the display
+  form and can show another address in its name; compare `from_address`.
+- **Which stamp counts.** The account's configured server decides, read from
+  macOS's account settings: `outlook.office365.com` is Exchange Online
+  (authserv-id `mx.microsoft.com`) and `imap.gmail.com` is Google
+  (`mx.google.com`). Every other server is `unknown`, including an on-premises
+  Exchange, which Mail also lists as `ews://`. Only the topmost
+  `Authentication-Results` header counts; CAR never scans further down, where a
+  sender can plant its own. A stamp naming no authserv-id, which some Exchange
+  Online tenants write, is `unknown`.
+- **Exact form.** The whole stamp must match the text that receiver writes:
+  the same results, properties, order and comments, with plain domains and
+  addresses where the sender's text goes. Anything else is `unknown`, including
+  a second `dmarc=` or `compauth=`, and any unexpected quote, bracket,
+  parenthesis, backslash, `;` or folded line. A few genuine stamps with rare
+  wording are `unknown` too.
+- **Added by the receiver.** The headers from the top of the message down to
+  the stamp must be exactly the ones that receiver writes, in its order, with
+  each `Received` header in its exact form (the sending server's name in
+  Google's entry hop is not checked, and neither verdict nor `reason` uses it).
+  Google's entry hop, `by mx.google.com`, is just above its `Received-SPF` and
+  stamp. Two headers Google adds to some mail, `X-Forwarded-Encrypted` and
+  `X-Google-Smtp-Source`, are skipped. Exchange Online's
+  `by *.outlook.office365.com` hop is just above its stamp, and its
+  `Received-SPF` is right below. Mail that took another route inside the
+  receiver is `unknown`.
+- **ARC copy.** Both receivers repeat the stamp in an
+  `ARC-Authentication-Results` header among those headers. `pass` and
+  `fail` need that copy. Google's must be the same text; Exchange Online's must
+  show the same `dmarc` result and domain (it has no `compauth`). Exchange Online
+  leaves the copy off some mail, which is `unknown`: it also leaves some
+  outside mail unstamped, and a stamp the sender planted there could otherwise
+  be taken for a real one.
+- **Exchange Online.** `pass` and `fail` also need a `compauth` result, exactly
+  one `X-MS-Exchange-Organization-AuthAs: Anonymous` header and exactly one
+  `X-MS-Exchange-Organization-MessageDirectionality: Incoming` header.
+  `compauth=pass` over `dmarc=fail`, `temperror` or `permerror` is `unknown`,
+  because Exchange can report it for reasons of its own, such as a tenant's
+  allow list.
+- **Mail marked internal.** An `X-MS-Exchange-Organization-AuthAs: Internal`
+  header makes the message `unknown`. Exchange puts no ARC copy of the stamp on mail
+  from inside the organization, and Microsoft does not say that Exchange Online
+  always removes a planted header. Its Exchange team says such headers are
+  ["typically stripped off"](https://techcommunity.microsoft.com/blog/exchange/demystifying-and-troubleshooting-hybrid-mail-flow-when-is-a-message-internal/1420838)
+  when mail enters another organization, and that "a non-authenticated message
+  received from external sources may be marked as Internal". Two connector
+  settings can do it:
+  [`CloudServicesMailEnabled`](https://learn.microsoft.com/en-us/powershell/module/exchange/set-inboundconnector),
+  which turns `X-MS-Exchange-CrossPremises-*` headers into these, and
+  `TreatMessagesAsInternal`.
+- **`rules`.** The version of these trust rules, a constant in the CAR build
+  and never read from the message. It goes up whenever a forgery is fixed or
+  the rules change, so compare it with a minimum, not an exact value.
+- **Fields.** Every field is always present. `authserv`, `dmarc` and
+  `header_from` describe the trusted stamp and are `null` without one or
+  where the message lacks Exchange's marks for outside mail. They can be set on
+  an `unknown` (a pass for another domain, an unclear From header, or
+  `compauth=pass` over a DMARC result that is not a pass), so decide on `verdict`, not on `dmarc`. `header_from` is the domain
+  DMARC was evaluated for. Google reports the organizational domain, so on a
+  `pass` it can be a parent of the `from_address` domain. A second check should
+  accept the same domain, or a `from_address` domain ending in `.` plus
+  `header_from`, and never the reverse. `dmarc` is one of `pass`, `fail`,
+  `softfail`, `neutral`, `none`, `temperror`, `permerror`, `policy` or `other`.
+  `reason` is written by CAR and never repeats text from the message.
+- **Limits.** CAR reads the headers as stored; it does not verify ARC
+  signatures. `pass` relies on the receiver putting its own full set of headers
+  above mail from outside: if it ever delivered such mail with only its first
+  few, a sender could plant the rest, ARC copy included. A message copied or
+  imported into the account was never stamped by the receiver, and can carry a
+  whole forged header block.
+- **How Mail.app is read.** CAR finds the message's own mailbox in Mail's
+  Envelope Index (for a Gmail label that is All Mail), then reads only the
+  header block of Mail's raw `.emlx` copy under `~/Library/Mail`, which needs
+  the same Full Disk Access as the index. A listing makes one index query and
+  one account-settings query for all its rows, within the read's `timeout_ms`
+  (at least half a second is always left for them).
+- **Microsoft Graph** rows and bodies are `unknown` for
+  now: CAR has not yet verified that Graph's `internetMessageHeaders` keeps
+  header order and carries Exchange's `AuthAs` header.
+
 #### `mail.message_body`
 - **Params**: `{ message_id: string }` — an `id` from a `mail.messages` row
 - **Returns**: `{ available, backend, reason?, id, content_type: "text" | "html",
-  body: string | null, truncated: boolean }`
+  body: string | null, new_text?: string, truncated: boolean, sender: string |
+  null, subject: string | null, mailbox: string | null, from_address:
+  string | null, sender_auth: SenderAuth }`. `new_text` is the part of a text body above the earlier mail
+  it quotes. CAR recognises English `On … wrote:` lines, `Original Message`
+  dividers, Outlook's `From:`/`Sent:`/`Subject:` block and a closing run of
+  `>` lines; it is omitted when none is found or the reply is written between
+  quoted lines, so use `body` then. `sender`,
+  `subject` and `mailbox` let a caller judge the message without listing it
+  again; `mailbox` is the mailbox from the id on Mail.app and the folder id on
+  Microsoft Graph.
 - **Access**: requires the daemon auth token when daemon authentication is
   enabled. It is **not** in the default approval-transport gate. On macOS the
-  Mail.app backend uses the daemon process's Mail Automation permission, not
-  Full Disk Access. An operator who wants message bodies to require approval
+  body is read from the copy Mail keeps on disk when the daemon process has
+  Full Disk Access and that copy is whole and is the message asked for;
+  otherwise Mail is asked, which uses the daemon process's Mail Automation
+  permission. Without Full Disk Access `sender_auth` is `unknown` and
+  `from_address` is `null`. An operator who wants message bodies to require approval
   may add it via `ServerStateConfig::with_approval_gate`.
+
+#### `mail.save_attachments`
+- **Params**: `{ message_id: string, attachment_ids?: string[] }` —
+  `message_id` is an `id` from a `mail.messages` row and `attachment_ids` are
+  `id`s from that row's `attachments`; every attachment is saved when omitted
+  or empty.
+- **Returns**: `{ available, backend, reason?, id, saved: { id, name, path,
+  size }[], not_saved: { id, name, reason }[] }`. Files are copied to
+  `mail-attachments/<message>/<attachment>/` under the CAR state root
+  (`~/.car` by default), readable only by this user; saving the same one again
+  replaces the copy. `path` uses a safe form of the sender's file name. One
+  call writes at most 200 MB. An attachment Mail has not downloaded is in
+  `not_saved`. CAR does not delete these copies.
+- The files came from whoever sent the message: treat them as untrusted. Each
+  copy carries the mark macOS and Windows use for a file from the internet, so
+  the system checks it before opening.
+- **Access**: requires the daemon auth token when daemon authentication is
+  enabled. It is **not** in the default approval-transport gate: it changes
+  nothing in the mailbox and writes only to CAR's own folder. macOS Mail needs
+  Full Disk Access. Microsoft Graph downloads the files; an attached message is
+  saved as `.eml`, and a link to a cloud file is in `not_saved`.
 
 #### `mail.move`
 - **Params**: `{ message_id: string, destination: string }` — `message_id` is
@@ -311,12 +508,39 @@
   folder's `full_name` from `mail.mailboxes`, or its display name. A blank
   destination is refused.
 - **Returns**: `{ available, backend, reason?, moved: boolean, id: string |
-  null }`. Microsoft Graph gives a moved message a new id; `id` is that new
-  id, and the old one no longer reads the message.
+  null }`. A moved message has a new id; `id` is that new id, and the old one
+  no longer reads the message. `moved: true` with a null `id` means the message
+  moved but was not found in its new folder yet: list that folder for it. In
+  Mail.app, `archive` is the account's Archive mailbox, or Gmail's All Mail.
 - **Access**: a mutation. It requires the daemon auth token when daemon
   authentication is enabled and **is** in the default per-call
-  approval-transport gate. Microsoft Graph backend only (Windows and Linux);
-  macOS answers with an `unavailable` error and touches nothing.
+  approval-transport gate. The approval names the mailbox, and the message's
+  sender and subject when the mailbox answers within 10 seconds.
+
+#### `mail.mark`
+- **Params**: `{ message_id: string, read?: boolean, flagged?: boolean }` —
+  `message_id` is an `id` from a `mail.messages` row. `read` marks it read or
+  unread and `flagged` sets or clears its flag. A mark left out is not touched;
+  naming neither is refused.
+- **Returns**: `{ available, backend, reason?, marked: boolean, read: boolean |
+  null, flagged: boolean | null }`, the marks as the mailbox reports them
+  afterwards. `marked` is true only when it kept every mark asked for.
+- **Access**: a mutation, gated like `mail.move`.
+
+#### `mail.delete_draft`
+- **Params**: `{ draft_id: string }` — the `draft_id` `mail.send` returned when
+  it saved the draft.
+- **Returns**: `{ available, backend, reason?, deleted: boolean }`. CAR deletes
+  only a draft it has a record of saving and that still reads as it was saved:
+  same recipients, subject, text and files. Otherwise `deleted` is `false` and
+  `reason` starts with `draft_unknown:`, `draft_changed:` (a person edited it),
+  `draft_gone:` (it was sent, edited or deleted) or `draft_unreadable:`. A draft
+  that was deleted is in the account's Trash or Deleted Items.
+- CAR keeps its record in `mail-drafts` under its state root, on the device that
+  saved the draft: the recipients, subject and a fingerprint of the rest, never
+  the text. It keeps the newest 500.
+- **Access**: a mutation, gated like `mail.move`. The approval names the
+  account, recipients and subject.
 
 #### `mail.categorize`
 - **Params**: `{ message_id: string, categories: string[] }` — replaces the
@@ -326,14 +550,17 @@
   categories: string[] }`, the categories Graph reports afterwards.
 - **Access**: a mutation. It requires the daemon auth token when daemon
   authentication is enabled and **is** in the default per-call
-  approval-transport gate. Microsoft Graph backend only (Windows and Linux);
-  macOS answers with an `unavailable` error, because Apple Mail has no
-  categories.
+  approval-transport gate. Microsoft Graph only: on macOS, the messages of a
+  connected Outlook account. A Mail.app message is refused with an
+  `unavailable` error, because Apple Mail has no categories.
 
 #### `mail.send`
-- **Native reply** on macOS accepts `{ reply: { message_id, mailbox, request } }` as the entire parameter object. Use the original row’s opaque `id` and resolved `mailbox` from `mail.messages`. Supply the approved send parameters below in `request` with the same account, empty Bcc and `draft_only: false`. Older daemons reject this envelope. Never retry a reply as a new composition.
-- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending.
-- **Returns**: `{ available: bool, backend: string, reason?: string, sent: bool, message_id: string | null, delivery?: "confirmed" | "unconfirmed" | "unverified", queued?: bool }`. `sent: false` with a `reason` (e.g. `sender_override_failed: …` or `drafts_unavailable: …`, each saying what to change in Mail's account settings) when Mail will not use `account_id`'s address, or (for a draft) reports that account turned off or lists Drafts mailboxes for other accounts but none for it (when Mail cannot say, the draft goes ahead); nothing is sent or drafted from another account. On Mail.app, Mail can leave an autosaved copy of the message in Drafts: usually empty, or with the message if Mail moved the sender while it was being filled in (beside a saved draft, or after a refusal); CAR doesn't remove it. The outgoing message Mail creates for the call stays in Mail's (invisible) outgoing list until Mail quits. On Mail.app a send Mail accepts is `sent: true` only once a new message with its subject and To addresses shows up in the Outbox (read through Mail) or in the sending account's Sent (read through Mail's Envelope Index, which needs Full Disk Access); CAR looks every 5 s after each look ends, for 120 s. A send that shows up is `delivery: "confirmed"`. For these results, `queued: true` means only Outbox matched and `queued: false` means Sent matched. Older daemons omit this field, leaving the location unknown. Neither observation establishes recipient delivery. If the last look read Sent and the message was not there, `sent: false`, `delivery: "unconfirmed"` and a `send_unconfirmed:` reason: it may still go out, so check Outbox and Sent before sending it again. If Sent could not be read, `sent: false`, `delivery: "unverified"` and a `send_unverified:` reason: CAR could not check, so check Sent before sending it again. Every look after the send reads only the account Mail sent from; when Mail does not say which, the send is `unverified`. When the Envelope Index cannot be read before the send, only the Outbox is looked at, for 15 s, and a send not seen there is `unverified`. `delivery` is absent for a draft, a refused send and other backends. The call can take up to about 3 minutes after approval; the daemon client waits 300 s for it, and the daemon allows it at least 210 s.
+- **Native reply** on macOS accepts `{ reply: { message_id, mailbox, request } }` as the entire parameter object. Use the original row’s opaque `id` and resolved `mailbox` from `mail.messages`. Supply the approved send parameters below in `request` with the same account and empty Bcc; `draft_only: true` saves the reply as a draft instead (see **Native reply drafts and reply-all** below). Older daemons reject this envelope. Never retry a reply as a new composition.
+- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool, attachments?: string[], replaces_draft?: string }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending. `attachments` are files to attach to the draft or the send, new message or native reply. Stage each first in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default; CAR creates it owner-only), and pass its absolute path. A path that is not absolute, is a symlink or a directory, resolves outside the outbox (`..` or a symlinked folder included), or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain), or more than 10 files or 20 MB in all, refuses the whole call before Mail is asked (`available: false`, `sent: false`, an `attachment_refused: …` reason). On Microsoft Graph attachments go as `fileAttachment`s, at most 3 MB in all. On Mail.app a message on which Mail does not list every file is neither sent nor saved (`attachment_failed: …`); a draft Mail saved but then lists short of its files is reported the same way, and its reason says to delete it from Drafts. The approval for `mail.send` carries the full attachment list in `details.attachments`, beside the capped `params_preview`; a list that cannot be shown whole (not a list of paths, more than 10, or a path with a control character) is refused before approval.
+- **Native reply drafts and reply-all**: the reply envelope takes `reply_all?: bool` (default `false`) to reply to everyone on the original, and honours `request.draft_only`: the reply is created, its text placed above the quoted original (Mail's own quote when Mail has filled the reply in, otherwise one CAR builds from the original's sender, date and text), attachments added, and it is saved to the account's Drafts without a send, refused with `drafts_unavailable: …` when Mail lists Drafts mailboxes for other accounts but none for this one. Its `to` and `cc` replace Mail's recipients as before; only a reply-all draft with both empty keeps the recipients Mail's reply-all chose, since a send must name who it goes to. Example: `{ "reply": { "message_id": "<id from mail.messages>", "mailbox": "INBOX", "reply_all": true, "request": { "account_id": "<account>", "to": [], "subject": "Re: Planning", "body": "Invitation attached.", "draft_only": true, "attachments": ["/Users/<you>/.car/outbox/invite.ics"] } } }`.
+- **Changing a saved draft**: a saved draft's result carries `draft_id`. Pass it as `replaces_draft`, with `draft_only: true` and the complete new message (for a reply, inside `request`), to put a new draft in its place. CAR saves the new draft first and then deletes the old one; `replaced_draft: false` means the old one is still there too. If a person has edited, sent or deleted the old draft, nothing is saved and `reason` starts with `draft_changed:` or `draft_gone:`. `account_id` must be the one the old draft was saved with (`draft_other_account:`). The approval names the draft that is deleted, and a `replaces_draft` CAR has no record of is refused before anyone is asked. No `draft_id` means CAR could not find the draft it had just saved. `mail.delete_draft` deletes one.
+- **Replies on Microsoft Graph** use the same envelope, with the row's `id` and the account's id; `mailbox` is not used. Outlook makes the reply, so it stays in its thread with the original quoted below the new text. A reply that could not be completed is deleted from Drafts and not sent. Replying from a shared mailbox is refused.
+- **Returns**: `{ available: bool, backend: string, reason?: string, sent: bool, message_id: string | null, delivery?: "confirmed" | "unconfirmed" | "unverified", queued?: bool, draft_id?: string, replaced_draft?: bool }`. `sent: false` with a `reason` (e.g. `sender_override_failed: …` or `drafts_unavailable: …`, each saying what to change in Mail's account settings) when Mail will not use `account_id`'s address, or (for a draft) reports that account turned off or lists Drafts mailboxes for other accounts but none for it (when Mail cannot say, the draft goes ahead); nothing is sent or drafted from another account. On Mail.app, Mail can leave an autosaved copy of the message in Drafts: usually empty, or with the message if Mail moved the sender while it was being filled in (beside a saved draft, or after a refusal); CAR doesn't remove it. The outgoing message Mail creates for the call stays in Mail's (invisible) outgoing list until Mail quits. On Mail.app a send Mail accepts is `sent: true` only once a new message with its subject and To addresses shows up in the Outbox (read through Mail) or in the sending account's Sent (read through Mail's Envelope Index, which needs Full Disk Access); CAR looks every 5 s after each look ends, for 120 s. A send that shows up is `delivery: "confirmed"`. For these results, `queued: true` means only Outbox matched and `queued: false` means Sent matched. Older daemons omit this field, leaving the location unknown. Neither observation establishes recipient delivery. If the last look read Sent and the message was not there, `sent: false`, `delivery: "unconfirmed"` and a `send_unconfirmed:` reason: it may still go out, so check Outbox and Sent before sending it again. If Sent could not be read, `sent: false`, `delivery: "unverified"` and a `send_unverified:` reason: CAR could not check, so check Sent before sending it again. Every look after the send reads only the account Mail sent from; when Mail does not say which, the send is `unverified`. When the Envelope Index cannot be read before the send, only the Outbox is looked at, for 15 s, and a send not seen there is `unverified`. `delivery` is absent for a draft, a refused send and other backends. The call can take up to about 3 minutes after approval; the daemon client waits 300 s for it, and the daemon allows it at least 210 s.
 - **Access**: this is a mutation, not a read. It requires the daemon auth token
   when daemon authentication is enabled, **is** in the default per-call
   approval-transport gate, and on macOS uses the daemon process's Mail

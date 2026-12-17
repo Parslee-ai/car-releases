@@ -77,7 +77,8 @@ Everything is reduced on the device before it can leave:
 
 1. While a run is recorded, hidden reasoning, media and personal-connector
    results are dropped, and so are private repository file contents unless
-   allowed.
+   allowed. That includes the output of shell and other command-running
+   tools, which can print any file.
 2. When a run ends it is sealed into a batch. The scrubber removes secrets
    (CAR's credential detectors plus exact values CAR knows on the machine),
    personal data and machine identities.

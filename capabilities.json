@@ -1103,7 +1103,7 @@
     },
     {
       "path": "board setup",
-      "description": "Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every member's CAR uses the sealed board, and items on the current board are kept on this device but no longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type the organization"
+      "description": "Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every member's CAR uses the sealed board, and items on the current board are kept on this device but no longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type the organization. Exits with code 4 if delivery or reply times out so scripts can distinguish an uncertain outcome from confirmed success (0), failure (1), or usage error (2)"
     },
     {
       "path": "board standards",
@@ -1903,7 +1903,7 @@
     },
     {
       "path": "machine reclaim",
-      "description": "Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept and why"
+      "description": "Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). With `--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place. Reports what was reclaimed vs kept and why"
     },
     {
       "path": "machine resources",
@@ -1922,6 +1922,18 @@
       "description": "Fetch one message body by the `id` from `car mail messages`"
     },
     {
+      "path": "mail connect",
+      "description": "Sign in to an Outlook account (Microsoft 365 or outlook.com) so CAR can search, read, reply in and file its mail, on any platform. Prints a code to enter at Microsoft's page and waits for you to approve it"
+    },
+    {
+      "path": "mail delete-draft",
+      "description": "Delete a draft CAR saved, by the `draft_id` that `car mail send` printed for it. A draft edited since is left alone"
+    },
+    {
+      "path": "mail disconnect",
+      "description": "Forget an Outlook account added with `connect`, and its sign-in"
+    },
+    {
       "path": "mail inbox",
       "description": "Inbox summaries per account"
     },
@@ -1930,12 +1942,24 @@
       "description": "List every mailbox (folder) per account, nested ones included (on Microsoft Graph the nested walk is bounded: depth 8, 64 requests)"
     },
     {
+      "path": "mail mark",
+      "description": "Mark a message read or unread, and flagged or not, by the `id` from `car mail messages`. A mark left out is not touched"
+    },
+    {
       "path": "mail messages",
       "description": "Read message rows from one mailbox, newest first across all matched accounts (not newest-first per account, then concatenated)"
     },
     {
+      "path": "mail move",
+      "description": "Move a message, by the `id` from `car mail messages`, to another folder of its mailbox. Prints the message's new `id`"
+    },
+    {
+      "path": "mail save-attachments",
+      "description": "Save the files attached to a message, by the `id` from `car mail messages`. Reading them from macOS Mail needs Full Disk Access"
+    },
+    {
       "path": "mail send",
-      "description": "Send (or draft) a message. JSON payload on stdin matching SendRequest"
+      "description": "Send (or draft) a message. JSON payload on stdin matching SendRequest, or `{\"reply\": {message_id, mailbox, reply_all?, request}}` for a native Mail.app reply (`request.draft_only` saves it to Drafts). Files in `attachments` must first be staged in the attachment outbox, `~/.car/outbox` (under CAR_HOME when set)"
     },
     {
       "path": "messages",
@@ -2870,7 +2894,7 @@
       },
       {
         "name": "mail_draft",
-        "description": "Create a draft in the current Mac user's local Mail.app without sending it. Draft creation changes Mail.app and requires chat approval unless the session has full access. Returns the draft message id."
+        "description": "Create a draft in the current Mac user's local Mail.app without sending it. Draft creation changes Mail.app and requires chat approval unless the session has full access. Returns the draft message id, and a draft_id to give back as replaces_draft when the person asks for changes, so one draft is revised instead of a second one being left."
       },
       {
         "name": "mail_inbox",
@@ -2882,7 +2906,7 @@
       },
       {
         "name": "mail_search",
-        "description": "Read newest message rows from one local Mail.app mailbox, optionally limited by account and received time. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated Mail.app draft."
+        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated Mail.app draft."
       },
       {
         "name": "mail_send",
@@ -4315,6 +4339,11 @@
           "role": "operator"
         },
         {
+          "method": "collab.pr_asks",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "collab.presence",
           "documented": true,
           "role": "operator"
@@ -4333,6 +4362,11 @@
           "method": "collab.rename",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "collab.reopen",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "collab.set_manifesto",
@@ -5550,12 +5584,22 @@
           "role": "operator"
         },
         {
+          "method": "mail.delete_draft",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "mail.inbox",
           "documented": true,
           "role": "operator"
         },
         {
           "method": "mail.mailboxes",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "mail.mark",
           "documented": true,
           "role": "operator"
         },
@@ -5571,6 +5615,11 @@
         },
         {
           "method": "mail.move",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "mail.save_attachments",
           "documented": true,
           "role": "operator"
         },

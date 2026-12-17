@@ -991,6 +991,10 @@ approval gate gates *what* runs.
 - `automation.shortcuts.run`
 - `messages.send`
 - `mail.send`
+- `mail.move`
+- `mail.categorize`
+- `mail.mark`
+- `mail.delete_draft`
 - `calendar.create_event`
 - `calendar.update_event`
 - `calendar.delete_event`
@@ -1010,9 +1014,27 @@ When one of those arrives, the dispatcher:
    waiting for `host.resolve_approval` to land with
    `resolution: "approve"`.
 4. On approve → routes to the underlying handler.
-5. On deny or timeout → returns JSON-RPC error `-32003`. The
-   approval row stays in `Pending` for forensics; the connection
-   is *not* closed (the caller may retry with revised params).
+5. On deny → returns JSON-RPC error `-32003`; the approval row is resolved
+   as denied and the connection stays open. On timeout → returns `-32003`;
+   for non-mail methods the row stays in `Pending` for forensics (and
+   approving it later does not run the request), while `mail.send` closes
+   its row as `timeout`.
+
+While a request waits, its connection keeps serving every other
+request, subscription and keepalive (car#12090, car#12162). Gated
+requests from one connection are queued in a bounded per-connection
+queue (32 queued entries; excess requests are refused immediately with
+`-32003` rather than blocking the reader) and raised one at a time in
+arrival order (including across mixed `mail.send` and non-mail calls),
+with each approved request dispatched before the next approval is raised.
+A second concurrent `mail.send` on the same connection is still refused
+immediately with `-32003`. An approved request passes the connection's
+admission checks again (credential, grant, method scope, authentication,
+handshake, host role) before it runs, so a session that lost the method
+while it waited gets that refusal instead of a result. If the connection
+closes while a request waits, its row is closed (`agent_gone` for
+non-mail methods, `disconnected` for `mail.send`) and the request never
+runs, whatever decision arrives afterwards.
 
 `car-server --no-approvals` (or `CAR_NO_APPROVALS=true`) disables
 the gate. Only safe on trusted single-user developer machines.
@@ -1746,6 +1768,8 @@ headings added later are reachable from the namespace files and
 - <a id="mailmessages"></a>[`mail.messages`](websocket-protocol/mail.md#mailmessages)
 - <a id="mailmessage_body"></a>[`mail.message_body`](websocket-protocol/mail.md#mailmessage_body)
 - <a id="mailmove"></a>[`mail.move`](websocket-protocol/mail.md#mailmove)
+- <a id="mailmark"></a>[`mail.mark`](websocket-protocol/mail.md#mailmark)
+- <a id="maildelete_draft"></a>[`mail.delete_draft`](websocket-protocol/mail.md#maildelete_draft)
 - <a id="mailcategorize"></a>[`mail.categorize`](websocket-protocol/mail.md#mailcategorize)
 - <a id="mailsend"></a>[`mail.send`](websocket-protocol/mail.md#mailsend)
 - <a id="messages"></a>[messages](websocket-protocol/messages.md#messages)

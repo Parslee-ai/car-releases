@@ -1337,6 +1337,9 @@ class CarRuntime:
     def collab_portfolio(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.portfolio` (operator).
 
+    def collab_pr_asks(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.pr_asks` (operator).
+
     def collab_presence(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.presence` (operator).
 
@@ -4856,7 +4859,23 @@ class CarRuntime:
         """One message body, by the ``id`` from a :meth:`mail_messages` row.
 
         JSON ``{available, backend, reason?, id, content_type, body,
-        truncated}``; bodies are cut at 100,000 characters.
+        new_text?, truncated}``; bodies are cut at 100,000 characters.
+        ``new_text`` is the part above the earlier mail it quotes, when
+        recognised.
+        """
+        ...
+
+    def mail_save_attachments(
+        self, message_id: str, attachment_ids: Optional[List[str]] = None
+    ) -> str:
+        """Copy a message's attachments, by the ``id`` from a
+        :meth:`mail_messages` row, into CAR's ``mail-attachments`` folder.
+
+        ``attachment_ids`` are ids from the row's ``attachments``; omit it to
+        save them all. JSON ``{available, backend, reason?, id, saved: [{id,
+        name, path, size}], not_saved: [{id, name, reason}]}``. The files came
+        from whoever sent the message: treat them as untrusted. macOS Mail
+        needs Full Disk Access; Microsoft Graph downloads the files.
         """
         ...
 
@@ -4867,9 +4886,36 @@ class CarRuntime:
         ``destination`` is a well-known folder (``inbox``, ``archive``,
         ``deleteditems``, ``junkemail``, ``drafts``, ``sentitems``), a folder's
         ``full_name`` from :meth:`mail_mailboxes`, or its display name. JSON
-        ``{available, backend, reason?, moved, id}``: Microsoft Graph gives a
-        moved message a new ``id``. Asks the person first, like
-        :meth:`mail_send`. Windows and Linux (Microsoft Graph); macOS raises.
+        ``{available, backend, reason?, moved, id}``: a moved message
+        has a new ``id``, null when it was not found in its new folder yet.
+        Asks the person first, like :meth:`mail_send`.
+        """
+        ...
+
+    def mail_mark(
+        self,
+        message_id: str,
+        read: Optional[bool] = None,
+        flagged: Optional[bool] = None,
+    ) -> str:
+        """Mark a message read or unread, and flagged or not, by the ``id``
+        from a :meth:`mail_messages` row. A mark left out is not touched; at
+        least one is needed.
+
+        JSON ``{available, backend, reason?, marked, read, flagged}``, the
+        marks as the mailbox reports them afterwards. Asks the person first,
+        like :meth:`mail_send`.
+        """
+        ...
+
+    def mail_delete_draft(self, draft_id: str) -> str:
+        """Delete a draft CAR saved, by the ``draft_id`` :meth:`mail_send`
+        returned for it.
+
+        JSON ``{available, backend, reason?, deleted}``. A draft CAR has no
+        record of (``draft_unknown``), or that a person has edited
+        (``draft_changed``), sent or deleted (``draft_gone``), is left alone.
+        The draft goes to Trash. Asks the person first, like :meth:`mail_send`.
         """
         ...
 
@@ -4878,8 +4924,9 @@ class CarRuntime:
         them.
 
         JSON ``{available, backend, reason?, categorized, categories}``. Asks
-        the person first, like :meth:`mail_send`. Windows and Linux (Microsoft
-        Graph); macOS raises, since Apple Mail has no categories.
+        the person first, like :meth:`mail_send`. Microsoft Graph only:
+        on macOS the messages of an account added with ``car mail connect``; a
+        Mail.app message raises, since Apple Mail has no categories.
         """
         ...
 
@@ -4887,8 +4934,15 @@ class CarRuntime:
         """Send or draft mail.
 
         ``send_request_json`` is ``{account_id, to, cc?, bcc?, subject, body,
-        draft_only?}``; ``draft_only: true`` saves a draft in ``account_id``'s
-        Drafts instead of sending. Returns JSON ``{available, backend, reason?,
+        draft_only?, attachments?, replaces_draft?}``, or ``{reply: {message_id, mailbox,
+        reply_all?, request}}`` for a native Mail.app reply, which
+        ``request.draft_only`` saves to Drafts above the quoted original;
+        ``draft_only: true`` saves a draft in ``account_id``'s Drafts instead of
+        sending. ``attachments`` are absolute paths of files staged in the
+        attachment outbox (``~/.car/outbox``), at most 10 and 20 MB in all (3 MB
+        on Microsoft Graph); anything else is refused with
+        ``attachment_refused: …``, and a message Mail lists short of a file is
+        ``attachment_failed: …``. Returns JSON ``{available, backend, reason?,
         sent, message_id, delivery?}``: ``sent: false`` with a ``reason`` (e.g.
         ``sender_override_failed: …`` or ``drafts_unavailable: …``, saying what
         to change in Mail's account settings) when Mail will not use
@@ -4905,6 +4959,9 @@ class CarRuntime:
         sending it again). ``delivery`` is absent for a draft, a refused send
         and other backends. A send waits for Mail to
         confirm it: up to about 3 minutes.
+        A saved draft carries ``draft_id``: pass it as ``replaces_draft`` with
+        ``draft_only`` to put a new draft in its place (``replaced_draft`` says
+        whether the old one is gone), or to :meth:`mail_delete_draft`.
         """
         ...
 
@@ -5269,6 +5326,9 @@ class HostClient:
 
     def collab_guests(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.guests`.
+
+    def collab_reopen(self, params_json: str) -> str: ...
+    # Generated host wrapper for `collab.reopen`.
 
     def collab_set_manifesto(self, params_json: str) -> str: ...
     # Generated host wrapper for `collab.set_manifesto`.

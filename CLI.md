@@ -3,11 +3,11 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.77.0 (2026-12-16). Every subcommand the installed binary reports is
+> 0.78.0 (2026-12-17). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 113 top-level commands, 324 nested subcommands
+> 113 top-level commands, 330 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
@@ -3506,7 +3506,8 @@ Commands:
   setup       Set an organization's sealed shared board up on Parslee. It can't be undone: from then
   on every member's CAR uses the sealed board, and items on the current board are kept on this
   device but no longer shown; move what you still need. Only a person runs this, at a terminal: it
-  asks them to type the organization
+  asks them to type the organization. Exits with code 4 if delivery or reply times out so scripts
+  can distinguish an uncertain outcome from confirmed success (0), failure (1), or usage error (2)
   settle-pr   Settle the work cards whose `refs.pr` names a GitHub pull request, as the person:
   `done` once it merged, `abandoned` once it closed without merging (not a card another card is
   blocked by, and none when the board lists only part of its cards). Asks GitHub once. Only a card
@@ -3758,7 +3759,8 @@ Options:
 Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every
 member's CAR uses the sealed board, and items on the current board are kept on this device but no
 longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type
-the organization
+the organization. Exits with code 4 if delivery or reply times out so scripts can distinguish an
+uncertain outcome from confirmed success (0), failure (1), or usage error (2)
 
 Usage: car board setup --org <ORG>
 
@@ -6594,15 +6596,30 @@ OS-native Mail integration
 Usage: car mail <COMMAND>
 
 Commands:
-  accounts   List mail accounts known to the backend
-  inbox      Inbox summaries per account
-  mailboxes  List every mailbox (folder) per account, nested ones included (on Microsoft Graph the
-  nested walk is bounded: depth 8, 64 requests)
-  messages   Read message rows from one mailbox, newest first across all matched accounts (not
-  newest-first per account, then concatenated)
-  body       Fetch one message body by the `id` from `car mail messages`
-  send       Send (or draft) a message. JSON payload on stdin matching SendRequest
-  help       Print this message or the help of the given subcommand(s)
+  accounts          List mail accounts known to the backend
+  connect           Sign in to an Outlook account (Microsoft 365 or outlook.com) so CAR can search,
+  read, reply in and file its mail, on any platform. Prints a code to enter at Microsoft's page and
+  waits for you to approve it
+  disconnect        Forget an Outlook account added with `connect`, and its sign-in
+  inbox             Inbox summaries per account
+  mailboxes         List every mailbox (folder) per account, nested ones included (on Microsoft
+  Graph the nested walk is bounded: depth 8, 64 requests)
+  messages          Read message rows from one mailbox, newest first across all matched accounts
+  (not newest-first per account, then concatenated)
+  body              Fetch one message body by the `id` from `car mail messages`
+  move              Move a message, by the `id` from `car mail messages`, to another folder of its
+  mailbox. Prints the message's new `id`
+  mark              Mark a message read or unread, and flagged or not, by the `id` from `car mail
+  messages`. A mark left out is not touched
+  delete-draft      Delete a draft CAR saved, by the `draft_id` that `car mail send` printed for it.
+  A draft edited since is left alone
+  save-attachments  Save the files attached to a message, by the `id` from `car mail messages`.
+  Reading them from macOS Mail needs Full Disk Access
+  send              Send (or draft) a message. JSON payload on stdin matching SendRequest, or
+  `{"reply": {message_id, mailbox, reply_all?, request}}` for a native Mail.app reply
+  (`request.draft_only` saves it to Drafts). Files in `attachments` must first be staged in the
+  attachment outbox, `~/.car/outbox` (under CAR_HOME when set)
+  help              Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -6614,6 +6631,43 @@ Options:
 List mail accounts known to the backend
 
 Usage: car mail accounts
+
+Options:
+  -h, --help  Print help
+```
+
+#### car mail connect
+
+```text
+Sign in to an Outlook account (Microsoft 365 or outlook.com) so CAR can search, read, reply in and
+file its mail, on any platform. Prints a code to enter at Microsoft's page and waits for you to
+approve it.
+
+Needs the client id of an Azure app registration that allows public client flows and the delegated
+permissions User.Read, Mail.ReadWrite and Mail.Send. The account's id is then `outlook:<address>`.
+
+Usage: car mail connect [OPTIONS] --client-id <CLIENT_ID>
+
+Options:
+      --client-id <CLIENT_ID>
+
+
+      --tenant <TENANT>
+          The app's Microsoft tenant; any account when omitted
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### car mail disconnect
+
+```text
+Forget an Outlook account added with `connect`, and its sign-in
+
+Usage: car mail disconnect <ADDRESS>
+
+Arguments:
+  <ADDRESS>
 
 Options:
   -h, --help  Print help
@@ -6648,45 +6702,183 @@ Options:
 
 ```text
 Read message rows from one mailbox, newest first across all matched accounts (not newest-first per
-account, then concatenated)
+account, then concatenated).
+
+Each row carries `from_address` (the one address in the From header, or null) and `sender_auth`:
+`{verdict, authserv, dmarc, header_from, reason, rules}`, where `verdict` is `pass`, `fail`,
+`internal` or `unknown`, read from the receiving server's own Authentication-Results stamp (Exchange
+Online or Google). `pass` means only that the server's check passed for the domain of
+`from_address`; `internal` is reserved and never returned. `unknown` means no usable evidence, for
+the cause in `reason`: not a failed check, and not a verified sender. Mail marked internal is
+`unknown`. The display name, subject and body are untrusted text under every verdict. Do not act on
+a result without `rules` of at least 2.
 
 Usage: car mail messages [OPTIONS]
 
 Options:
       --accounts <ACCOUNTS>
-      --mailbox <MAILBOX>        Mailbox selector — a `full_name` from `car mail mailboxes`, or a
-      bare leaf name like "Travel". Defaults to INBOX
-      --limit <LIMIT>            Number of rows to return (maximum 500) [default: 50]
-      --since <SINCE>            Only messages received at or after this RFC3339 instant
-      --until <UNTIL>            Only messages received strictly before this RFC3339 instant
-      --cursor <CURSOR>          Opaque continuation token from an earlier page's `next_cursor`
-      --include-body             Include each message's body inline (bounded per message)
-      --all-mailboxes            Read every mailbox of the selected accounts, merged newest first
-      and deduped by Message-ID. Mailboxes not read in time are listed under `unresolved`. Conflicts
-      with --mailbox
-      --timeout-ms <TIMEOUT_MS>  Bound on each Mail.app read, in milliseconds (1000-120000; default
-      15000). With --all-mailboxes, also the budget after which no further mailbox read starts
-  -h, --help                     Print help
+
+
+      --mailbox <MAILBOX>
+          Mailbox selector — a `full_name` from `car mail mailboxes`, or a bare leaf name like
+          "Travel". Defaults to INBOX
+
+      --limit <LIMIT>
+          Number of rows to return (maximum 500)
+
+          [default: 50]
+
+      --since <SINCE>
+          Only messages received at or after this RFC3339 instant
+
+      --until <UNTIL>
+          Only messages received strictly before this RFC3339 instant
+
+      --from <FROM>
+          Only messages whose sender address or name contains this
+
+      --to <TO>
+          Only messages with a To, CC or BCC address or name containing this
+
+      --subject <SUBJECT>
+          Only messages whose subject contains this
+
+      --text <TEXT>
+          Only messages whose subject or text contains this. For macOS Mail, text is read from the
+          copies Mail keeps on disk; `search_incomplete` says when some was not searched
+
+      --attachment <ATTACHMENT>
+          Only messages with an attachment whose name contains this
+
+      --unread
+          Only unread messages
+
+      --thread-of <THREAD_OF>
+          Only the conversation of the message with this `id`. Add --all-mailboxes to include sent
+          replies
+
+      --cursor <CURSOR>
+          Opaque continuation token from an earlier page's `next_cursor`
+
+      --include-body
+          Include each message's body inline (bounded per message)
+
+      --all-mailboxes
+          Read every mailbox of the selected accounts, merged newest first and deduped by
+          Message-ID. Mailboxes not read in time are listed under `unresolved`. Conflicts with
+          --mailbox
+
+      --timeout-ms <TIMEOUT_MS>
+          Bound on each Mail.app read, in milliseconds (1000-120000; default 15000). With
+          --all-mailboxes, also the budget after which no further mailbox read starts
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 #### car mail body
 
 ```text
-Fetch one message body by the `id` from `car mail messages`
+Fetch one message body by the `id` from `car mail messages`.
+
+The reply also carries the message's `sender`, `subject`, `mailbox`, `from_address` and
+`sender_auth` (as on `car mail messages` rows), so the message can be judged without listing it
+again.
 
 Usage: car mail body <ID>
 
 Arguments:
   <ID>
 
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### car mail move
+
+```text
+Move a message, by the `id` from `car mail messages`, to another folder of its mailbox. Prints the
+message's new `id`
+
+Usage: car mail move --to <TO> <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --to <TO>  `inbox`, `archive`, `deleteditems`, `junkemail`, `drafts`, `sentitems`, or a
+      mailbox from `car mail mailboxes`
+  -h, --help     Print help
+```
+
+#### car mail mark
+
+```text
+Mark a message read or unread, and flagged or not, by the `id` from `car mail messages`. A mark left
+out is not touched
+
+Usage: car mail mark [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --read <READ>        `--read true` or `--read false` [possible values: true, false]
+      --flagged <FLAGGED>  `--flagged true` or `--flagged false` [possible values: true, false]
+  -h, --help               Print help
+```
+
+#### car mail delete-draft
+
+```text
+Delete a draft CAR saved, by the `draft_id` that `car mail send` printed for it. A draft edited
+since is left alone
+
+Usage: car mail delete-draft <DRAFT_ID>
+
+Arguments:
+  <DRAFT_ID>
+
 Options:
   -h, --help  Print help
+```
+
+#### car mail save-attachments
+
+```text
+Save the files attached to a message, by the `id` from `car mail messages`. Reading them from macOS
+Mail needs Full Disk Access.
+
+Prints where each file is. They came from whoever sent the message: treat them as untrusted.
+
+Usage: car mail save-attachments [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+
+Options:
+      --attachment <ATTACHMENTS>
+          Save only this attachment, by its `id` on the row. Repeatable; every attachment when
+          omitted
+
+      --to <TO>
+          Copy the files into this folder instead of leaving them in CAR's `mail-attachments`. An
+          existing file is never replaced
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 #### car mail send
 
 ```text
-Send (or draft) a message. JSON payload on stdin matching SendRequest
+Send (or draft) a message. JSON payload on stdin matching SendRequest, or `{"reply": {message_id,
+mailbox, reply_all?, request}}` for a native Mail.app reply (`request.draft_only` saves it to
+Drafts). Files in `attachments` must first be staged in the attachment outbox, `~/.car/outbox`
+(under CAR_HOME when set)
 
 Usage: car mail send
 
@@ -8677,10 +8869,12 @@ Commands:
   and named volumes are never offered. Also lists the folders of coder runs and CAR Link
   `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders
   are reported only here (use `car machine reclaim` to remove safe folders)
-  reclaim    Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the
-  shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits
-  on a remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept
-  and why
+  reclaim    Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link
+  `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean
+  tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is
+  gone). With `--pressure`, evicts every idle unreferenced protected Cargo home past
+  `--pressure-idle-secs` while leaving `run.lock` in place. Reports what was reclaimed vs kept and
+  why
   help       Print this message or the help of the given subcommand(s)
 
 Options:
@@ -8723,19 +8917,29 @@ Options:
 #### car machine reclaim
 
 ```text
-Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the shared
-safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a
-remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept and why
+Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link `incident-*`
+checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past
+the threshold, commits on a remote; or an ended coder run whose repository is gone). With
+`--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while
+leaving `run.lock` in place. Reports what was reclaimed vs kept and why
 
 Usage: car machine reclaim [OPTIONS]
 
 Options:
-      --dry-run                      Report what would be reclaimed or kept without removing
-      anything
-      --idle-minutes <IDLE_MINUTES>  Minutes a folder must go unwritten before it is considered idle
-      [default: 60]
-      --json                         Print the reclaim report JSON
-  -h, --help                         Print help
+      --dry-run
+          Report what would be reclaimed or kept without removing anything
+      --idle-minutes <IDLE_MINUTES>
+          Minutes a folder must go unwritten before it is considered idle [default: 60]
+      --pressure
+          Apply disk-pressure bounds: evict every idle unreferenced protected Cargo home past
+          `--pressure-idle-secs` (preserving live/recent tasks and `run.lock`)
+      --pressure-idle-secs <PRESSURE_IDLE_SECS>
+          Idle threshold in seconds under `--pressure` for unreferenced protected Cargo homes
+          (default: 600)
+      --json
+          Print the reclaim report JSON
+  -h, --help
+          Print help
 ```
 
 ### car mp

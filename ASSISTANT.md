@@ -1,7 +1,7 @@
 {% raw %}
-# Parslee Core — the `car do` assistant
+# The CAR assistant (`car do`)
 
-> Describes CAR **0.77.0**. Check yours with `car --version`; if it
+> Describes CAR **0.78.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -105,7 +105,7 @@ than no tool.
 |---|---|
 | `http_request` | `url`, `method?`, `headers?`, `body?`, `timeout_secs?` (default 30, max 120) |
 | `web_search` | `query`, `max_results?` |
-| `m365_task` | `task`, `conversation_id?` — delegates to the user's Microsoft 365 Parslee AI Employee (email, calendar, contacts, HubSpot CRM, meetings) over one chat call. Mutating actions (send mail, create an event) come back **drafted for approval**, never executed silently. When the M365 service itself fails the task, the result has `ok: false`, an `error`, and the code to quote to support in `support_code`. Advertised only with a Parslee session (`car auth login`) |
+| `m365_task` | `task`, `conversation_id?` — delegates to the Microsoft 365 connector (email, calendar, contacts, HubSpot CRM, meetings) over one chat call. Mutating actions (send mail, create an event) come back **drafted for approval**, never executed silently. When the M365 service itself fails the task, the result has `ok: false`, an `error`, and the code to quote to support in `support_code`. Advertised only with a Parslee session (`car auth login`) |
 
 These self-declare `"tier": "full_access"`, so — unlike file/shell — they need
 approval even *inside* the sandbox unless the session was started with
@@ -125,7 +125,7 @@ what it explicitly does not.
 ### Creative and media generation
 
 The capability a text-only coding agent structurally does not have. Two tiers:
-local models (fast, always-available-if-installed) and Parslee Studio
+local models (fast, always-available-if-installed) and hosted media tools
 (slower, needs `car auth login`, materially higher quality on some axes).
 
 **Local (`full_access` tier — approval is required unless the run uses
@@ -138,7 +138,7 @@ so their artifact writes cross the sandbox boundary:
 | `generate_image` | `prompt`, `output_path?`, `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` |
 | `generate_speech` | `text`, `output_path?`, `voice?` |
 
-**Parslee Studio (`full_access` tier), advertised only with a Parslee
+**hosted media tools (`full_access` tier), advertised only with a Parslee
 session:**
 
 | Tool | Parameters |
@@ -335,12 +335,9 @@ section](./MCP.md#memory-durability--read-this-before-relying-on-it)).
 
 ## Identity
 
-The product is **Parslee Core** — that name is fixed (it's what the product
-is called in store copy) and never changes. What the user calls the agent day
-to day is a nickname layered on top, defaulting to **Parslee** (so an install
-that never sets a name still answers to something short and won't confuse
-itself with the brand string in casual conversation). The agent is told in
-its system prompt to answer to either without correcting the user.
+Use `car identity show` to check the assistant’s name and spoken aliases.
+The default nickname is **Parslee**. Changing the nickname leaves the
+built-in product identifier unchanged.
 
 ```
 car identity show                                # current name, spoken forms, where the record lives

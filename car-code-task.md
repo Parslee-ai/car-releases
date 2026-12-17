@@ -680,7 +680,15 @@ dependency state already in the check tree is replaced, never reused: a
 verifier tree is what the builder delivered, and the builder can commit a
 `.build`. When the operator checkout cannot replace it, the tree's dependency
 entries are removed. The message names the package and says
-to run `swift package resolve` in the operator checkout. The check still runs,
+to run `swift package resolve` in the operator checkout. A check whose command
+is a plain `cargo build|check|test|clippy|doc|bench` naming its packages with
+`-p`, with no shell syntax and no `--manifest-path`, only prepares and
+reports a package that one of those packages reaches through workspace path
+dependencies, read from `cargo metadata --no-deps --offline` for the workspace
+that holds the package's nearest `Cargo.toml`. A package they cannot reach is
+skipped and noted as `swiftpm\tnot-reached` in the `caches` evidence, so an
+unprepared package never fails an unrelated check. Any other command, or a
+package whose reachability cannot be read, is treated as reaching it. The check still runs,
 because a check that never invokes SwiftPM is unaffected. The network stays
 closed either way. Copying needs a CoW-capable filesystem (APFS, or Linux with
 reflinks); without one the package is reported unprepared, not deep-copied.
@@ -2160,14 +2168,57 @@ only for the files the operator named. Only the operator writes it: a model
 revision keeps the prior contract's `editable_paths`, for every source.
 CAR never adds a path itself. When the person's intent names, by exact path and
 outside a sentence that says to keep it, a file the checks protect only because
-its file name looks like a test (`scripts/lib/test_wait_bounds.py`, the
-wait-bound lint, reached through a script a check runs, a test-like operand, or
-inline code that names it), the proposal lists it under `protection_conflicts`
-with check `the request` and the exact `/editable <path>` line, and the CLI
-shows that line (car#11121). The suggestion does not block confirmation, and
-the file stays protected until a person enters the line. A file a check runs as
-its own script, and one in a test directory, test data, test configuration, a
-declared path or a protected directory, is never suggested. Besides
+a check runs or reads it (its origin is `check_command` or `transitive`:
+`scripts/check-pr-reviews.py` run by a check, or `scripts/lib/test_wait_bounds.py`
+reached through a script a check runs), the proposal lists it under
+`protection_conflicts` with check `the request`, the check or script that
+protects it, and the exact `/editable <path>` line, and the CLI shows that line
+(car#11121, car#11574). The suggestion does not block confirmation, and the
+file stays protected until a person enters the line. A declared path, a file in
+a protected directory and a test configuration are never suggested. The
+request here is everything the person said for the task: the intent, the
+constraints from the conversation it started from, accepted revisions and
+guidance sent while it runs. A path the request only runs is never suggested:
+one right after a run word (`run scripts/judge.sh`) or an interpreter
+(`python3`, `bash`, `node`, ...), as in `Check that python3 scripts/judge.py
+exits 0`, or one in a `/check` revision. A repair word (`fix`, `repair`,
+`edit`, `modify`, `change`, `update`, `rewrite`, `refactor`, `correct`,
+`patch`) outranks a run word in its own `when`, `whenever` or `if`
+complement: `Fix the crash when you run scripts/x.py` names the file, so it
+is suggested. Without a repair word in the clause, or across an `and` or
+`then` (`When you are done, run scripts/judge.py to confirm`, `Fix the parser
+and when you are done run scripts/judge.py`), the run word still makes the
+path only run. Neither is a path any part of the
+request says to keep or withdraws (`Do not edit scripts/judge.py`). A path
+right after a repair word (`Fix scripts/x.py so its self-test passes`) is
+named for repair even in a sentence that says something must pass, unless a
+negation comes before that word. A file the test-logic rule classifies as a
+test, by its location or its name, is suggested like any other such file when
+the request names it by exact path outside those cases; CAR never grants it.
+When the
+request asks to edit such a file (`Fix scripts/check-wait.sh`), the blocking
+`all checks` conflict names the same cause, for example `the check "wrapper"
+runs or reads it`, instead of only saying the file is protected.
+
+While the task runs, when CAR ignores a builder edit to such a file (the
+`contract_protected_edits` event), it asks the person before any check runs
+that evaluation, through the same `user_input_requested` question as
+`ask_user`, for every engine (car#11574). The question names the file and the
+check or script that protects it, and offers `/editable <path>` or `keep`. A
+`/editable` answer goes through the running-task grant (`coder.respond`), and that same
+evaluation then runs the builder's copy, so the checks are not rerun on the
+start-commit bytes. Any other answer, no answer within 600 seconds, a cancelled
+task or a headless session keeps the file protected, and CAR asks about each
+file once per task. The question and the suggestion decide through one rule:
+CAR never asks about a file the request keeps, withdraws or only runs, and it
+does ask about a file a check runs that the request never names.
+When CAR ignores such an edit, the note the coder gets names the check or
+script that protects the file instead of calling it part of the operator's
+contract. A declared path, a file in a protected directory, a test
+configuration and a file the test-logic rule classifies as a test, by its
+location or its name, are never offered: a builder adding cases to a protected
+test is routine and the checks rightly run the original, so such a file is
+freed only by a person's own `/editable`. Besides
 a supplied contract, a person grants it at the contract review with the verbatim
 revision `/editable path [path ...]`, which no model interprets; the daemon
 accepts only exact protected file paths (refusing directories, globs, and

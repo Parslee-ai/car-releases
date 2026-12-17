@@ -415,7 +415,7 @@ Hidden clap commands are excluded.
 | `car board reconcile remove` | Stop watching a project |
 | `car board release` | Let go of an item you hold: it is open with no owner again |
 | `car board settle-pr` | Settle the work cards whose `refs.pr` names a GitHub pull request, as the person: `done` once it merged, `abandoned` once it closed without merging (not a card another card is blocked by, and none when the board lists only part of its cards). Asks GitHub once. Only a card you hold, or one you created that nobody holds, can change; the rest are listed with the reason. Policies and findings are never settled. `scripts/pr-land.sh` runs this after it merges a pull request |
-| `car board setup` | Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every member's CAR uses the sealed board, and items on the current board are kept on this device but no longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type the organization |
+| `car board setup` | Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every member's CAR uses the sealed board, and items on the current board are kept on this device but no longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type the organization. Exits with code 4 if delivery or reply times out so scripts can distinguish an uncertain outcome from confirmed success (0), failure (1), or usage error (2) |
 | `car board standards` | Your organization's standards document: show it, set it (an org Owner or Admin), or opt out of it on this CAR |
 | `car board standards opt-in` | Load this organization's standards document into your sessions again |
 | `car board standards opt-out` | Stop loading this organization's standards document into your sessions on this CAR. The briefing still says it exists |
@@ -615,15 +615,21 @@ Hidden clap commands are excluded.
 | `car ls` | List every installed contributed agent (Parslee-ai/car#182 phase 4). Calls the daemon's `agents.list` and renders the result. Long alias: `agents` |
 | `car machine` | What coding sessions left on this machine: Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the session that made it or marked unattributed. Needs a running daemon (`car doctor` shows a summary without one) |
 | `car machine leftovers` | What ended coding sessions made that still exists, with sizes, and which of it would be offered for removal (stopped containers and anonymous volumes nothing uses). Running containers and named volumes are never offered. Also lists the folders of coder runs and CAR Link `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders are reported only here (use `car machine reclaim` to remove safe folders) |
-| `car machine reclaim` | Reclaim ended coder run worktrees and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). Reports what was reclaimed vs kept and why |
+| `car machine reclaim` | Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). With `--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place. Reports what was reclaimed vs kept and why |
 | `car machine resources` | Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the coding session that made it or marked unattributed |
 | `car mail` | OS-native Mail integration |
 | `car mail accounts` | List mail accounts known to the backend |
 | `car mail body` | Fetch one message body by the `id` from `car mail messages` |
+| `car mail connect` | Sign in to an Outlook account (Microsoft 365 or outlook.com) so CAR can search, read, reply in and file its mail, on any platform. Prints a code to enter at Microsoft's page and waits for you to approve it |
+| `car mail delete-draft` | Delete a draft CAR saved, by the `draft_id` that `car mail send` printed for it. A draft edited since is left alone |
+| `car mail disconnect` | Forget an Outlook account added with `connect`, and its sign-in |
 | `car mail inbox` | Inbox summaries per account |
 | `car mail mailboxes` | List every mailbox (folder) per account, nested ones included (on Microsoft Graph the nested walk is bounded: depth 8, 64 requests) |
+| `car mail mark` | Mark a message read or unread, and flagged or not, by the `id` from `car mail messages`. A mark left out is not touched |
 | `car mail messages` | Read message rows from one mailbox, newest first across all matched accounts (not newest-first per account, then concatenated) |
-| `car mail send` | Send (or draft) a message. JSON payload on stdin matching SendRequest |
+| `car mail move` | Move a message, by the `id` from `car mail messages`, to another folder of its mailbox. Prints the message's new `id` |
+| `car mail save-attachments` | Save the files attached to a message, by the `id` from `car mail messages`. Reading them from macOS Mail needs Full Disk Access |
+| `car mail send` | Send (or draft) a message. JSON payload on stdin matching SendRequest, or `{"reply": {message_id, mailbox, reply_all?, request}}` for a native Mail.app reply (`request.draft_only` saves it to Drafts). Files in `attachments` must first be staged in the attachment outbox, `~/.car/outbox` (under CAR_HOME when set) |
 | `car messages` | OS-native Messages integration |
 | `car messages chats` | List recent Messages.app chats |
 | `car messages read` | Read Messages.app conversation rows, newest first |
@@ -863,10 +869,10 @@ Hidden clap commands are excluded.
 | `list_dir` | List the immediate entries of a directory (NON-recursive), returning `{name, path, is_dir, size_bytes}` for each. Hidden dotfiles and `node_modules`/`__pycache__`/`target` are omitted. For a recursive or globbed search use find_files; to search file contents use grep_files. |
 | `list_voices` | List the speaking voices available for generate_voiceover — both Studio's stock presets and any voices this organization has CLONED from real recordings of real people. Call this FIRST whenever the user asks for narration 'in my voice', in a named person's voice, or in a particular style, so you can pick the right one instead of guessing. Read-only and instant. Each entry has an id, a name, and a source ('cloned' = a real person's voice, 'preset' = a stock voice). |
 | `m365_task` | Delegate a task to the user's cloud Microsoft 365 assistant (their Parslee AI Employee) — email, calendar, contacts, CRM (HubSpot), meetings, and business research across their connected M365 and tools. Give a plain-language instruction like 'summarize my unread email from today', 'what's on my calendar tomorrow', 'draft a follow-up to the Acme thread', or 'find our latest deal with Contoso in HubSpot'. Returns the assistant's reply (and a conversation_id you can pass back to continue the same thread). IMPORTANT: actions that SEND or CHANGE things (send an email, create a calendar event) are drafted and returned for approval, not executed silently — relay the reply and let the user confirm. Mailbox / calendar access needs a connected Microsoft account; if it isn't connected the reply says so. If the M365 service itself fails, the result has ok: false and a support_code to quote to support. When local macOS Calendar.app or Mail.app tools are available, prefer them for the user's on-device calendar or mailbox and use this cloud path for their connected work account or broader M365 tasks. |
-| `mail_draft` | Create a draft in the current Mac user's local Mail.app without sending it. Draft creation changes Mail.app and requires chat approval unless the session has full access. Returns the draft message id. |
+| `mail_draft` | Create a draft in the current Mac user's local Mail.app without sending it. Draft creation changes Mail.app and requires chat approval unless the session has full access. Returns the draft message id, and a draft_id to give back as replaces_draft when the person asks for changes, so one draft is revised instead of a second one being left. |
 | `mail_inbox` | Read per-account unread counts and newest subjects from the current Mac user's local Mail.app. This on-device path does not use Parslee or require a Microsoft 365 connection. An account listed in `unresolved` could not be read: its counts are unknown, not zero, so say that rather than counting it as an empty inbox. |
 | `mail_message_body` | Read one local Mail.app message body by the stable id returned from mail_search. The backend truncates oversized bodies and reports whether truncation occurred. |
-| `mail_search` | Read newest message rows from one local Mail.app mailbox, optionally limited by account and received time. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated Mail.app draft. |
+| `mail_search` | Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated Mail.app draft. |
 | `mail_send` | Send a message through the current Mac user's local Mail.app. This sends externally and requires chat approval unless the session has full access. Returns a message id. When queued is true the message is in Outbox only. Report it as queued and do not resend. Only queued=false verifies Sent. If queued is absent or delivery is uncertain, check Outbox and Sent and do not resend automatically. |
 | `model_catalog` | Look up CAR's model catalog: the models CAR knows about, with whether each is available here. Call it whenever the user names a model or asks which models exist, before saying a model can be used or picked. Pass the name the user gave as `query`; if no row matches, tell the user plainly that the model is not in CAR's model catalog. |
 | `notes_find` | Find notes in the current Mac user's local Notes.app by words in their title or text. Returns rows with each note's stable id, name, folder and modification time, but no body; pass the id to notes_read. Read-only. |
@@ -950,7 +956,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-741 string-literal dispatch methods across 104 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+746 string-literal dispatch methods across 104 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -1278,10 +1284,12 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `collab.list` | `operator` | yes |
 | `collab.message` | `operator` | yes |
 | `collab.portfolio` | `operator` | yes |
+| `collab.pr_asks` | `operator` | yes |
 | `collab.presence` | `operator` | yes |
 | `collab.read` | `operator` | yes |
 | `collab.remove` | `operator` | yes |
 | `collab.rename` | `operator` | yes |
+| `collab.reopen` | `host` | yes |
 | `collab.set_manifesto` | `host` | yes |
 | `collab.set_purpose` | `host` | yes |
 | `collab.start` | `operator` | yes |
@@ -1641,11 +1649,14 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 |---|---|---|
 | `mail.accounts` | `operator` | yes |
 | `mail.categorize` | `operator` | yes |
+| `mail.delete_draft` | `operator` | yes |
 | `mail.inbox` | `operator` | yes |
 | `mail.mailboxes` | `operator` | yes |
+| `mail.mark` | `operator` | yes |
 | `mail.message_body` | `operator` | yes |
 | `mail.messages` | `operator` | yes |
 | `mail.move` | `operator` | yes |
+| `mail.save_attachments` | `operator` | yes |
 | `mail.send` | `operator` | yes |
 
 ### `meeting`

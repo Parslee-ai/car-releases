@@ -1,14 +1,12 @@
 {% raw %}
 # Common Agent Runtime (CAR)
 
-A deterministic execution layer for AI agents, written in Rust.
-**Models propose. The runtime validates, verifies, and executes.**
+CAR by Parslee helps you coordinate agents across tools. Ask Claude Code to
+investigate a bug, have Codex test the fix and review the results in one room.
+Work on your own, share a board with teammates or invite a partner to a
+collaboration. You choose which work belongs in each room.
 
-Agents that pass raw LLM output straight into tool calls fail unpredictably —
-unsafe actions, hallucinated tool names, state drift. CAR treats plans as
-first-class data: verify before executing, enforce policies in Rust before any
-side effect, track memory as a graph, and learn reusable skills from execution
-traces.
+[Connect your tools](./TOOL-INTEGRATIONS.md) or [download CAR](https://car.parslee.ai/#install).
 
 This repo is the **public binary distribution** — install, docs, examples, issue
 tracker. The source is private (see *License*).
@@ -21,7 +19,7 @@ code against it?** Skip to *Install*, then read:
 - **[CLI.md](./CLI.md)** — every `car` subcommand (`car do`, `car code`,
   `car agent`, `car voice`, 60+ more), generated straight from the binary's
   own `--help` output.
-- **[ASSISTANT.md](./ASSISTANT.md)** — `car do` / **Parslee Core**, the
+- **[ASSISTANT.md](./ASSISTANT.md)** — `car do` and the
   flagship general agent: its tools, approval tiers, sandboxing, and memory.
 - **[MCP.md](./MCP.md)** — drive CAR from Claude Code, Cursor, or Claude
   Desktop over MCP, including the Claude Code plugin.
@@ -30,13 +28,7 @@ code against it?** Skip to *Install*, then read:
 this page, plus [SPEC.md](./SPEC.md) and [GUIDE.md](./GUIDE.md), are written
 for you.
 
-Everything above — plus the wire-protocol reference, the agent-bundle spec,
-the host protocol, the A2A bridge, and a full cookbook — is mirrored onto
-this repo as plain `.md` files: see **[llms.txt](./llms.txt)** for the full
-index. (The mdBook these were authored in is GitHub Pages built from the
-private source repo, and is not reachable by an anonymous reader — it 200s
-and then redirects to a GitHub sign-in page — so this repo is the only
-public copy.)
+See [llms.txt](./llms.txt) for the complete public documentation index.
 
 ## What it does
 
@@ -122,7 +114,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 # macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
 # inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
-# pin a version with CAR_VERSION=v0.77.0
+# pin a version with CAR_VERSION=v0.78.0
 ```
 
 macOS is Apple Silicon only (15+). Linux x86_64/aarch64 and Windows x86_64 are
@@ -151,7 +143,7 @@ Python/Node:
 | Doc | What's in it |
 |-----|--------------|
 | **[CLI.md](./CLI.md)** | Every `car` subcommand's `--help` output, generated from the real binary. |
-| **[ASSISTANT.md](./ASSISTANT.md)** | `car do` / Parslee Core: tools, approvals, sandbox posture, memory. |
+| **[ASSISTANT.md](./ASSISTANT.md)** | `car do` assistant — tools, approvals, sandbox posture, memory. |
 | **[MCP.md](./MCP.md)** | Use CAR from Claude Code / Cursor / Claude Desktop over MCP — tool list, client config, plugin. |
 | **[TOOL-INTEGRATIONS.md](./TOOL-INTEGRATIONS.md)** | Public native coding-tool packages, configuration-preserving setup, prerequisites and support limits. |
 | **[CLAUDE-CODE.md](./CLAUDE-CODE.md)** | Install the public CAR marketplace and plugin in Claude Code, without private repository access. |

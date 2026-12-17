@@ -60,7 +60,13 @@ Distributed `foreman.run` accepts an optional UUID `run_id`. The fleet CLI print
 
 - When a paired worker advertises a Thunderbolt address, CAR checks the local route and verifies the worker key at the cable endpoint before sending the subtask. A definite connection failure can fall back to the same worker's network endpoint. An uncertain dispatch triggers receipt or fence queries. Those queries can use either verified direct path, while the original worker and subtask ID remain bound to the attempt.
 
-CarCoder sessions using the Foreman engine journal the parallel plan under the session UUID. The session emits that UUID in a `foreman: checkpoint` event before dispatch. A duplicate submission leaves the earlier work available for recovery. Union verification starts after each original subtask has a verified patch. For a run with session-bound credentials or isolation, operator recovery can inspect receipts and verify a retained complete union under current policy. Starting new work requires the original dispatch scope.
+CarCoder uses the UUID in the session ID for the first Foreman run. When independent verification sends the builder back for a repair, that round gets its own stable run UUID. Use the `run_id` in that round's `foreman: checkpoint` event for recovery. The event precedes dispatch. Retrying the same round cannot replace its plan or receipts.
+
+When CarCoder repairs a completed Foreman round, workers and verification start from that round's verified changes. CAR keeps the repair base locally under `refs/car/foreman-repair/<run_id>` for recovery. These refs persist without automatic cleanup. CAR leaves the branch and index unchanged and does not publish the commit. A peer that cannot obtain the commit declines the work.
+
+To list repair refs in the originating repository, run `git for-each-ref --format='%(refname) %(objectname)' refs/car/foreman-repair/`. Once a run has ended and you no longer need recovery, use the full ref name and object ID from that listing with `git update-ref --no-deref -d <full-ref-name> <object-id>`. Git refuses the deletion if the ref has changed. Removing the ref leaves the saved plan in place, but garbage collection can reclaim the commit once nothing else references it. Recovery then needs another copy of that commit.
+
+Union verification starts after each original subtask has a verified patch. For a run with session-bound credentials or isolation, operator recovery can inspect receipts and verify a retained complete union under current policy. Starting new work requires the original dispatch scope.
 
 #### `foreman.status`
 - The authenticated operator can call `car fleet foreman-status <run-id> <subtask-id>` on the originating daemon. The JSON-RPC parameters are `{ run_id: string, subtask_id: string, retain?: boolean, fence?: boolean, recover_patch?: string }` from the saved pending attempt.

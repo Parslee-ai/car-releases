@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "car",
   "displayName": "CAR",
-  "version": "0.76.0",
+  "version": "0.77.0",
   "description": "Common Agent Runtime — personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
   "compat": {
     "source": "native",
