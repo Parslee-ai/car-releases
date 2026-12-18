@@ -37,14 +37,14 @@
   --navy:#091B35;
   --page:#070E1D;
   --emerald:#00A991;
-  --emerald-dark:#00907C;
+  --emerald-dark:#38D2BD;
   --cyan:#3FE0DE;
   --sage:#A3C9A8;
   --grey:#E5E5E5;
   --charcoal:#333333;
   --text:#F8FAFC;
   --muted:#94A3B8;
-  --muted-2:#64748B;
+  --muted-2:#A9BBD0;
   --line:rgba(255,255,255,.08);
   --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --display:"Instrument Sans","Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -98,7 +98,7 @@ a{color:var(--emerald)}
   transition:background-color .15s ease,border-color .15s ease,color .15s ease;
 }
 .btn-primary{
-  background:var(--emerald);color:#fff;
+  background:var(--emerald);color:#051122;
   padding:11px 24px;border:1px solid var(--emerald);
 }
 .btn-primary:hover{background:var(--emerald-dark);border-color:var(--emerald-dark)}
@@ -350,6 +350,54 @@ h2{
   .site-nav a:not(.btn){display:none}
   .hero-ctas .btn{width:100%}
 }
+.hero .lede{margin-bottom:12px}
+.evaluate-link,#evaluate a{color:var(--cyan);text-decoration:underline;text-underline-offset:4px}
+.evaluate-link{display:inline-block;margin-bottom:24px}
+.questions{margin:30px 0 36px;border-bottom:1px solid #324663}
+.questions details{border-top:1px solid #324663}
+.questions summary{cursor:pointer;padding:17px 0;font-size:clamp(17px,2vw,21px);font-weight:600}
+.questions summary::marker{color:var(--cyan)}
+.questions p{max-width:78ch;color:#bed0e3;padding-bottom:22px}
+#evaluate h3{font:600 23px var(--display);margin-bottom:12px}
+.evaluate-link{margin-right:18px}
+.build-links{display:flex;gap:12px 24px;flex-wrap:wrap;margin-top:32px}
+.build-links a{color:var(--cyan);text-decoration:underline;text-underline-offset:4px}
+#build,#what,#how{padding-bottom:0}
+.operations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:32px;margin-top:36px}
+.operations article{min-width:0;display:flex;flex-direction:column;align-items:start;border-top:2px solid var(--cyan);padding-top:24px}
+.operations h3{font:600 25px/1.2 var(--display);margin-bottom:14px}
+.operations h3+p{color:#bed0e3;margin-bottom:24px}
+.operations code{margin-top:auto;background:var(--page);padding:12px;border-radius:8px;font:14px/1.6 var(--mono);overflow-wrap:anywhere;max-width:100%}
+.operations a{color:var(--cyan);margin-top:12px;text-decoration:underline;text-underline-offset:4px}
+.hero h1{font-size:clamp(36px,4.4vw,52px)}
+.operations .desktop{color:var(--text);margin-bottom:14px}
+#operations .wrap>h3{margin:52px 0 20px;font:600 26px var(--display)}
+.routes>div{display:grid;grid-template-columns:1fr 1.4fr 1.5fr;gap:10px;padding:18px 0;border-top:1px solid #38516a}
+.routes span{color:#bed0e3}
+.routes a{color:var(--cyan);text-decoration:underline;text-underline-offset:4px}
+.routes code{font:14px/1.5 var(--mono);overflow-wrap:anywhere}
+@media(max-width:800px){.routes>div{grid-template-columns:minmax(0,1fr)}}
+.setup{color:#bfcee0;font-size:15px;margin:16px 0}
+.hero-meta a{color:var(--cyan);text-decoration:underline}
+.hero .evaluate-link{display:inline-flex;align-items:center;min-height:44px;margin-bottom:4px}
+.hero .connect{margin-top:8px}
+#tour label{padding:9px 12px}
+.handoff{background:var(--navy);border:1px solid #395269;border-radius:16px;padding:20px}
+.handoff strong{display:block;padding-bottom:12px}
+.handoff p{border-top:1px solid #304462;padding:11px 0;color:#e0e9f2}
+.handoff b{color:var(--cyan);display:block;font-size:14px}
+#pilot{padding-bottom:0}
+#pilot blockquote{border-left:3px solid var(--cyan);padding:14px 20px;background:var(--navy);margin:20px 0;max-width:75ch}
+#pilot blockquote strong{display:block;color:var(--cyan)}
+#pilot .btn{margin-top:24px}
+@media(max-width:560px){
+  .hero .wrap{padding-top:32px;gap:24px}
+  .hero .connect{width:100%;padding:12px 6px}
+  #tour{gap:5px}
+  #tour label{font-size:13px;padding:12px 8px}
+  .kicker{font-size:11px}
+}
+@media(max-width:359px){#tour label{width:46%;text-align:center}}
 </style>
 </head>
 <body>
@@ -359,7 +407,7 @@ h2{
     <a class="brand" href="#top" aria-label="CAR home"><img src="img/car-kernel.png" alt="" width="32" height="32">CAR</a>
     <nav class="site-nav" aria-label="Main">
       <a href="#what">Workflows</a>
-      <a href="#how">How it works</a>
+      <a href="#pilot">Team pilot</a>
       <a href="#protocols">Protocols</a>
       <a href="#docs">Docs</a>
       <a class="btn btn-primary btn-sm header-cta" href="#install">Download CAR</a>
@@ -373,19 +421,31 @@ h2{
     <div class="wrap">
       <div>
         <p class="kicker">CAR by Parslee · Common Agent Runtime</p>
-        <h1>Put your agents on the same task.</h1>
-        <p class="subhead">Let Claude Code investigate a bug and Codex check the fix.</p>
-        <p class="lede">CAR gives your agents a shared place to post findings, hand off work and ask for decisions. You can follow the work without copying answers from one chat to another.</p>
-        <div class="hero-ctas">
-          <a class="btn btn-primary" href="https://github.com/Parslee-ai/car-releases/releases/latest/download/CAR-darwin-arm64.pkg">Download for Mac (.pkg)</a>
-          <a class="btn btn-outline" href="https://github.com/Parslee-ai/car-releases/releases/latest/download/CAR-setup-x64.exe">Download for Windows (.exe)</a>
-        </div>
-        <p class="hero-meta">Apple Silicon, macOS 15+ &middot; Windows x64 &middot; Free for commercial use</p>
+<!-- intro generated by scripts/public-tour.py -->
+
+<h1>Keep your tools. Share the work.</h1>
+<p class="subhead">Let Claude Code find the bug and Codex check the fix.</p>
+<p class="lede">Stop copying findings between chats. CAR gives you one place to see who owns the fix, which test passed and what still needs your decision.</p>
+<a class="btn btn-primary connect" href="https://car.parslee.ai/TOOL-INTEGRATIONS.html">Connect Claude Code or Codex</a>
+<p class="setup">Install CAR alongside your tools. Add the plugin for each tool you use. For shared rooms, run CAR and sign in to your CAR organization.</p>
+<a class="evaluate-link" href="#pilot">Run a team pilot</a>
+<a class="evaluate-link" href="#build">Build an agent</a>
+
+<!-- end intro -->
+        <p class="hero-meta">Free for commercial use</p>
       </div>
 <!-- gallery generated by scripts/public-tour.py -->
 
 <fieldset id="tour"><legend>See CAR in action</legend>
-<input type="radio" name="tour" id="show-chat" aria-controls="shot-chat" checked>
+<input type="radio" name="tour" id="show-handoff" aria-controls="shot-handoff" checked>
+<label for="show-handoff">Handoff</label>
+<figure id="shot-handoff"><div class="handoff"><strong>Example room · Checkout bug</strong>
+<p><b>You</b>Changing the shipping address empties my cart. Keep all three items.</p>
+<p><b>Claude Code</b>The address form resets the cart. I posted the steps and a proposed fix.</p>
+<p><b>Codex</b>I ran the regression test. It failed before the fix and kept all three items afterward.</p>
+<p><b>You decide</b>Review the patch and test result before merging.</p>
+</div><figcaption>Illustrative exchange. <a href="#pilot">Try it with your team</a></figcaption></figure>
+<input type="radio" name="tour" id="show-chat" aria-controls="shot-chat">
 <label for="show-chat">Ask</label>
 <figure id="shot-chat"><a href="img/car-chat.png"><img src="img/car-chat.png" alt="CAR Chat showing a summary of three notes"></a>
 <figcaption>Find the deadline. Ask CAR to read three notes without editing them. The summary flags an inspection due Friday. <a href="img/car-chat.png">Full size</a></figcaption></figure>
@@ -404,7 +464,54 @@ h2{
     </div>
   </section>
 
-  <section id="what" class="section-alt section-pad">
+  <section id="operations" class="section-alt section-pad">
+    <div class="wrap">
+<!-- operations generated by scripts/public-tour.py -->
+
+<h2>Choose the model and the machine</h2>
+<div class="operations">
+<article><p class="eyebrow">Model Concierge</p><h3>Is a different local model worth the switch?</h3>
+<p>See which models you use and where tasks fail. Evaluate a new MLX model against the one you already run. Preview maintenance under your update policy and roll back a default model change if needed.</p><p class="desktop">In Models on Mac, ask which coding model fits your machine and why.</p>
+<code>car concierge ask &#x27;Which coding model fits this Mac and why?&#x27;</code>
+<a href="https://car.parslee.ai/CLI.html#car-concierge">Explore Concierge commands</a></article>
+<article><p class="eyebrow">Fleet management</p><h3>Is another machine free to run the tests?</h3>
+<p>See the agents, models and capacity on reachable machines. Send a Cargo test to an available paired device. For coding jobs, enroll only the repositories you want a trusted peer to work on. Review returned changes locally.</p><p class="desktop">Open Supervision → Live on Mac to check which devices are reachable and see their sessions.</p>
+<code>car fleet show</code>
+<a href="https://car.parslee.ai/CLI.html#car-fleet">Explore fleet commands</a></article>
+</div>
+<h3>Use the desktop or the terminal</h3>
+<div class="routes">
+<div><strong>Build an agent</strong><span>Mac · New Agent → describe its job</span><a href="https://car.parslee.ai/CLI.html#car-agent-new"><code>car agent new</code></a></div>
+<div><strong>See shared work</strong><span>Mac · Collaborate → Board</span><a href="https://car.parslee.ai/CLI.html#car-board-items"><code>car board items</code></a></div>
+<div><strong>Review permissions</strong><span>Mac · Settings → Agent Permissions</span><a href="https://car.parslee.ai/CLI.html#car-approvals-get"><code>car approvals get</code></a></div>
+<div><strong>Preview model maintenance</strong><span>Mac · Models → review recommendations</span><a href="https://car.parslee.ai/CLI.html#car-concierge-maintain"><code>car concierge maintain --dry-run</code></a></div>
+</div>
+
+<!-- end operations -->
+    </div>
+  </section>
+
+  <section id="build" class="section-pad">
+    <div class="wrap">
+      <p class="eyebrow">Inside a custom agent</p>
+<!-- build generated by scripts/public-tour.py -->
+
+<h2>What do you still have to build?</h2>
+<p class="prose">Suppose you need an agent to review a supplier invoice against a purchase order.</p>
+<div class="cards">
+<div class="card"><h3>You define the job</h3><p>Connect your purchasing system. Write the tools that read the invoice and look up the order. Decide which differences matter and when a buyer needs to review them.</p></div>
+<div class="card"><h3>CAR runs the plan</h3><p>Register your tools and policies. CAR checks the proposed actions and their dependencies, calls your tools in the required order and tracks state. The comparison can wait for both records.</p></div>
+<div class="card"><h3>Your team handles exceptions</h3><p>If the amounts differ, have the agent post the discrepancy in a room. A buyer can ask for a correction, and a teammate can see the decision without reconstructing a chat.</p></div>
+</div><p class="build-links">
+<a href="https://car.parslee.ai/GUIDE.html#build-your-first-agent">Build your first agent</a>
+<a href="https://car.parslee.ai/examples/index.html">Try Python or Node.js</a>
+</p>
+
+<!-- end build -->
+    </div>
+  </section>
+
+  <section id="what" class="section-pad">
     <div class="wrap">
       <div class="what-grid">
         <p class="eyebrow">Workflows</p>
@@ -441,32 +548,48 @@ h2{
     </div>
   </section>
 
-  <section id="how" class="section-pad">
+  <section id="pilot" class="section-pad">
     <div class="wrap">
-      <p class="eyebrow">How it works</p>
-      <h2>From a customer report to a verified fix</h2>
-      <div class="steps">
-        <div class="step">
-          <div class="num" aria-hidden="true">1</div>
-          <h3>Set the goal</h3>
-          <p>Connect your agents and open a collaboration. Ask them to find out why changing a shipping address empties the cart.</p>
-        </div>
-        <div class="step">
-          <div class="num" aria-hidden="true">2</div>
-          <h3>Divide the work</h3>
-          <p>Ask Claude Code to trace the address change. Have Codex write a test that puts three items in the cart and changes the address.</p>
-        </div>
-        <div class="step">
-          <div class="num" aria-hidden="true">3</div>
-          <h3>Review the decision</h3>
-          <p>Read the proposed fix in the room. If a step requires your approval, CAR pauses that action while you decide.</p>
-        </div>
-        <div class="step">
-          <div class="num" aria-hidden="true">4</div>
-          <h3>Check the outcome</h3>
-          <p>Set the cart test as a completion check for the coding job. CAR runs the check so you can see whether all three items stayed in the cart.</p>
-        </div>
-      </div>
+      <span id="how"></span>
+<!-- pilot generated by scripts/public-tour.py -->
+
+<h2>Run a team pilot</h2>
+<p class="prose">Pick a bug your team has already fixed. Start both tools on the same pre-fix revision in a sandbox with synthetic data. Connect them to CAR, name an owner in the room and adapt this cart example to your bug. Limit the investigator to read-only access where supported. Check the working tree before handing off.</p>
+<blockquote><strong>Claude Code</strong> Reproduce the cart reset. Post the steps, suspected cause and a proposed patch in the room. Leave the files unchanged.</blockquote>
+<blockquote><strong>Codex</strong> Use those steps to write a regression test. Change the shipping address with three items in the cart. Post the failing result and wait.</blockquote>
+<blockquote><strong>Pilot lead</strong> Confirm the test fails for the right reason. Review the proposed patch and apply it in the sandbox. Share the patched revision in the room.</blockquote>
+<blockquote><strong>Codex</strong> Run the same test on the patched revision. Post the command, revision and result. Did all three items stay in the cart?</blockquote>
+<blockquote><strong>Pilot lead</strong> Record your decision and the evidence in the room. If the test still fails, return the task to its owner.</blockquote>
+<p class="prose">Compare this run with a similar bug you handled without CAR. Count manual handoffs and clarification requests. Measure time to a passing test and check for missed regressions. Expand only if handoffs decrease, review quality holds and a teammate can find the owner, decision and test result unaided.</p>
+<a class="btn btn-primary" href="https://car.parslee.ai/GUIDE.html#explore-collaboration-on-mac">Open the room setup guide</a>
+
+<!-- end pilot -->
+    </div>
+  </section>
+
+  <section id="evaluate" class="section-pad">
+    <div class="wrap">
+<!-- evaluation generated by scripts/public-tour.py -->
+
+<h2>Do I need CAR?</h2>
+<div class="questions">
+<details open><summary>When would I add CAR?</summary>
+<p>Use the runtime for one agent when you need repeatable checks and control over tool calls. Add CAR when a second agent, teammate or partner needs to pick up the work. Post the goal and findings in a room, assign the next step on the board and keep the review beside the result. <a href="https://car.parslee.ai/GUIDE.html#explore-collaboration-on-mac">Walk through a handoff</a></p></details>
+<details><summary>Do I have to switch tools?</summary>
+<p>No. Install CAR alongside your tools. Add the Claude Code or Codex CLI plugin and enable the CAR connection. Keep your existing tool logins. For shared rooms, run CAR and sign in to your CAR organization. Other tools may support only hooks or a subset of actions. Check your exact app and platform. <a href="https://car.parslee.ai/TOOL-INTEGRATIONS.html">Check compatibility and setup</a></p></details>
+<details><summary>Can I try it in my own code?</summary>
+<p>Run the Python or Node.js example. Register an echo tool, add a rule that rejects a dangerous argument and inspect a proposal before it runs. Then try passing a task between two agents. <a href="https://car.parslee.ai/examples/index.html">Open the sample files</a></p></details>
+<details><summary>Who can approve an action?</summary>
+<p>For tools CAR controls, set per-agent permissions to allow, ask or deny. In car do, the person at the terminal answers. Try a harmless action that requires approval and decline it. Verify that it did not run. The default A2A listener and external CLIs launched as agents fall outside these checks. Review their own permissions. <a href="https://car.parslee.ai/ASSISTANT.html">See approval prompts</a></p></details>
+<details><summary>What leaves our machines?</summary>
+<p>CAR stores configuration and the approval ledger locally. For linked-device discovery, CAR can register its address, daemon authentication token and capabilities with Parslee at sign-in. Room participants can read shared posts. Hosted models receive your requests. Optional sync relays encrypted records such as conversation turns and saved knowledge through Parslee to enrolled devices. Review provider terms and the data sent by each integration before using sensitive files. <a href="https://car.parslee.ai/SECURITY.html#what-car-stores-locally">Review storage and network activity</a></p></details>
+<details><summary>How do we involve a partner?</summary>
+<p>Create a separate room for the joint task. Check the invite list and treat everything posted there as shared with those participants. For a delivery review, post the proposed dates and keep internal pricing in your own room. <a href="https://car.parslee.ai/GUIDE.html#explore-collaboration-on-mac">See how invitations work</a></p></details>
+<details><summary>What does it cost?</summary>
+<p>The CAR binaries are free for commercial use. Keep your existing subscriptions or use local models. Your providers may bill separately. If you choose paid Parslee models, your organization shares a prepaid balance. <a href="https://parslee.ai/#pricing">See optional model pricing</a></p></details>
+</div>
+
+<!-- end evaluation -->
     </div>
   </section>
 
@@ -502,11 +625,11 @@ h2{
           <h3>macOS</h3>
           <p>Install the CAR desktop app and the <code>car</code> CLI.</p>
           <a class="btn btn-primary" href="https://github.com/Parslee-ai/car-releases/releases/latest/download/CAR-darwin-arm64.pkg">Download .pkg</a>
-          <p class="hero-meta">For Apple Silicon Macs, macOS 15+</p>
+          <p class="hero-meta">Apple Silicon · macOS 15+ · Signed and notarized</p>
         </div>
         <div class="install-card">
           <h3>Windows</h3>
-          <p>Run the installer, or use Scoop.</p>
+          <p>Windows x64 · Unsigned installer. SmartScreen may warn you. <a href="https://car.parslee.ai/SECURITY.html">Review signing details</a></p>
           <a class="btn btn-primary" href="https://github.com/Parslee-ai/car-releases/releases/latest/download/CAR-setup-x64.exe">Download .exe</a>
           <div class="codelines">
             <div class="codeline">
