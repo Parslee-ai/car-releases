@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% assign topic = page.title | default: page.name | remove: '.md' | replace: '-', ' ' | escape %}
+<title>{{ topic }} · CAR documentation by Parslee</title>
+<link rel="canonical" href="{{ page.url | absolute_url | escape }}">
+<link rel="icon" type="image/png" sizes="64x64" href="/img/car-favicon.png">
+<meta property="og:title" content="{{ topic }} · CAR documentation">
+<meta property="og:site_name" content="CAR by Parslee">
+<meta property="og:image" content="https://car.parslee.ai/img/car-share.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8fafc;color:#162942;font:1.0625rem/1.65 system-ui,sans-serif}
+a{color:#00685b;text-underline-offset:.18em}
+a:hover{text-decoration-thickness:2px}
+nav{background:#070e1d}
+nav div,main,footer{width:min(100% - 2.5rem,52rem);margin:auto}
+nav div,.brand{display:flex;align-items:center}
+nav div{gap:1.25rem;padding:1rem 0;flex-wrap:wrap}
+nav a{color:#f8fafc;font-size:.94rem;text-decoration:none}
+nav a:hover{color:#3fe0de;text-decoration:underline}
+.brand{margin-right:auto;gap:.45rem;font-size:1.25rem;font-weight:750}
+.brand img{width:2.25rem;height:2.25rem}
+main{padding:clamp(1rem,4vw,2.25rem) 0;overflow-wrap:anywhere}
+main img{max-width:100%;height:auto}
+h1,h2,h3,h4{line-height:1.2;letter-spacing:-.025em;scroll-margin-top:1rem}
+h1{font-size:clamp(2rem,5vw,3rem)}
+h2{margin-top:2em}
+h3{margin-top:1.6em}
+hr,footer{border:0;border-top:1px solid #ccd7e1}
+footer{padding:1.5rem 0 3rem;font-size:.94rem}
+blockquote{margin:1.5rem 0;padding:.1rem 1.25rem;border-left:4px solid #00a991;background:#e8f6f4}
+code,pre{font: .9em/1.55 ui-monospace,monospace}
+code{background:#e4ecf2;padding:.12em .25em;border-radius:.25em}
+pre{padding:1.1rem;background:#091b35;color:#f8fafc;border-radius:.6rem;overflow:auto}
+pre code{background:none;padding:0;font-size:inherit}
+table{display:block;overflow:auto;border-collapse:collapse;font-size:.94rem}
+th,td{border:1px solid #ccd7e1;text-align:left;padding:.5rem .8rem;vertical-align:top}
+th{background:#e4ecf2}
+td{min-width:7rem}
+</style>
+</head>
+<body>
+<nav aria-label="CAR"><div>
+  <a class="brand" href="/"><img src="/img/car-kernel.png" alt="">CAR</a>
+  <a href="/#docs">Docs</a>
+  <a href="/#install">Get CAR</a>
+</div></nav>
+<main>{{ content }}</main>
+<footer><a href="/#docs">All CAR documentation</a> · <a href="https://parslee.ai/">Parslee</a></footer>
+</body>
+</html>
