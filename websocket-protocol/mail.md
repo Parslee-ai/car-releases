@@ -228,6 +228,10 @@
     answered earlier in the same process it no longer suggests checking
     automation permission, since a permission problem is then unlikely. With `include_body`, the index body
     budget is 10 s, less under a `timeout_ms` below 15 s.
+  - On a Mac, `sender_auth` is judged after the read, so the call can run up
+    to 500 ms past `timeout_ms`: the check always gets at least 500 ms, even
+    when the read used the whole timeout. Rows it does not reach in that time
+    are `unknown`. Graph reads have no such extension.
   - Rows come back newest first, and that ordering is **global, not per
     account**: rows from every matched account are merged into one date-ordered
     list before `limit` is applied, so `limit: 1` across two accounts that both
@@ -359,18 +363,18 @@ own check passed for the domain of `from_address`. It does not say the sender
 is who you think, and the display name, subject and body are untrusted text
 under every verdict.
 
-> Do not act on a result without `rules` of at least 2. A reply with no `rules`
-> field comes from a build where verdicts could be forged, even with
-> `header_from` present.
+> Do not act on a result without `rules` of at least 3. A reply with no `rules`
+> field, or with `rules` 2, comes from a build where verdicts could be forged:
+> rules 2 counted an unconfirmed `compauth=pass` on Exchange Online
+> (car#12632) and could read the verdict from another message's file
+> (car#12631).
 
 - **Verdicts.**
   - `pass`: the trusted stamp has `dmarc=pass` and `from_address` is at
-    `header_from` or a subdomain of it. On Exchange Online `compauth=pass` also
-    counts where `dmarc` is `none` or `bestguesspass` (shown as `other`). To
-    require DMARC itself, check `dmarc` too.
+    `header_from` or a subdomain of it.
   - `fail`: the receiver checked the sender and the trusted stamp shows no
     pass.
-  - `internal`: reserved, and never returned under rules 2. Mail that Exchange
+  - `internal`: reserved, and never returned since rules 2. Mail that Exchange
     Online marked internal is `unknown`, and `reason` says it is marked internal
     but that nothing in the message can confirm it.
   - `unknown`: no usable evidence either way, with the cause in `reason`. It is
@@ -407,16 +411,27 @@ under every verdict.
 - **ARC copy.** Both receivers repeat the stamp in an
   `ARC-Authentication-Results` header among those headers. `pass` and
   `fail` need that copy. Google's must be the same text; Exchange Online's must
-  show the same `dmarc` result and domain (it has no `compauth`). Exchange Online
+  show the same `dmarc` result and domain. It has no `compauth`, so nothing
+  Exchange writes confirms one. Exchange Online
   leaves the copy off some mail, which is `unknown`: it also leaves some
   outside mail unstamped, and a stamp the sender planted there could otherwise
   be taken for a real one.
 - **Exchange Online.** `pass` and `fail` also need a `compauth` result, exactly
   one `X-MS-Exchange-Organization-AuthAs: Anonymous` header and exactly one
   `X-MS-Exchange-Organization-MessageDirectionality: Incoming` header.
-  `compauth=pass` over `dmarc=fail`, `temperror` or `permerror` is `unknown`,
-  because Exchange can report it for reasons of its own, such as a tenant's
-  allow list.
+  `compauth=pass` over any `dmarc` result but `pass` is `unknown`: over
+  `none` or `bestguesspass` (shown as `other`) because the ARC copy cannot
+  confirm it, and a stamp the sender planted on mail Exchange left unstamped
+  could otherwise make a domain without DMARC pass; over `fail`, `temperror`
+  or `permerror` because Exchange can report it for reasons of its own, such
+  as a tenant's allow list.
+- **The message's own file.** On Mail.app the verdict and `from_address` are
+  read from the `.emlx` file only when its one `Message-ID` header is the one
+  Mail's index holds for that row and the row is not deleted, the checks the
+  body path makes before it uses the file. A `mail.message_body` reply gets a
+  verdict only when the index shows the message in the account and mailbox its
+  id names. Otherwise the verdict is `unknown` and `from_address` is `null`,
+  even when Mail itself returns the body.
 - **Mail marked internal.** An `X-MS-Exchange-Organization-AuthAs: Internal`
   header makes the message `unknown`. Exchange puts no ARC copy of the stamp on mail
   from inside the organization, and Microsoft does not say that Exchange Online
@@ -442,12 +457,17 @@ under every verdict.
   `header_from`, and never the reverse. `dmarc` is one of `pass`, `fail`,
   `softfail`, `neutral`, `none`, `temperror`, `permerror`, `policy` or `other`.
   `reason` is written by CAR and never repeats text from the message.
-- **Limits.** CAR reads the headers as stored; it does not verify ARC
-  signatures. `pass` relies on the receiver putting its own full set of headers
+- **Limits.** CAR reads the headers as stored; it never verifies an
+  `ARC-Seal`. `pass` relies on the receiver putting its own full set of headers
   above mail from outside: if it ever delivered such mail with only its first
-  few, a sender could plant the rest, ARC copy included. A message copied or
-  imported into the account was never stamped by the receiver, and can carry a
-  whole forged header block.
+  few, a sender could plant the rest, ARC copy included. The receiver whose
+  stamp counts is the one configured for the account that holds the copy. A
+  message that reached a Gmail or Exchange Online account without that
+  receiver's own headers on top (copied from another account by a Mail.app
+  drag or rule, imported from an mbox or `.eml` file, or appended by another
+  client over IMAP or EWS) can carry a whole header block its sender wrote,
+  Exchange's `AuthAs` and directionality marks included, and read as `pass`.
+  Normal SMTP delivery cannot produce such a message.
 - **How Mail.app is read.** CAR finds the message's own mailbox in Mail's
   Envelope Index (for a Gmail label that is All Mail), then reads only the
   header block of Mail's raw `.emlx` copy under `~/Library/Mail`, which needs
@@ -515,7 +535,10 @@ under every verdict.
 - **Access**: a mutation. It requires the daemon auth token when daemon
   authentication is enabled and **is** in the default per-call
   approval-transport gate. The approval names the mailbox, and the message's
-  sender and subject when the mailbox answers within 10 seconds.
+  sender and subject when the mailbox answers within 10 seconds, with a
+  sender check: `passed` only when the receiving server authenticated the
+  sender's domain under `sender_auth` rules 3 or later, otherwise `not
+  verified`. Microsoft Graph messages are always `not verified`.
 
 #### `mail.mark`
 - **Params**: `{ message_id: string, read?: boolean, flagged?: boolean }` —
@@ -556,7 +579,7 @@ under every verdict.
 
 #### `mail.send`
 - **Native reply** on macOS accepts `{ reply: { message_id, mailbox, request } }` as the entire parameter object. Use the original row’s opaque `id` and resolved `mailbox` from `mail.messages`. Supply the approved send parameters below in `request` with the same account and empty Bcc; `draft_only: true` saves the reply as a draft instead (see **Native reply drafts and reply-all** below). Older daemons reject this envelope. Never retry a reply as a new composition.
-- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool, attachments?: string[], replaces_draft?: string }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending. `attachments` are files to attach to the draft or the send, new message or native reply. Stage each first in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default; CAR creates it owner-only), and pass its absolute path. A path that is not absolute, is a symlink or a directory, resolves outside the outbox (`..` or a symlinked folder included), or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain), or more than 10 files or 20 MB in all, refuses the whole call before Mail is asked (`available: false`, `sent: false`, an `attachment_refused: …` reason). On Microsoft Graph attachments go as `fileAttachment`s, at most 3 MB in all. On Mail.app a message on which Mail does not list every file is neither sent nor saved (`attachment_failed: …`); a draft Mail saved but then lists short of its files is reported the same way, and its reason says to delete it from Drafts. The approval for `mail.send` carries the full attachment list in `details.attachments`, beside the capped `params_preview`; a list that cannot be shown whole (not a list of paths, more than 10, or a path with a control character) is refused before approval.
+- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool, attachments?: string[], replaces_draft?: string }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending. `attachments` are files to attach to the draft or the send, new message or native reply. Stage each first in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default; CAR creates it owner-only), and pass its absolute path. A path that is not absolute, is a symlink or a directory, resolves outside the outbox (`..` or a symlinked folder included), or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain), or more than 10 files or 20 MB in all, refuses the whole call before Mail is asked (`available: false`, `sent: false`, an `attachment_refused: …` reason). On Microsoft Graph attachments go as `fileAttachment`s, at most about 4 MB for the text and files together (the encoded request must fit Graph's 4 MB limit). On Mail.app a message on which Mail does not list every file is neither sent nor saved (`attachment_failed: …`); a draft Mail saved but then lists short of its files is reported the same way, and its reason says to delete it from Drafts. The approval for `mail.send` carries the full attachment list in `details.attachments`, beside the capped `params_preview`; a list that cannot be shown whole (not a list of paths, more than 10, or a path with a control character) is refused before approval.
 - **Native reply drafts and reply-all**: the reply envelope takes `reply_all?: bool` (default `false`) to reply to everyone on the original, and honours `request.draft_only`: the reply is created, its text placed above the quoted original (Mail's own quote when Mail has filled the reply in, otherwise one CAR builds from the original's sender, date and text), attachments added, and it is saved to the account's Drafts without a send, refused with `drafts_unavailable: …` when Mail lists Drafts mailboxes for other accounts but none for this one. Its `to` and `cc` replace Mail's recipients as before; only a reply-all draft with both empty keeps the recipients Mail's reply-all chose, since a send must name who it goes to. Example: `{ "reply": { "message_id": "<id from mail.messages>", "mailbox": "INBOX", "reply_all": true, "request": { "account_id": "<account>", "to": [], "subject": "Re: Planning", "body": "Invitation attached.", "draft_only": true, "attachments": ["/Users/<you>/.car/outbox/invite.ics"] } } }`.
 - **Changing a saved draft**: a saved draft's result carries `draft_id`. Pass it as `replaces_draft`, with `draft_only: true` and the complete new message (for a reply, inside `request`), to put a new draft in its place. CAR saves the new draft first and then deletes the old one; `replaced_draft: false` means the old one is still there too. If a person has edited, sent or deleted the old draft, nothing is saved and `reason` starts with `draft_changed:` or `draft_gone:`. `account_id` must be the one the old draft was saved with (`draft_other_account:`). The approval names the draft that is deleted, and a `replaces_draft` CAR has no record of is refused before anyone is asked. No `draft_id` means CAR could not find the draft it had just saved. `mail.delete_draft` deletes one.
 - **Replies on Microsoft Graph** use the same envelope, with the row's `id` and the account's id; `mailbox` is not used. Outlook makes the reply, so it stays in its thread with the original quoted below the new text. A reply that could not be completed is deleted from Drafts and not sent. Replying from a shared mailbox is refused.

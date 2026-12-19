@@ -240,7 +240,12 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
   `reliability` for the routed task (`source` is the stored key, `agent:<id>/<name>`
   for a supervised agent's report; `evidence` is `observations` capped at 8,
   or `0` for a source not updated in 90 days, before the per-reporter and total
-  caps); the field is absent otherwise. Lets a UI/operator see *why* a model won and what the
+  caps); the field is absent otherwise. An unselected verified free route also
+  carries `free_route_loss_reason` (a plain-English reason why it lost
+  selection, such as missing graded task observations or a missing/stale
+  basic-text benchmark) and, when gathering basic-text benchmark evidence could
+  make it eligible, `benchmark_refresh_command` (the `car models benchmark`
+  command a person can run; previews never run generation automatically). Lets a UI/operator see *why* a model won and what the
   alternatives cost in reliability terms. Empty on explicit-model and
   cold-start/error paths where no ranking occurred. The FFI `route_model()`
   (NAPI/PyO3) returns this same JSON as a string and takes an optional

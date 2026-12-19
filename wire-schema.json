@@ -76,9 +76,26 @@
       "rpc.mail.save_attachments.result",
       "rpc.mail.send.params",
       "rpc.mail.send.result",
+      "rpc.meeting.connector_grants.params",
+      "rpc.meeting.connector_revoke.params",
+      "rpc.meeting.find.params",
+      "rpc.meeting.folder_create.params",
+      "rpc.meeting.folder_delete.params",
+      "rpc.meeting.folder_list.params",
+      "rpc.meeting.folder_rename.params",
+      "rpc.meeting.folder_set_rules.params",
       "rpc.meeting.get.params",
+      "rpc.meeting.import.params",
       "rpc.meeting.list.params",
+      "rpc.meeting.move.params",
+      "rpc.meeting.push_audio.params",
+      "rpc.meeting.read.params",
+      "rpc.meeting.search.params",
+      "rpc.meeting.set_notes.params",
+      "rpc.meeting.set_settings.params",
+      "rpc.meeting.start.params",
       "rpc.meeting.stop.params",
+      "rpc.meeting.summarize.params",
       "rpc.memory.delete.params",
       "rpc.memory.update_status.params",
       "rpc.messages.read.result",
@@ -296,9 +313,26 @@
         "mail.move",
         "mail.save_attachments",
         "mail.send",
+        "meeting.connector_grants",
+        "meeting.connector_revoke",
+        "meeting.find",
+        "meeting.folder_create",
+        "meeting.folder_delete",
+        "meeting.folder_list",
+        "meeting.folder_rename",
+        "meeting.folder_set_rules",
         "meeting.get",
+        "meeting.import",
         "meeting.list",
+        "meeting.move",
+        "meeting.push_audio",
+        "meeting.read",
+        "meeting.search",
+        "meeting.set_notes",
+        "meeting.set_settings",
+        "meeting.start",
         "meeting.stop",
+        "meeting.summarize",
         "memory.delete",
         "memory.update_status",
         "messaging.config.set",
@@ -399,6 +433,7 @@
         "keychain.status",
         "machine.capacity",
         "mail.accounts",
+        "meeting.get_settings",
         "memory.consolidate",
         "memory.fact_count",
         "memory.utility_get",
@@ -452,7 +487,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 747,
+      "total": 777,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -637,12 +672,17 @@
           "coder.watch",
           "collab.accept",
           "collab.ack",
+          "collab.add_agent",
+          "collab.add_runner",
           "collab.agent_rule",
           "collab.answer_for_me",
+          "collab.brief",
           "collab.contexts",
           "collab.conversation",
           "collab.conversations",
           "collab.decline",
+          "collab.directory",
+          "collab.dispatch",
           "collab.end",
           "collab.end_session",
           "collab.goal",
@@ -658,6 +698,7 @@
           "collab.insight",
           "collab.invitations",
           "collab.invite",
+          "collab.join",
           "collab.leave",
           "collab.list",
           "collab.message",
@@ -668,9 +709,13 @@
           "collab.remove",
           "collab.rename",
           "collab.reopen",
+          "collab.resume_seat",
+          "collab.seats",
           "collab.set_manifesto",
           "collab.set_purpose",
+          "collab.set_visibility",
           "collab.start",
+          "collab.stop_seat",
           "collab.summary",
           "collab.summary_wait",
           "collab.swarm",
@@ -721,6 +766,7 @@
           "fleet.composite",
           "fleet.inference.recover",
           "fleet.inference.run",
+          "fleet.maintenance.preview",
           "fleet.models.pull",
           "fleet.session.control",
           "fleet.session.log",
@@ -816,7 +862,6 @@
           "machine.sweep.preview",
           "machine.worktree.reclaim",
           "machine.worktrees",
-          "meeting.start",
           "memory.add_fact",
           "memory.admission_table",
           "memory.build_context",
@@ -959,6 +1004,8 @@
           "sync.chat_model.set",
           "sync.decline_join",
           "sync.fence_check",
+          "sync.inactivity.get",
+          "sync.inactivity.set",
           "sync.knowledge",
           "sync.record_intent",
           "sync.record_turn",
@@ -1031,7 +1078,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 747,
+      "total": 777,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1224,12 +1271,17 @@
         "coder.watch",
         "collab.accept",
         "collab.ack",
+        "collab.add_agent",
+        "collab.add_runner",
         "collab.agent_rule",
         "collab.answer_for_me",
+        "collab.brief",
         "collab.contexts",
         "collab.conversation",
         "collab.conversations",
         "collab.decline",
+        "collab.directory",
+        "collab.dispatch",
         "collab.end",
         "collab.end_session",
         "collab.goal",
@@ -1245,6 +1297,7 @@
         "collab.insight",
         "collab.invitations",
         "collab.invite",
+        "collab.join",
         "collab.leave",
         "collab.list",
         "collab.message",
@@ -1255,9 +1308,13 @@
         "collab.remove",
         "collab.rename",
         "collab.reopen",
+        "collab.resume_seat",
+        "collab.seats",
         "collab.set_manifesto",
         "collab.set_purpose",
+        "collab.set_visibility",
         "collab.start",
+        "collab.stop_seat",
         "collab.summary",
         "collab.summary_wait",
         "collab.swarm",
@@ -1348,6 +1405,7 @@
         "fleet.inference.recover",
         "fleet.inference.run",
         "fleet.inventory",
+        "fleet.maintenance.preview",
         "fleet.models.pull",
         "fleet.session.control",
         "fleet.session.log",
@@ -1468,10 +1526,27 @@
         "machine.sweep.preview",
         "machine.worktree.reclaim",
         "machine.worktrees",
+        "meeting.connector_grants",
+        "meeting.connector_revoke",
+        "meeting.find",
+        "meeting.folder_create",
+        "meeting.folder_delete",
+        "meeting.folder_list",
+        "meeting.folder_rename",
+        "meeting.folder_set_rules",
         "meeting.get",
+        "meeting.get_settings",
+        "meeting.import",
         "meeting.list",
+        "meeting.move",
+        "meeting.push_audio",
+        "meeting.read",
+        "meeting.search",
+        "meeting.set_notes",
+        "meeting.set_settings",
         "meeting.start",
         "meeting.stop",
+        "meeting.summarize",
         "memory.add_fact",
         "memory.admission_table",
         "memory.build_context",
@@ -1684,6 +1759,8 @@
         "sync.devices",
         "sync.enable_remote",
         "sync.fence_check",
+        "sync.inactivity.get",
+        "sync.inactivity.set",
         "sync.join_start",
         "sync.join_status",
         "sync.knowledge",
@@ -5989,7 +6066,7 @@
               "type": "string"
             },
             "rules": {
-              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 2: before that, in builds that did not send this field, verdicts could be forged.",
+              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 3: before that a `pass` could be forged on Exchange Online, or come from another message's file.",
               "format": "uint32",
               "minimum": 0.0,
               "type": "integer"
@@ -6012,7 +6089,7 @@
           "description": "The verdict on one message's sender.",
           "oneOf": [
             {
-              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows DMARC passed. On Exchange Online `compauth=pass` also counts where `dmarc` is `none` or `bestguesspass`. It does not say who wrote the message or that it is safe.",
+              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows `dmarc=pass`. Since rules 3 a `compauth=pass` alone is never a pass. It does not say who wrote the message or that it is safe.",
               "enum": [
                 "pass"
               ],
@@ -6026,7 +6103,7 @@
               "type": "string"
             },
             {
-              "description": "Reserved, and never returned under rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
+              "description": "Reserved, and never returned since rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
               "enum": [
                 "internal"
               ],
@@ -6481,7 +6558,7 @@
               "type": "string"
             },
             "rules": {
-              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 2: before that, in builds that did not send this field, verdicts could be forged.",
+              "description": "The version of the trust rules behind the verdict, fixed in the build. Do not act on a result without a value of at least 3: before that a `pass` could be forged on Exchange Online, or come from another message's file.",
               "format": "uint32",
               "minimum": 0.0,
               "type": "integer"
@@ -6504,7 +6581,7 @@
           "description": "The verdict on one message's sender.",
           "oneOf": [
             {
-              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows DMARC passed. On Exchange Online `compauth=pass` also counts where `dmarc` is `none` or `bestguesspass`. It does not say who wrote the message or that it is safe.",
+              "description": "The receiving server's own check passed for the domain in the From address: its stamp shows `dmarc=pass`. Since rules 3 a `compauth=pass` alone is never a pass. It does not say who wrote the message or that it is safe.",
               "enum": [
                 "pass"
               ],
@@ -6518,7 +6595,7 @@
               "type": "string"
             },
             {
-              "description": "Reserved, and never returned under rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
+              "description": "Reserved, and never returned since rules 2. Mail that Exchange Online marked internal is `unknown`, because nothing in the message can confirm that mark.",
               "enum": [
                 "internal"
               ],
@@ -6822,7 +6899,7 @@
               "type": "string"
             },
             "attachments": {
-              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most 3 MB in all. A refusal is `attachment_refused:` before Mail is asked.",
+              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most about 4 MB for the text and files together. A refusal is `attachment_refused:` before Mail is asked.",
               "items": {
                 "type": "string"
               },
@@ -6919,7 +6996,7 @@
               "type": "string"
             },
             "attachments": {
-              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most 3 MB in all. A refusal is `attachment_refused:` before Mail is asked.",
+              "description": "Files to attach, for a draft or a send, a new message or a native reply. Each is an absolute path to a regular file the caller has staged in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default, created owner-only): a path that is not absolute, is a symlink, resolves outside the outbox (`..` or a symlinked folder included) or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain) is refused. At most 10 files and 20 MB in all; Microsoft Graph takes at most about 4 MB for the text and files together. A refusal is `attachment_refused:` before Mail is asked.",
               "items": {
                 "type": "string"
               },
@@ -7074,6 +7151,190 @@
       "title": "SendResult",
       "type": "object"
     },
+    "rpc.meeting.connector_grants.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.connector_grants`.",
+      "title": "MeetingConnectorGrantsParams",
+      "type": "object"
+    },
+    "rpc.meeting.connector_revoke.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.connector_revoke`.",
+      "properties": {
+        "grant_id": {
+          "description": "A `grant_id` from `meeting.connector_grants`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "grant_id"
+      ],
+      "title": "MeetingConnectorRevokeParams",
+      "type": "object"
+    },
+    "rpc.meeting.find.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.find`.",
+      "properties": {
+        "date_from": {
+          "description": "Meetings that started on or after this: `today`, `yesterday`, `YYYY-MM-DD` (the daemon's local day) or an RFC 3339 time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_to": {
+          "description": "Meetings that started on or before this day (a whole day), or before this RFC 3339 time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "description": "A folder id or name (case-insensitive); `Unfiled` = no folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Most meetings to return (default 20, at most 100).",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Words that must all appear (case-insensitive) in the title, summary or transcript.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "MeetingFindParams",
+      "type": "object"
+    },
+    "rpc.meeting.folder_create.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.folder_create`.",
+      "properties": {
+        "auto_file": {
+          "description": "Auto-file rules: calendar title substrings (case-insensitive) or calendar series ids.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "MeetingFolderCreateParams",
+      "type": "object"
+    },
+    "rpc.meeting.folder_delete.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.folder_delete`: its meetings become Unfiled.",
+      "properties": {
+        "folder_id": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "folder_id"
+      ],
+      "title": "MeetingFolderDeleteParams",
+      "type": "object"
+    },
+    "rpc.meeting.folder_list.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.folder_list`.",
+      "properties": {
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "MeetingFolderListParams",
+      "type": "object"
+    },
+    "rpc.meeting.folder_rename.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.folder_rename`.",
+      "properties": {
+        "folder_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "folder_id",
+        "name"
+      ],
+      "title": "MeetingFolderRenameParams",
+      "type": "object"
+    },
+    "rpc.meeting.folder_set_rules.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.folder_set_rules`: replaces the folder's auto-file rules.",
+      "properties": {
+        "auto_file": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "folder_id": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "auto_file",
+        "folder_id"
+      ],
+      "title": "MeetingFolderSetRulesParams",
+      "type": "object"
+    },
     "rpc.meeting.get.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -7093,6 +7354,34 @@
       "title": "MeetingGetParams",
       "type": "object"
     },
+    "rpc.meeting.import.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.import`.",
+      "properties": {
+        "path": {
+          "description": "A folder of exported notes (`.json` files), or one file.",
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the notes came from: `granola` (the default and only one).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "MeetingImportParams",
+      "type": "object"
+    },
     "rpc.meeting.list.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -7106,9 +7395,322 @@
       "title": "MeetingListParams",
       "type": "object"
     },
+    "rpc.meeting.move.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.move`: file a meeting in a folder, or `folder_id: null` for Unfiled.",
+      "properties": {
+        "folder_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "title": "MeetingMoveParams",
+      "type": "object"
+    },
+    "rpc.meeting.push_audio.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.push_audio`: one chunk of the call side of a meeting started with `call_audio: \"push\"`.",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "pcm_b64": {
+          "description": "Base64 of 16 kHz mono s16le PCM, at most one second (32000 bytes).",
+          "type": "string"
+        },
+        "seq": {
+          "description": "Chunk number, from 0 per meeting. A skipped number counts as dropped audio.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "source": {
+          "description": "Always `call`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "pcm_b64",
+        "seq",
+        "source"
+      ],
+      "title": "MeetingPushAudioParams",
+      "type": "object"
+    },
+    "rpc.meeting.read.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.read`.",
+      "properties": {
+        "max_chars": {
+          "description": "Page size in characters (default 20000, 1000 to 100000).",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "meeting_id": {
+          "description": "The meeting's id (`id` is accepted too, as `meeting.find` rows name it).",
+          "type": "string"
+        },
+        "offset": {
+          "description": "Character offset to read from: the previous page's `next_offset`.",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "part": {
+          "description": "`summary`, `transcript` or `all` (default).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "title": "MeetingReadParams",
+      "type": "object"
+    },
+    "rpc.meeting.search.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.search`.",
+      "properties": {
+        "folder_id": {
+          "description": "Search only this folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "Most meetings to return (default 20, at most 100).",
+          "format": "uint",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "description": "Words that must all appear (case-insensitive) in a meeting's title, summary or transcript.",
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unfiled": {
+          "description": "Search only the meetings that are in no folder. Sending `unfiled: true` together with `folder_id` is refused.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "MeetingSearchParams",
+      "type": "object"
+    },
+    "rpc.meeting.set_notes.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.set_notes`: the user's notes on a meeting; empty clears them.",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id",
+        "notes"
+      ],
+      "title": "MeetingSetNotesParams",
+      "type": "object"
+    },
+    "rpc.meeting.set_settings.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.set_settings`: every field is optional; only the ones given change. There is one set of Meetings settings, so it takes no `root`.",
+      "properties": {
+        "clear_monthly_summary_cap": {
+          "description": "Remove the monthly summary cap.",
+          "type": "boolean"
+        },
+        "monthly_summary_cap_usd": {
+          "description": "Monthly summary spend cap in USD; a summary past it is refused.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "stt_engine": {
+          "description": "On-device STT engine: `whisper_cpp` (default), `apple_speech` or `parakeet`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stt_model": {
+          "description": "whisper.cpp model name (default `large-v3-turbo-q5_0`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary_model": {
+          "description": "Model id used for meeting summaries (default `parslee/fast`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "MeetingSetSettingsParams",
+      "type": "object"
+    },
+    "rpc.meeting.start.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.start`. The handler forwards these fields to the meeting runtime as they arrive, so this type lists every field the runtime reads.",
+      "properties": {
+        "call_audio": {
+          "description": "`\"push\"`: the call side arrives by `meeting.push_audio`. Cannot be combined with the `system` source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "diarizer": {
+          "type": "boolean"
+        },
+        "enrolled": {
+          "type": "boolean"
+        },
+        "folder_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Client-chosen recording id: letters, digits, `.`, `_` and `-`, at most 128 characters. Generated when missing. Starting an id that is still recording returns it; a finished id is refused unless `resume` is set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "description": "whisper.cpp model name. Defaults to the Meetings `stt_model` setting.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "participants": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "persist_audio": {
+          "type": "boolean"
+        },
+        "resume": {
+          "description": "Keep recording into the finished meeting `id` (status `complete` or `interrupted`): it goes back to recording, new segments append to its transcript, and the next stop summarizes all of it. Refused for an unknown id, a meeting still recording, or one that never started.",
+          "type": "boolean"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "series_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "description": "Daemon-captured sources: `mic` and/or `system`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "streaming": {
+          "type": "boolean"
+        },
+        "stt_engine": {
+          "description": "`whisper_cpp`, `apple_speech` or `parakeet`. Defaults to the Meetings `stt_engine` setting.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "MeetingStartParams",
+      "type": "object"
+    },
     "rpc.meeting.stop.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
+        "call_final_seq": {
+          "description": "The call-side `seq` the client would have pushed next; chunks below it that never arrived count as dropped.",
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "meeting_id": {
           "type": "string"
         },
@@ -7120,6 +7722,26 @@
         "meeting_id"
       ],
       "title": "MeetingStopParams",
+      "type": "object"
+    },
+    "rpc.meeting.summarize.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "`meeting.summarize`: summarize a stopped meeting again.",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "title": "MeetingSummarizeParams",
       "type": "object"
     },
     "rpc.memory.delete.params": {

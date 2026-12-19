@@ -160,17 +160,20 @@ address with `DELETE /mcp` plus the session header; sessions idle for 24 hours
 are reaped. CAR-spawned batch children are marked in their generated endpoint,
 remain send-only, and get an error from `peer_inbox`.
 
-### Daemon-only tool groups: eventlog, workflow, scheduler
+### Daemon-only tool groups: eventlog, workflow, scheduler, meetings
 
-The same registration seam carries three more groups (car#972 Track C), each
-a thin adapter over a daemon JSON-RPC method the WS surface already serves —
-no second implementation, and the daemon's own dispatch stays the authority
-check for whatever session the connection holds.
+The daemon registers four groups of tools. The read tools include
+`events_query`, `events_stats`, `events_cost_by_agent`, `workflow_verify`,
+`workflow_list_paused`, `scheduler_list`, `meeting_find`, `meeting_read`
+and `meeting_folders`.
 
-- **Reads, registered whenever the embedder supplies a daemon client:**
-  `events_query` / `events_stats` / `events_cost_by_agent` (the audit trail
-  and per-agent cost receipts), `workflow_verify` / `workflow_list_paused`,
-  and `scheduler_list`.
+To read today's Software Daily, call
+`meeting_find { "text": "Software Daily", "date_from": "today" }`.
+The first request waits for the owner to approve this session in CarHost.
+Pass the returned ID to `meeting_read` as `meeting_id`. Continue from each
+`next_offset` until it is null. To filter by folder, list the available
+folders with `meeting_folders` first.
+
 - **Mutations, opt-in via `DaemonToolOptions { enable_mutations: true }`:**
   `workflow_run`, `workflow_resume`, `scheduler_schedule`,
   `scheduler_unschedule`. Opt-in because a host may auto-approve unattended

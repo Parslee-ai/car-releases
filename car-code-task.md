@@ -50,110 +50,25 @@ passing its checks and finding a commit in Git are separate observations.
 Missing Git matches may include squash merges. The report runs locally during
 collection, stays out of team sharing and is absent with `--no-collect`.
 
-### Run the native coder in a collaboration
+### Contribute to a collaboration
 
-Use an existing room where you are a member and a repository that resolves to
-the same organization. In CarHost, open the collaboration’s member list and
-choose **Add coding agent**. Enter its name, repository, and local coding model.
-You can also start the seat from the CLI.
-
-```bash
-car code-room --room <collaboration-handle> --name Mason \
-  --repo /path/to/repo --model <local-model-id>
-```
-
-The command starts **CAR Native Coder** as an owner-launched CAR job and adds
-its own named seat to the room. Once the seat is ready, the job stays active after
-the enrollment shell closes and reconnects to the daemon after a daemon restart.
-If the room invitation, name or ask permission fails, or the enrollment is
-interrupted before the seat is ready, CAR stops the job it started, so you can
-enroll again straight away.
-It takes directed asks from your account. To accept directed coding asks from
-other members of the room, turn on **Accept asks from other room members**
-in CarHost or pass `--room-member-asks on` when enrolling. To change the setting
-on a running seat, use `car approvals collab-answers <agent-id> on|off --collaboration <handle>`.
-Use `--seat <identifier>` to start additional seats in the same room. Keep the
-identifier when restarting a seat so it can reuse its reply history. CarHost
-uses the entered name as this identifier. Set **Coding asks per hour** in
-CarHost or pass `--max-asks-per-hour <number>` to cap the starts from any
-sender across a rolling hour. CAR counts previous starts after a restart and
-reuses recorded replies when delivery is retried. The native coding loop uses the chosen on-device model in a worktree by
-default. To use registered daemon models, turn on **Use models through the CAR
-daemon** or pass `--monthly-inference-usd <amount>`. Choose both the coding
-model and an independent auditor. The owner’s CAR authorizes only those model
-IDs and charges inference to the seat’s monthly spend class. Set that budget
-to zero to use on-device, subscription, and reviewed zero-price OpenRouter
-routes while refusing paid inference. Remote models and
-subscription-backed inference can be selected where CAR has them available. When the runtime verifies and delivers a change, the coder
-replies in the room with the local branch and commit. You can review the
-branch on the machine hosting the seat. This command leaves publication and
-merge to the repository's normal review process. For a room with a fixed set of
-checks, configure an owner-supplied outcome contract with `--contract-file`.
-The contract applies to each ask the seat accepts. To pin a different local
-model for independent audit, set `--auditor-model <local-model-id>`. It must
-meet the native coder’s independent audit requirements.
-
-On macOS, set **Codex subscription model** in CarHost or pass
-`--subscription-model <codex-model-id>` to have Codex write the change using
-its file-backed ChatGPT login. Choose a model listed by `codex debug models`.
-CAR uses the two selected daemon models for planning and independent audit
-under the same inference budget. The planning model also handles repair
-rounds that require CAR’s tool for reporting an unproven outcome. CAR checks
-the isolated Codex login and tests the policy that limits shell file access to
-the worktree and system runtime paths before giving it the coding ask. Codex model calls use the subscription
-and follow the subscription’s own usage limits. The seat’s hourly and wall-clock
-limits still apply.
-
-On macOS, use `--subscription-model claude-code:<model-id>` to enroll a named
-Claude Code seat from the CLI. Sign in through `claude auth login` using the
-Claude subscription account that will host the seat. The Claude process
-receives restricted workspace file tools. CAR runs the checks, audits the
-change, and creates the verified local branch. CAR requires a usable native
-Claude login. When Claude reports a five-hour or weekly account limit and
-refuses overage, CAR pauses offers and new room runs for that login until
-the reported reset. If both limits apply, the later reset controls. A
-model-specific refusal leaves other models eligible.
-
-To let the room assign work to this seat, enable **Allow automatic assignment**
-in CarHost or enroll with `--offer-coding --room-member-asks on
---max-asks-per-hour <number>`. A room member can ask CAR to select a seat.
-
-CAR first respects the repository, model pin, resource class and hourly start
-limits. If the selected subscription seat has fresh verified quota, another
-eligible subscription seat on the same account and Mac can win with more
-remaining allowance in its tightest window. Codex uses its current included
-usage. Claude Code needs recent five-hour and weekly readings for that login,
-binary and model. Missing or expired readings confer no preference. The room
-receives the assigned model without the private quota figures.
-
-In CarHost, choose **Ask CAR Coder** above the message box in the collaboration.
-It appears when a coding agent offers a project for assignment. When more than
-one project is available, choose by agent names and the short Git root commit.
-Describe the change and how to check it, then choose **Assign task**. Everyone in
-the room can read the task. CAR selects one eligible agent for the project under
-its owner's settings. Delivery confirms the request arrived. Look for the
-agent's reply with the verified checks, local branch and commit before counting
-the work as done. If an offer disappears, assignment pauses until it returns
-or you cancel the assignment. A normal message never starts automatic routing.
-
-To request the work from the command line, run the following command.
+Coding work in a collaboration goes through two independent contributions,
+both from CarHost or the CLI. **Add an Agent** seats a live Codex, Claude Code,
+Gemini, Grok, Kiro, Antigravity or CAR assistant session in the room as your
+teammate. **Add a Task Runner** seats a finite worker that runs up to N
+contract-backed tasks with `car do` on any inference route you choose, verifies
+every outcome itself, delivers the format asked for (such as a pull request)
+and retires. See **Open rooms and contributing to a room** in
+[collab.md](websocket-protocol/collab.md).
 
 ```bash
-car code-room-ask --room <collaboration-handle> --repo /path/to/repo \
-  --intent 'Describe the change' --resource local
+car collab add-agent --org <org> --room <handle> --harness codex \
+  --workspace ~/src/project --prompt "Review the open goal and propose a plan."
+car collab add-runner --org <org> --room <handle> --model <model-id> \
+  --slots 2 --workspace ~/src/project --capability mac-build
+car collab dispatch <handle> --runner <runner-id> --intent "Fix the flaky test" \
+  --outcome "tests pass=cargo test -p my-crate" --delivery pull_request
 ```
-
-CAR matches the repository’s Git root against active offers. Omit `--resource`
-to consider all eligible inference resources or set it to `local`,
-`subscription`, or `remote`. Use `--model` to require the exact coding model ID
-used by either the native coder or the subscription harness. Include the
-`claude-code:` prefix to select a Claude Code subscription model. The chosen seat checks the request against its current consent and intake limit.
-
-Use `car job status <job-id>` to inspect the job and `car job cancel <job-id>`
-to stop the seat.
-An interrupted task reports that the run needs review before you issue another
-ask. Completed replies survive a restart and can be retried with the original
-message identifier.
 
 ### What the model can call
 
@@ -1644,6 +1559,30 @@ probes through the same confined shell. Legacy findings without `kind` are
 defects when `reproduction` is non-empty after trimming and notes otherwise;
 an explicit `kind: "note"` is always a note and its reproduction never runs.
 
+A failing check can only be a FAIL's reproducer if some change the builder may
+make could turn it green. A lone `grep`, `cmp` or `diff` whose every operand is
+a file the contract protects, still byte-identical to its session-start
+version, fails the same way whatever the builder does. CAR therefore refuses a
+verifier FAIL that cites such a shell probe, and the refusal asks for a
+reproducer the builder can satisfy, such as a check of a new test file. An
+audit defect whose reproduction is such a command may still be real, for example
+when the change renamed something a protected test uses, so it keeps blocking as
+UNPROVEN until the person accepts it. Where a person approves the diff, CAR asks
+them at once, naming the claim, the reproduction and the protected files. Their
+`hold` moves the finding to the audit's `unresolved` items. `gate`, any other
+answer, an agent's answer, no answer, a headless run and a run an agent started
+all leave it blocking. CAR keeps each such finding apart from the grades, as
+`verification.protected_findings`, because a grade holds one verdict per
+outcome. The next round runs its reproduction again before anything else, and
+the run ends, naming the claim and the files, unless that run passes or the
+person holds that claim. Fixing another finding on the same outcome, a later
+audit that does not repeat it, and the builder's `cannot_show_here` do not
+clear it. A prior UNPROVEN probe of that
+kind is not turned into a FAIL. Anything else still blocks: a contract check,
+a protected test that the command runs, a compound command, a directory or
+glob operand, a file the person made editable, and a protected file the
+builder changed.
+
 A verifier PASS of an outcome that an approved contract check backs must cite a
 passing `run_check` probe of that check where `run_check` can run (verifier
 isolation and write confinement both hold); a shell probe alone is refused.
@@ -1871,7 +1810,31 @@ Interactive review retains the choice for checks of uncertain origin.
   disclosed as passed, failed or could not run, with its evidence directory:
   in the review summary, in the task record (`delivery_rule_results`) and on
   the event stream (`delivery_rule_checks`). A failed or unrunnable one never
-  stops delivery, with two exceptions that fail the run: one refused for a linked delivery file (below), and a failed `scripts/ci-local.sh --preflight` when the task edited a file under `scripts/`, because the preflight runs the control suites of those scripts. You read it and decide.
+  stops delivery, with two exceptions that fail the run: one refused for a linked delivery file (below), and a failure the task introduced in `scripts/ci-local.sh --preflight` when it edited a file under `scripts/`, because the preflight runs the control suites of those scripts. You read it and decide.
+- To tell an introduced preflight failure from one that was already there
+  (car#12355), CAR runs the preflight once more at the start commit, under the
+  same sandbox, and only when the preflight failed after a task that edited a
+  script. That run uses a fresh import of the start commit with its history. Git
+  recomputes the name of every object it receives, so a start file altered in the
+  shared object store is refused, and nothing the task left in its worktree is
+  copied, except an LFS file whose content still matches the start commit's
+  pointer. A repository that cannot supply the whole history, such as a shallow
+  clone, cannot be imported, and the failure counts as one that could not be
+  compared. The run fails when the start commit passes, when the
+  two exit codes differ, or when the finished work shows a failure verdict line
+  the start commit does not. Otherwise, where a person approves the diff, the
+  failed result is disclosed with both evidence folders and a `sandbox_note`:
+  `already failing at the start commit in the same sandbox; later suites did not
+  run` when both runs show the same verdict lines, or `could not be compared with
+  the start commit, so this change may have caused it` when the finished work
+  shows fewer of them (the suite may have stopped early), or when either run
+  timed out, could not start or shows no verdict line that can be read whole. A
+  headless run, and one an agent started, fails in both cases, because nobody can
+  accept that the later suites did not run. The board's approval pane and the one-shot review
+  both show these results, and what the audit left unsettled, above the actions
+  (car#12419). The preflight stops at its first
+  failing step, so neither note says the edited script's own control suites
+  passed.
 - The model that derives a check may propose the flag, but the runtime keeps
   it only where a fixed rule identifies a delivery rule of this repository:
   the whole command must be exactly one of these forms, word for word after shell-word splitting: `scripts/ci-local.sh --preflight` (optionally through `./`, `bash` or `sh`); `test -f|-s|-e FRAGMENT`, where FRAGMENT is one file in `changelog.d` other than its fixed `README.md`, `TEMPLATE.md` or a dot file (which exist whether or not the task wrote a fragment); or `grep [-LETTERS]... PATTERN FILE...`, with options only bare clusters of the letters `q F E i r l c s x w n` (no `-v`) and a pattern that is not empty and does not start with `-`, where each FILE is `changelog.d`, a fragment in it, `CHANGELOG.md` or `docs/team-lessons.md`. No path has a `.` or `..` component, and `test` on a file the repository always has is not identified. A command with any shell operator, variable, glob, redirection, escape or second command, any other option, or any other program (`ls`, `git` and Python included, since a listing passes whether or not the fragment exists) is not identified. A delivery rule runs in a disposable copy of the delivered tree. That copy takes each delivery path (`changelog.d` and everything in it, `CHANGELOG.md`, `docs/team-lessons.md`) by opening it one name at a time without following a link. A symbolic link, anything but a regular file, or a file with more than one hard link refuses the rule. So does a file with more than one hard link anywhere else in the copy (a folder named as an alias of a delivery path included), and so does a link that the start-commit overlay puts back into the finished copy. A refused rule fails the run like a red gate, because a link can stand in for product source. A delivery rule grades the delivered file's bytes and nothing more. On every other check it clears the flag, so a behaviour check
@@ -1895,8 +1858,9 @@ For `car code-task`, branch and PR delivery run the rules once. Both the
 initial and updated PR body list each rule and its status. The JSON stream
 reports `passed`, `failed` or `could_not_run` in `delivery_rule_checks`.
 When a failed command's redacted output tail shows a network failure with
-networking disabled or a denied Git ref write under confinement, the event
-adds a fixed `sandbox_note`. Both PR bodies and the terminal show the note.
+networking disabled or a denied Git ref write under confinement, or when a
+failed preflight was compared with the start commit (above), the event adds a
+fixed `sandbox_note`. Both PR bodies and the terminal show the note.
 The status stays `failed` because the command may also have found a real
 regression. Missing diagnostics alone establish no denial.
 Only gates emit `check_started` and `check_completed`. With `--deliver none`
@@ -2549,8 +2513,11 @@ was removed when the contract was revised” (`REMOVED_WHEN_REVISED`). It
 does not count as a pass.
 
 **Every check grades the same repository** (car#9147, car#9593). A check
-sees the same git repository at baseline, in the loop, in the held re-run and
-in the independent verifier's `run_check`:
+sees the same refs and the same shape of work at baseline, in the loop, in the
+held re-run and in the independent verifier's `run_check`. Only the loop, and the
+held re-run of a check that was held after a second run at the start commit, also
+have commits older than the start commit (car#12896). Every other held check runs
+with the start commit alone, as the verifier does.
 - `HEAD` is the session's start commit, and `refs/remotes/origin/<base>`
   points at that start commit too. `<base>` is recorded once, when the session
   records its start commit, from your checkout and never from the coder's
@@ -2669,13 +2636,15 @@ worktree asks nothing. A differential, a baseline capture and a check that
 reaches the network are never offered a hold. Before comparing, CAR replaces
 what differs between two runs of an unchanged failure: the checkout folder
 each run used, absolute temporary paths under `/tmp`, `/var/tmp` and
-`/var/folders`, the evidence round number, timestamps, the thread id Rust
+`/var/folders`, the builder's private temporary folder, the evidence round
+number, timestamps (with or without seconds), the thread id Rust
 prints in `thread 'name' (id) panicked`, and runs of whitespace. On a line
 that compares nothing it also replaces clock times, process ids after `pid`,
-`process id` or `process:`, memory addresses and durations. A line that
+`process id` or `process:`, memory addresses, durations and ephemeral port
+numbers (32768 and up, after `port`). A line that
 compares (`exceeds`, `budget`, `limit`, `threshold`, `want`, `expected`, `got`,
 `==`, `!=`, `>`, `<` and the like) keeps those values, because there the value
-is the failure. Ports, counts and messages are compared as printed. A check
+is the failure. Other ports, counts and messages are compared as printed. A check
 with no verdict line, a timeout, or evidence that cannot be read whole is never
 treated as unchanged and keeps gating. The question shows the failure lines
 from the start commit and from the round, both evidence folders, and two
@@ -2706,6 +2675,104 @@ goes back into the contract and gates, the task fails with it red, and the plan
 shows why; if it fails the same way, it stays under Not verified with its last
 line, like any held check. A task that fails before its delivery rules ran ends its reason with
 `delivery rules never ran:` and their names.
+
+**A check that failed differently at the start commit, and keeps failing, runs
+there once more with the repository's history** (car#12896). The baseline runs in
+a repository that holds only the start commit, while the rounds run in the coder's
+worktree, which has your repository's history. A check that reads an older commit
+can therefore stop early at baseline and show a different failure there. CAR
+cannot tell which checks read history, so it runs any such check once more, in a
+fresh import of the start commit with all of its ancestors, and compares that run
+too. If it shows the round's failure, the person gets the same question, which
+says the lines come from a second run made just then, after the coder's work. If
+it passes, fails differently or cannot run, the check keeps gating. The second
+run is made at most once per check each time the repair loop starts, and only
+when its answer could hold the check:
+- every other red gating check is unchanged since the start commit or can run
+  again too;
+- the failure is the one the previous round showed, or no round follows;
+- the check failed at the start commit. One that passed there is never run
+  again, because the change broke it;
+- the session is not headless, and the person could hold the check.
+
+The cost falls on ordinary red checks too, because CAR cannot know beforehand that
+the history makes no difference: one more run of the check and a temporary copy
+of the repository's history (for CAR's own repository, about 500 MB and 13
+seconds).
+
+The import takes nothing the coder can change: Git recomputes the name of every
+object it receives, so an altered commit or file is refused. An LFS file you did
+not change holds its content, as in the rounds. A shallow or partial clone cannot
+supply the whole history, so nothing is run again there and the check keeps
+gating.
+
+A check held after that second run has the history when it runs on the finished
+work too, or it would stop early again and undo the hold. That costs another
+temporary copy of the history for the finished work, and one more in each such
+check's own repository. No other held check gets the history, and the copy is not
+made when no held check needs it. If such a check fails there the way it did when
+it was held, it stays under Not verified. If it passes, it stays there too: the
+independent verifier runs checks without the history and could not confirm the
+pass, and the reason says so. If the history cannot be copied, the check runs
+with the start commit alone, and its failure says that. The baseline itself and
+the independent verifier's checks still hold the start commit alone.
+
+**A builder that reports it is blocked gets the same question** (car#12344). A
+native builder that calls `report_blocked` ends its run, so when every red
+gating check is unchanged since the start commit, the person is asked hold or
+gate then, in any round, and the question carries the builder's reason. No
+repair has to have been tried, so only the person can hold a check here: a hold
+from an agent, or from a client CAR cannot identify, keeps it gating. A
+changed or unreadable failure is not asked about and fails the task. Before
+that, a report that blames only a delivery-rule check or the environment while
+a gating check it does not name is still red goes back to the builder once,
+naming the red gating checks: a delivery rule is disclosed at delivery and is
+never a reason to stop.
+
+**A reviewer's reproducer that fails the same way at the start commit asks the
+person too** (car#12348). A verifier FAIL or an audit defect goes to the builder for a
+repair round first. When its command still fails on the repaired work, CAR runs
+it once on a fresh copy of the start commit under the same sandbox. If it exits
+with the same code and prints the same failure verdict lines there, the person is
+asked hold or gate where the run would otherwise end. The question says that only
+the exit code and those lines were compared, so the cause may still differ.
+Nobody is asked when no outcome has passed, because a hold would then deliver work nothing vouches for.
+`hold` stops that exact
+failure of that command, for that outcome, from blocking for the rest of the
+session. Another outcome or another command that fails with the same lines is a
+new question. Only the person can hold: an answer sent by an agent, or by a
+client CAR cannot identify, keeps the failure blocking. The outcome is recorded as
+not covered, never as passed, even if the verifier later passes it on other
+probes, and the audit's `unresolved` items name the
+claim, the command and both evidence folders. If a later audit makes another
+claim about the same held failure, that claim is listed there too. `gate`, no answer, a headless
+session, a reproducer with no verdict line (a bare `grep -q`), a run that could
+not be made at the start commit, and a failure with any other line all keep it
+blocking.
+
+**A verifier check that only lacked a download asks the person too** (car#12413).
+The verifier reruns a contract check with a private home folder and no network.
+It now finds the ONNX Runtime your machine already holds, read-only, and the
+probe's `caches` evidence says `onnxruntime\tseeded` or `absent`. When a check that
+passed in the coder's worktree still stops in the verifier's copy, because a cargo
+build script was refused a download, the person is asked hold or gate at once,
+since no edit can fix it. `hold` records the outcome as not covered, never as
+passed. The question is not asked when the output shows any other error or failed
+test, when no outcome has passed, or in a headless session: the failure blocks.
+
+**What the person answers reaches everyone who judges the work** (car#12342).
+The person's answer to a question the task asked, a declined edit of a protected
+file included, is shown to the verifier and the auditor too, and an external
+engine's next round carries it. It is kept in its own section
+(`answered_questions` in the session record), apart from guidance the person
+typed. The question is quoted as the builder's words, and the section says an
+answer cannot waive an outcome or a check. An answer from an agent reaches only
+the builder, marked as not the person's preference. No answer grants edit access
+or is read as a request to edit the files it names. An answer to a
+question about a password, key, token or other credential is not recorded. The
+verifier and the auditor are also told which files the contract protects, and
+that the same coverage in a new file satisfies a request for coverage in one of
+them.
 
 **An answer to the coder never changes a check** (car#11015). The contract is
 fixed while the task runs. Every `ask_user` question shows the person "Your

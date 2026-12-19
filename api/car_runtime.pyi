@@ -419,7 +419,7 @@ or from one held reason to another) comes back as a ``CollabDeliveryUpdate``."""
 
 CollabSendReason = Literal[
     "not_on_car", "recipient_offline", "parslee_unreachable", "signed_out", "awaiting_key", "holders_unknown", "sending", "directory_unreadable", "parslee_busy",
-    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "invalid_surface", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread",
+    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "invalid_surface", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread", "audience_changed",
     "no_receipt",
 ]
 """Why a send stands where it does (``None`` exactly when ``delivered``).
@@ -451,6 +451,16 @@ class CollabSendResult(TypedDict):
     surface_sentence: NotRequired[str]
     offline_sessions: NotRequired[List[str]]
     """Local sessions addressed by the post that CAR knows are offline."""
+    members: NotRequired[List[Dict[str, Any]]]
+    """Current joined rows on an initial ``audience_changed`` refusal.
+    CAR checks membership at every new seal and before retrying saved
+    bytes. Later refusals omit these rows and stop retries. An earlier
+    attempt may have arrived even if the sender cannot see it.
+    Ask the original members whether it arrived."""
+    part: NotRequired[Literal["body", "attachment", "attachment_name"]]
+    """On a refusal by the content check (``secret_detected``,
+    ``too_large``): the part refused, ``body``, ``attachment`` (its contents
+    or size) or ``attachment_name``."""
 
 
 class CollabDeliveryUpdate(TypedDict):
@@ -1277,6 +1287,15 @@ class CarRuntime:
     def collab_ack(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.ack` (operator).
 
+    def collab_add_agent(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.add_agent` (operator).
+
+    def collab_add_runner(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.add_runner` (operator).
+
+    def collab_brief(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.brief` (operator).
+
     def collab_contexts(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.contexts` (agent).
 
@@ -1288,6 +1307,12 @@ class CarRuntime:
 
     def collab_decline(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.decline` (operator).
+
+    def collab_directory(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.directory` (operator).
+
+    def collab_dispatch(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.dispatch` (operator).
 
     def collab_goal(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.goal` (operator).
@@ -1325,6 +1350,9 @@ class CarRuntime:
     def collab_invite(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.invite` (operator).
 
+    def collab_join(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.join` (operator).
+
     def collab_leave(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.leave` (operator).
 
@@ -1352,8 +1380,20 @@ class CarRuntime:
     def collab_rename(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.rename` (operator).
 
+    def collab_resume_seat(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.resume_seat` (operator).
+
+    def collab_seats(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.seats` (operator).
+
+    def collab_set_visibility(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.set_visibility` (operator).
+
     def collab_start(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.start` (operator).
+
+    def collab_stop_seat(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `collab.stop_seat` (operator).
 
     def collab_summary(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `collab.summary` (operator).
@@ -1630,18 +1670,6 @@ class CarRuntime:
 
     def machine_worktrees(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `machine.worktrees` (operator_only).
-
-    def meeting_get(self, params_json: str) -> str: ...
-    # Generated daemon wrapper for `meeting.get` (operator).
-
-    def meeting_list(self, params_json: str) -> str: ...
-    # Generated daemon wrapper for `meeting.list` (operator).
-
-    def meeting_start(self, params_json: str) -> str: ...
-    # Generated daemon wrapper for `meeting.start` (operator).
-
-    def meeting_stop(self, params_json: str) -> str: ...
-    # Generated daemon wrapper for `meeting.stop` (operator).
 
     def memory_add_fact(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `memory.add_fact` (agent).
@@ -2002,6 +2030,12 @@ class CarRuntime:
 
     def spend_status(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `spend.status` (operator).
+
+    def sync_inactivity_get(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sync.inactivity.get` (operator_only).
+
+    def sync_inactivity_set(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sync.inactivity.set` (operator_only).
 
     def sync_knowledge(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sync.knowledge` (agent).
@@ -4939,8 +4973,8 @@ class CarRuntime:
         ``request.draft_only`` saves to Drafts above the quoted original;
         ``draft_only: true`` saves a draft in ``account_id``'s Drafts instead of
         sending. ``attachments`` are absolute paths of files staged in the
-        attachment outbox (``~/.car/outbox``), at most 10 and 20 MB in all (3 MB
-        on Microsoft Graph); anything else is refused with
+        attachment outbox (``~/.car/outbox``), at most 10 and 20 MB in all (about 4 MB
+        with the text on Microsoft Graph); anything else is refused with
         ``attachment_refused: …``, and a message Mail lists short of a file is
         ``attachment_failed: …``. Returns JSON ``{available, backend, reason?,
         sent, message_id, delivery?}``: ``sent: false`` with a ``reason`` (e.g.
@@ -5405,6 +5439,9 @@ class HostClient:
     def fleet_inference_run(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.inference.run`.
 
+    def fleet_maintenance_preview(self, params_json: str) -> str: ...
+    # Generated host wrapper for `fleet.maintenance.preview`.
+
     def fleet_models_pull(self, params_json: str) -> str: ...
     # Generated host wrapper for `fleet.models.pull`.
 
@@ -5563,6 +5600,69 @@ class HostClient:
 
     def machine_worktree_reclaim(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.worktree.reclaim`.
+
+    def meeting_connector_grants(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.connector_grants`.
+
+    def meeting_connector_revoke(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.connector_revoke`.
+
+    def meeting_find(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.find`.
+
+    def meeting_folder_create(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.folder_create`.
+
+    def meeting_folder_delete(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.folder_delete`.
+
+    def meeting_folder_list(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.folder_list`.
+
+    def meeting_folder_rename(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.folder_rename`.
+
+    def meeting_folder_set_rules(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.folder_set_rules`.
+
+    def meeting_get(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.get`.
+
+    def meeting_get_settings(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.get_settings`.
+
+    def meeting_import(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.import`.
+
+    def meeting_list(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.list`.
+
+    def meeting_move(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.move`.
+
+    def meeting_push_audio(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.push_audio`.
+
+    def meeting_read(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.read`.
+
+    def meeting_search(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.search`.
+
+    def meeting_set_notes(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.set_notes`.
+
+    def meeting_set_settings(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.set_settings`.
+
+    def meeting_start(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.start`.
+
+    def meeting_stop(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.stop`.
+
+    def meeting_summarize(self, params_json: str) -> str: ...
+    # Generated host wrapper for `meeting.summarize`.
 
     def memory_set_admission_table(self, params_json: str) -> str: ...
     # Generated host wrapper for `memory.set_admission_table`.
@@ -7042,14 +7142,18 @@ def transcribe_stream(
 # distributions.
 
 
-def transcribe_stream_stop(session_id: str) -> str: ...
+def transcribe_stream_stop(session_id: str) -> str:
+    """Raises ``RuntimeError`` for an id that starts with ``meeting:``, which
+    is reserved for a meeting's audio."""
 
 
 def transcribe_stream_push(session_id: str, pcm_frame: bytes) -> str:
-    """``pcm_frame`` is a 16-bit signed little-endian PCM byte buffer."""
+    """``pcm_frame`` is a 16-bit signed little-endian PCM byte buffer.
+    Raises ``RuntimeError`` for an id that starts with ``meeting:``."""
 
 
-def list_voice_sessions() -> str: ...
+def list_voice_sessions() -> str:
+    """Ids of active voice sessions, without meetings' sessions."""
 
 
 def tts_stream_start(

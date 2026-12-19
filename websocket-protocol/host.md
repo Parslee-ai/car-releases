@@ -217,6 +217,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     enrolled device (`source: "device"`). A device's last-known rows can
     remain visible with `stale: true`. A missing row from an unavailable
     source is not evidence of an answer.
+    A `source: "sync"` gap means the current owner's journal has unreadable
+    records, the sync keeper reports a pending roster, or this device is
+    waiting for sync approval. Treat the visible
+    count as partial even if the roster listed no other devices. This gap reports no device names or underlying errors.
     A row whose own read failed because the Parslee sign-in has to be
     redone also carries `parslee_sign_in` (`signed_out` or `expired`). A
     device certificate that waits on a sign-in for one organization is its

@@ -147,11 +147,16 @@
     {
       "id": "agent-orchestration",
       "name": "Agents and orchestration",
-      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end; the championship swarm's participant view, onboarding packet, record posts and person-only observer view through collab.swarm and car swarm view, onboard, post and observe, with a session-start line for each chartered swarm room; recruitment advice from collab.swarm.marginal; and a person-only export of a room's swarm history as a car-swarm-eval episode through collab.swarm.export and car swarm export; and owner-named cross-collaboration scouts that open one bounded, propose-only exploratory collaboration when a watched local reading stays past its bound, through scout.* and car scout.",
+      "what_you_get_for_free": "Supervised, declarative, external, peer, commodity, and multi-agent execution with guarded coordination; explicit own-ask closure through collab_close_asks and car collab close-asks; a read-only list of your own asks that cite a pull request through car collab pr-asks; creator-only collaboration ending through collab.end and car collab end; Open to Organization rooms that members find and join with full history through collab.directory, collab.join, collab.set_visibility and car collab directory, join and visibility; live coding agents and finite car do Task Runners added to a room through collab.add_agent, collab.add_runner, car collab add-agent and add-runner, with contract-backed, runtime-verified dispatch through collab.dispatch and collab_dispatch, the live runner roster and commons rules through collab.brief, and seat stop and resume through collab.seats, collab.stop_seat and collab.resume_seat, every one of them also callable from the owner's own Claude Code and Codex sessions as collab_directory, collab_join, collab_set_visibility, collab_add_agent, collab_add_runner, collab_seats, collab_stop_seat and collab_resume_seat; car collab start with --visibility and car collab post; the championship swarm's participant view, onboarding packet, record posts and person-only observer view through collab.swarm and car swarm view, onboard, post and observe, with a session-start line for each chartered swarm room; recruitment advice from collab.swarm.marginal; and a person-only export of a room's swarm history as a car-swarm-eval episode through collab.swarm.export and car swarm export; and owner-named cross-collaboration scouts that open one bounded, propose-only exploratory collaboration when a watched local reading stays past its bound, through scout.* and car scout.",
       "crates": [
         {
           "name": "car-agents",
           "description": "Built-in commodity agents for Common Agent Runtime",
+          "readme": true
+        },
+        {
+          "name": "car-at",
+          "description": "Opt-in AT Protocol public federation client for CAR",
           "readme": true
         },
         {
@@ -871,7 +876,7 @@
     },
     {
       "path": "approvals collab-guests",
-      "description": "Let your coding sessions that work for another organization take part in one of your collaborations, or (`--off`) stop them. Two people opt in: whoever started the collaboration (running this allows GUEST_ORG for everyone in it) and you, for your own sessions (running this records your consent). When you started it, one run does both. Their posts show GUEST_ORG. A session can't run this for itself"
+      "description": "Let your coding sessions that work for another organization take part in one of your collaborations, or (`--off`) stop them. Two people opt in: whoever owns the collaboration (running this allows GUEST_ORG for everyone in it) and you, for your own sessions (running this records your consent). When you own it, one run does both. Their posts show GUEST_ORG. A session can't run this for itself"
     },
     {
       "path": "approvals default",
@@ -1194,14 +1199,6 @@
       "description": "Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation"
     },
     {
-      "path": "code-room",
-      "description": "Add a named native coder to one collaboration with a local model"
-    },
-    {
-      "path": "code-room-ask",
-      "description": "Give a coding ask to an eligible seat in a collaboration"
-    },
-    {
       "path": "code-task",
       "description": "Run a coder session headlessly and IN THIS PROCESS: derive or accept an outcome contract, work in a git worktree until the runtime's own re-run of that contract is green, then deliver the result as a pull request"
     },
@@ -1286,16 +1283,64 @@
       "description": "Manage collaborations and close your own asks"
     },
     {
+      "path": "collab add-agent",
+      "description": "Add a live coding agent (Codex, Claude Code, ...) to a room as your teammate"
+    },
+    {
+      "path": "collab add-runner",
+      "description": "Add a Task Runner that runs up to N contract-backed tasks with car do, then retires"
+    },
+    {
+      "path": "collab brief",
+      "description": "Print a room's onboarding brief: its runners and the rules for sharing them"
+    },
+    {
       "path": "collab close-asks",
       "description": "Resolve or withdraw your own asks, returning one send receipt per entry"
+    },
+    {
+      "path": "collab directory",
+      "description": "List the rooms open to your organization, and whether you are in each"
+    },
+    {
+      "path": "collab dispatch",
+      "description": "Dispatch a task to a Task Runner: intent, verifiable outcomes and a delivery format"
     },
     {
       "path": "collab end",
       "description": "End a collaboration you created, notifying and detaching its agents"
     },
     {
+      "path": "collab join",
+      "description": "Join a room open to your organization; a member's CAR admits you with its full history"
+    },
+    {
+      "path": "collab post",
+      "description": "Post a message into a collaboration's shared thread"
+    },
+    {
       "path": "collab pr-asks",
       "description": "List your own asks whose typed terms cite a pull request, and whether each has settled. It reads only: it posts nothing and closes nothing"
+    },
+    {
+      "path": "collab resume-seat",
+      "description": "Start a stopped room agent or Task Runner again in the same seat"
+    },
+    {
+      "path": "collab seats",
+      "description": "List the room agents and Task Runners this computer started"
+    },
+    {
+      "path": "collab start",
+      "description": "Start a collaboration; --visibility open lists it in your organization's directory"
+    },
+    {
+      "path": "collab stop-seat",
+      "description": "Stop a room agent or Task Runner this computer started; its seat stays"
+    },
+    {
+      "path": "collab visibility",
+      "description": "Open a room you started to your organization, or make it invite-only"
     },
     {
       "path": "collab-goal-hook",
@@ -1446,6 +1491,18 @@
       "description": "Print the recent output of a session on any of your devices"
     },
     {
+      "path": "fleet maintenance",
+      "description": "Maintenance between your own Macs: check this Mac's setting or ask another of your Macs for its cleanup preview"
+    },
+    {
+      "path": "fleet maintenance preview",
+      "description": "Ask another of your Macs what a Clean Sweep would do there. It answers with counts and sizes only, and nothing is changed on either Mac"
+    },
+    {
+      "path": "fleet maintenance status",
+      "description": "Show whether this Mac takes maintenance from your other devices. Turn it on or off in CarHost > Supervision > Live > Development & cleanup"
+    },
+    {
       "path": "fleet restart",
       "description": "Restart a session on any of your devices"
     },
@@ -1462,8 +1519,32 @@
       "description": "Run this machine as a fleet server its Parslee organization owns, which every member of the org can send `car fleet test` jobs to"
     },
     {
+      "path": "fleet server audit",
+      "description": "The org's fleet server job records: who ran what, where and how it ended. Needs an Owner or Admin of the org"
+    },
+    {
+      "path": "fleet server code",
+      "description": "A new one-time enrollment code for an existing fleet server; it replaces any unused one. Needs an Owner or Admin of the org"
+    },
+    {
+      "path": "fleet server create",
+      "description": "Create an org fleet server and print the one-time code that enrolls a machine as it. Needs an Owner or Admin of the org"
+    },
+    {
       "path": "fleet server enroll",
       "description": "Enroll this machine as a fleet server its Parslee organization owns, with the one-time code an org Owner or Admin created for it. Restart the daemon afterwards to run as the server"
+    },
+    {
+      "path": "fleet server list",
+      "description": "The org's fleet servers and the machines enrolled as each"
+    },
+    {
+      "path": "fleet server policy",
+      "description": "Show the org's fleet server policy, or change it with the flags below. A change needs an Owner or Admin of the org; servers admit no job until the policy lists its repository and job class"
+    },
+    {
+      "path": "fleet server remove",
+      "description": "Deactivate a fleet server so no machine enrolled as it signs in again, or with `--key` revoke one machine's key only. Needs an Owner or Admin of the org"
     },
     {
       "path": "fleet server status",
@@ -1515,7 +1596,7 @@
     },
     {
       "path": "fleet worker",
-      "description": "Show whether this machine takes builds, tests and coding subtasks from your other devices, and who last turned builds on or off"
+      "description": "Show whether this machine takes builds, tests and coding subtasks from your other devices, who last changed build access and which shared admission settings are on"
     },
     {
       "path": "harness",
@@ -1903,7 +1984,7 @@
     },
     {
       "path": "machine reclaim",
-      "description": "Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is gone). With `--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place. Reports what was reclaimed vs kept and why"
+      "description": "Reclaim ended coder run worktrees, aged failed/abandoned coder worktrees past `max_failed_worktree_age_days` (recording a removal receipt before removal), aged or over-cap protected Cargo homes, and CAR Link `incident-*` checkouts. With `--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place, and strips verified idle Cargo `target/` and `car-rs/target/` output inside failed/abandoned worktrees without deleting uncommitted code inside the age bound. Reports what was reclaimed vs kept and why"
     },
     {
       "path": "machine resources",
@@ -2574,6 +2655,18 @@
       "description": "Check this login's current local journal for possible personal writes. Requires local host access and a matching stored login. Does not contact the daemon, decrypt or transfer records, or determine prior primary status"
     },
     {
+      "path": "sync inactivity",
+      "description": "Check or change how long personal sync waits for an absent device"
+    },
+    {
+      "path": "sync inactivity get",
+      "description": "Show the saved account timeout and the Parslee minimum and maximum in milliseconds"
+    },
+    {
+      "path": "sync inactivity set",
+      "description": "Set one timeout for all devices on the active personal account"
+    },
+    {
       "path": "sync join",
       "description": "Ask your other devices for your account's sync key and show this device's one-time code (car#8766). Use it on a device signed in to Parslee that has no sync key yet, or one whose key the others cannot read (an older sync passphrase). Type the code this prints on one of them with `car sync approve`. Waits up to a minute and a half for the code"
     },
@@ -2862,7 +2955,7 @@
       },
       {
         "name": "generate_video",
-        "description": "Animate a STILL IMAGE into a short video clip (image-to-video), or generate a clip from text alone, via Parslee Studio. Give it `image_path` to animate an existing image — camera moves, drifting light, subtle motion — or omit it for text-to-video. Writes an MP4 under the working directory and returns its path. Takes roughly 1–4 minutes per clip. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
+        "description": "Make a short video clip from text alone, or animate a STILL IMAGE (image-to-video). Writes an MP4 under the working directory and returns its path, plus `route` (local or studio), `route_reason` and the clip's size. CAR renders a draft on this Mac's local video model at no charge whenever the request fits it: resolution `draft` (832x480, the default), at most 5 seconds, no provider named. It sends the clip to Parslee Studio, billed to the signed-in account, when the request asks for 720p or 1080p, a longer clip or a named provider, or when no local model is installed. Draft and iterate locally; ask for 720p or 1080p only for the final. A local draft can take half an hour on a busy Mac; a Studio clip takes 1–4 minutes. Tell the user which route you are taking and how long it may take. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
       },
       {
         "name": "generate_voiceover",
@@ -2906,7 +2999,7 @@
       },
       {
         "name": "mail_search",
-        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated Mail.app draft."
+        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated draft with mail_draft, passing the message's id as reply_to_message."
       },
       {
         "name": "mail_send",
@@ -4214,6 +4307,16 @@
           "role": "operator"
         },
         {
+          "method": "collab.add_agent",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.add_runner",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "collab.agent_rule",
           "documented": true,
           "role": "host"
@@ -4222,6 +4325,11 @@
           "method": "collab.answer_for_me",
           "documented": true,
           "role": "host"
+        },
+        {
+          "method": "collab.brief",
+          "documented": true,
+          "role": "operator"
         },
         {
           "method": "collab.contexts",
@@ -4240,6 +4348,16 @@
         },
         {
           "method": "collab.decline",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.directory",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.dispatch",
           "documented": true,
           "role": "operator"
         },
@@ -4319,6 +4437,11 @@
           "role": "operator"
         },
         {
+          "method": "collab.join",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "collab.leave",
           "documented": true,
           "role": "operator"
@@ -4369,6 +4492,16 @@
           "role": "host"
         },
         {
+          "method": "collab.resume_seat",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.seats",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "collab.set_manifesto",
           "documented": true,
           "role": "host"
@@ -4379,7 +4512,17 @@
           "role": "host"
         },
         {
+          "method": "collab.set_visibility",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "collab.start",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "collab.stop_seat",
           "documented": true,
           "role": "operator"
         },
@@ -4892,6 +5035,11 @@
           "method": "fleet.inventory",
           "documented": true,
           "role": "operator_only"
+        },
+        {
+          "method": "fleet.maintenance.preview",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "fleet.models.pull",
@@ -5634,24 +5782,109 @@
       "namespace": "meeting",
       "methods": [
         {
+          "method": "meeting.connector_grants",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.connector_revoke",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.find",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.folder_create",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.folder_delete",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.folder_list",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.folder_rename",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.folder_set_rules",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "meeting.get",
           "documented": true,
-          "role": "operator"
+          "role": "host"
+        },
+        {
+          "method": "meeting.get_settings",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.import",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "meeting.list",
           "documented": true,
-          "role": "operator"
+          "role": "host"
+        },
+        {
+          "method": "meeting.move",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.push_audio",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.read",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.search",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.set_notes",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "meeting.set_settings",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "meeting.start",
           "documented": true,
-          "role": "operator"
+          "role": "host"
         },
         {
           "method": "meeting.stop",
           "documented": true,
-          "role": "operator"
+          "role": "host"
+        },
+        {
+          "method": "meeting.summarize",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
@@ -7057,6 +7290,16 @@
           "method": "sync.fence_check",
           "documented": true,
           "role": "agent"
+        },
+        {
+          "method": "sync.inactivity.get",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sync.inactivity.set",
+          "documented": true,
+          "role": "operator_only"
         },
         {
           "method": "sync.join_start",

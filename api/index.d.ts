@@ -216,6 +216,7 @@ export type CollabSendReason =
   | 'not_reachable'
   | 'not_member'
   | 'not_in_thread'
+  | 'audience_changed'
   | 'no_receipt';
 
 /** The answer of `collab.message` (JSON-parse `collabMessage`'s result). */
@@ -239,6 +240,20 @@ export interface CollabSendResult {
   surface_sentence?: string;
   /** Local sessions addressed by the post that CAR knows are offline. */
   offline_sessions?: string[];
+  /**
+   * Current joined rows on an initial `audience_changed` refusal.
+   * CAR checks membership at every new seal and before retrying saved
+   * bytes. Later refusals omit these rows and stop retries. An earlier
+   * attempt may have arrived even if the sender cannot see it.
+   * Ask the original members whether it arrived.
+   */
+  members?: Array<Record<string, unknown>>;
+  /**
+   * On a refusal by the content check (`secret_detected`, `too_large`): the
+   * part refused, `body`, `attachment` (its contents or size) or
+   * `attachment_name`.
+   */
+  part?: 'body' | 'attachment' | 'attachment_name';
 }
 
 /** A later change to a send the caller made, in `collab.read`'s `delivery_updates`. */
@@ -1468,6 +1483,15 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.ack` (operator). */
   collabAck(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.add_agent` (operator). */
+  collabAddAgent(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.add_runner` (operator). */
+  collabAddRunner(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.brief` (operator). */
+  collabBrief(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.contexts` (agent). */
   collabContexts(paramsJson: string): Promise<string>;
 
@@ -1479,6 +1503,12 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `collab.decline` (operator). */
   collabDecline(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.directory` (operator). */
+  collabDirectory(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.dispatch` (operator). */
+  collabDispatch(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `collab.goal` (operator). */
   collabGoal(paramsJson: string): Promise<string>;
@@ -1516,6 +1546,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.invite` (operator). */
   collabInvite(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.join` (operator). */
+  collabJoin(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.leave` (operator). */
   collabLeave(paramsJson: string): Promise<string>;
 
@@ -1543,8 +1576,20 @@ export class CarRuntime {
   /** Generated daemon wrapper for `collab.rename` (operator). */
   collabRename(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `collab.resume_seat` (operator). */
+  collabResumeSeat(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.seats` (operator). */
+  collabSeats(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.set_visibility` (operator). */
+  collabSetVisibility(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `collab.start` (operator). */
   collabStart(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `collab.stop_seat` (operator). */
+  collabStopSeat(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `collab.summary` (operator). */
   collabSummary(paramsJson: string): Promise<string>;
@@ -1824,18 +1869,6 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `machine.worktrees` (operator_only). */
   machineWorktrees(paramsJson: string): Promise<string>;
-
-  /** Generated daemon wrapper for `meeting.get` (operator). */
-  meetingGet(paramsJson: string): Promise<string>;
-
-  /** Generated daemon wrapper for `meeting.list` (operator). */
-  meetingList(paramsJson: string): Promise<string>;
-
-  /** Generated daemon wrapper for `meeting.start` (operator). */
-  meetingStart(paramsJson: string): Promise<string>;
-
-  /** Generated daemon wrapper for `meeting.stop` (operator). */
-  meetingStop(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `memory.add_fact` (agent). */
   memoryAddFact(paramsJson: string): Promise<string>;
@@ -2196,6 +2229,12 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `spend.status` (operator). */
   spendStatus(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sync.inactivity.get` (operator_only). */
+  syncInactivityGet(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sync.inactivity.set` (operator_only). */
+  syncInactivitySet(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `sync.knowledge` (agent). */
   syncKnowledge(paramsJson: string): Promise<string>;
@@ -5035,8 +5074,8 @@ export class CarRuntime {
    * `request.draft_only` saves to Drafts above the quoted original;
    * `draft_only: true` saves a draft in `account_id`'s Drafts instead of
    * sending. `attachments` are absolute paths of files staged in the
-   * attachment outbox (`~/.car/outbox`), at most 10 and 20 MB in all (3 MB on
-   * Microsoft Graph); anything else is refused with `attachment_refused: …`,
+   * attachment outbox (`~/.car/outbox`), at most 10 and 20 MB in all (about 4 MB
+   * with the text on Microsoft Graph); anything else is refused with `attachment_refused: …`,
    * and a message Mail lists short of a file is `attachment_failed: …`.
    * Returns JSON `{available,
    * backend, reason?, sent, message_id, delivery?, queued?}`: `sent: false` with a `reason`
@@ -5613,6 +5652,9 @@ export class HostClient {
   /** Generated host wrapper for `fleet.inference.run`. */
   fleetInferenceRun(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `fleet.maintenance.preview`. */
+  fleetMaintenancePreview(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `fleet.models.pull`. */
   fleetModelsPull(paramsJson: string): Promise<string>;
 
@@ -5771,6 +5813,69 @@ export class HostClient {
 
   /** Generated host wrapper for `machine.worktree.reclaim`. */
   machineWorktreeReclaim(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.connector_grants`. */
+  meetingConnectorGrants(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.connector_revoke`. */
+  meetingConnectorRevoke(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.find`. */
+  meetingFind(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.folder_create`. */
+  meetingFolderCreate(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.folder_delete`. */
+  meetingFolderDelete(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.folder_list`. */
+  meetingFolderList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.folder_rename`. */
+  meetingFolderRename(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.folder_set_rules`. */
+  meetingFolderSetRules(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.get`. */
+  meetingGet(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.get_settings`. */
+  meetingGetSettings(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.import`. */
+  meetingImport(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.list`. */
+  meetingList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.move`. */
+  meetingMove(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.push_audio`. */
+  meetingPushAudio(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.read`. */
+  meetingRead(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.search`. */
+  meetingSearch(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.set_notes`. */
+  meetingSetNotes(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.set_settings`. */
+  meetingSetSettings(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.start`. */
+  meetingStart(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.stop`. */
+  meetingStop(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `meeting.summarize`. */
+  meetingSummarize(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `memory.set_admission_table`. */
   memorySetAdmissionTable(paramsJson: string): Promise<string>;
@@ -6298,14 +6403,23 @@ export function transcribeStream(
   optionsJson?: string | null,
 ): Promise<string>;
 
+/**
+ * Stop a streaming transcription session. Rejects an id that starts with
+ * `meeting:`, which is reserved for a meeting's audio.
+ */
 export function transcribeStreamStop(rt: CarRuntime, sessionId: string): Promise<string>;
 
+/**
+ * Push a PCM frame into a `pcm_push` session. Rejects an id that starts
+ * with `meeting:`.
+ */
 export function transcribeStreamPush(
   rt: CarRuntime,
   sessionId: string,
   pcmFrame: Buffer,
 ): Promise<string>;
 
+/** List ids of currently active voice sessions, without meetings' sessions. */
 export function listVoiceSessions(rt: CarRuntime): string;
 
 /**
@@ -6449,6 +6563,12 @@ export interface StartMeetingRequest {
    * enrolled voiceprint get `role: "enrolled_user"`.
    */
   enrolled?: boolean;
+  /**
+   * Keep recording into the finished meeting `id` instead of starting a
+   * new one. New segments append to its transcript and the next stop
+   * summarizes all of it.
+   */
+  resume?: boolean;
 }
 
 /** Eagerly download + load the Parakeet TDT model (~600 MB). Idempotent. */

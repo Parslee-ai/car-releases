@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.78.0**. Check yours with `car --version`; if it
+> Describes CAR **0.79.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -137,6 +137,7 @@ so their artifact writes cross the sandbox boundary:
 |---|---|
 | `generate_image` | `prompt`, `output_path?`, `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` |
 | `generate_speech` | `text`, `output_path?`, `voice?` |
+| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `duration_seconds?` (default 5), `resolution?: "draft"\|"720p"\|"1080p"` (default draft, 832x480), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 5 s with no provider named) and sends the clip to Parslee Studio otherwise; if a local render fails and Studio can render the same shape, Studio renders it. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused, and Studio ignores `seed` (the result lists it under `dropped`). A local draft took 32 minutes on a loaded M5 Max (768x512, 97 frames, LTX 2.3); a Studio clip takes 1–4 minutes. The result names the `route` (`local` or `studio`), the `route_reason`, the model and the clip's `width`/`height`. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
 
 **hosted media tools (`full_access` tier), advertised only with a Parslee
 session:**
@@ -149,7 +150,6 @@ session:**
 | `generate_song` | `prompt`, `duration_seconds?` (30–480, default 60), `style?`, `lyrics?`, `instrumental?`, `title?`, `output_path?` — Suno, full song with vocals, up to 8 minutes |
 | `list_voices` | — lists Studio's stock voices plus any this org has cloned from real people; call before `generate_voiceover` when a specific voice matters |
 | `generate_voiceover` | `text`, `voice?` (name or id — matched against `list_voices`), `rate?` (e.g. `"-10%"`; **omitting it is not neutral** — the tool description documents measured wpm at each setting and recommends `"-10%"` for narration), `output_path?` |
-| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `duration_seconds?` (default 5), `provider?: "veo"\|"kling"\|"ltx"`, `output_path?` — image-to-video is a diffusion repaint of every frame, so it warps fine text/UI in the source image; the tool description warns against animating text-heavy slides with it |
 | `produce_commercial` | `brief`, `duration_seconds?` (8–60, default 20), `voiceover_script?`, `voiceover_voice?` (default `"brian"`), `music?` (default true), `output_path?` — plans shots, generates keyframes/video, adds voiceover and a music bed, and assembles a finished MP4. Slow (real productions run up to ~25 minutes) |
 
 Every generator returns a **file path under the working directory**, never

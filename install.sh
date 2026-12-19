@@ -141,20 +141,28 @@ done
 log "installed binaries:"
 ls -1 "$CAR_INSTALL/bin"
 
-# `car` and `car-server` load the ALSA and D-Bus client libraries at start.
-# Minimal images and servers often have neither. Only checked when the
-# loader cache can be read.
+# `car` and `car-server` load the D-Bus client library at start. Releases
+# with car#12982 load the ALSA library only when audio is used, so without it
+# CAR runs and voice and meeting audio say they are unavailable; older pinned
+# releases still need it to start, which `ldd` on the installed binary shows. Minimal images
+# and servers often have neither. Only checked when the loader cache can be
+# read.
 if [ "$os" = "linux" ]; then
     ldconfig_bin=$(command -v ldconfig 2>/dev/null || echo /sbin/ldconfig)
     if libs=$("$ldconfig_bin" -p 2>/dev/null) && [ -n "$libs" ]; then
-        missing=""
-        for lib in libasound.so.2 libdbus-1.so.3; do
-            printf '%s\n' "$libs" | grep -q "$lib" || missing="$missing $lib"
-        done
-        if [ -n "$missing" ]; then
-            warn "missing runtime libraries:${missing}. car won't start until they are installed:"
-            warn "  Debian 13 / Ubuntu 24.04+: sudo apt install libasound2t64 libdbus-1-3"
-            warn "  Fedora: sudo dnf install alsa-lib dbus-libs"
+        if ! printf '%s\n' "$libs" | grep -q libdbus-1.so.3; then
+            warn "missing runtime library: libdbus-1.so.3. car won't start until it is installed:"
+            warn "  Debian 13 / Ubuntu 24.04+: sudo apt install libdbus-1-3"
+            warn "  Fedora: sudo dnf install dbus-libs"
+        fi
+        if ! printf '%s\n' "$libs" | grep -q libasound.so.2; then
+            if ldd "$CAR_INSTALL/bin/car" 2>/dev/null | grep -q libasound; then
+                warn "missing runtime library: libasound.so.2. This car release won't start until it is installed:"
+            else
+                warn "libasound.so.2 is not installed: car runs, but voice and meeting audio are unavailable until it is:"
+            fi
+            warn "  Debian 13 / Ubuntu 24.04+: sudo apt install libasound2t64"
+            warn "  Fedora: sudo dnf install alsa-lib"
         fi
     fi
 fi

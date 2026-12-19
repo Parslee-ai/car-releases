@@ -76,8 +76,19 @@ reason:
    cannot be applied, heal does nothing; on Windows, which has none, this is
    always the reason. *Test:*
    `heal::e2e::each_broken_precondition_blocks_with_exactly_its_own_reason`.
-5. **Forge authentication.** `gh` is not signed in, or its credential does not
-   work.
+5. **Forge authentication.** Heal checks the active github.com account from the daemon with
+   `gh auth status --active --hostname github.com`. An expired inactive
+   login does not block a valid active account.
+   On macOS a Background LaunchAgent cannot read the desktop login keychain.
+   A successful `gh auth status` in Terminal can therefore coexist with a
+   blocked Heal run. In CarHost Settings → Secrets, use Add Secret with the
+   name `GH_TOKEN`, leave Service blank and save a dedicated repository token.
+   The background service uses owner-only files in its CAR home. Keep the
+   token local and limit it to the intended repository. On a headless host,
+   pipe the token from a secret manager into `car secrets put GH_TOKEN` with
+   the local daemon connected. Run `car heal run` and check the new reason
+   before changing any other settings. A missing executable or a network
+   outage needs its own fix.
 6. **Budget spent.** A zero-cost coder and panel are unavailable and the configured
    daily budget for paid fallback is exhausted or zero. The reason says when the
    budget resets.
@@ -98,7 +109,7 @@ no model fits, because it needs neither.
 ## Models and budget
 
 Any capable model may do the work, local or remote. Local models count when
-they fit the local-model allocation once idle resident models are evicted.
+the local memory check allows loading after accounting for idle models CAR can release. If free memory is still insufficient, Heal skips that model for this tick.
 Remote models count only when CAR knows their price, because a daily budget
 cannot bound a model it cannot price. An unpriced remote model is refused.
 
@@ -148,15 +159,21 @@ the round and gives back as soon as the round fails or its pull request merges
 or closes. Without a pool, the session works in its own worktree under
 `<CAR_HOME>/heal/worktrees/`.
 
-Heal works on `recurring_tool_failure`, `capability_miss` and `flaky_test`
-detections. Only a recurring builtin tool failure has a runtime contract, the
-replay contract; it is the contract's one local cargo invocation:
+Heal considers `recurring_tool_failure`, `capability_miss`, `flaky_test` and
+a specific supervisor defect under `agent_gave_up`. On Unix, a failed spawn
+with a missing working folder and no diagnosis from CAR qualifies for a
+source check. The protected test starts a disposable service in an isolated
+home, verifies the missing-folder diagnosis, restores the folder, observes the
+running child and checks that Heal retires the incident. The check requires
+the named test to pass. No agent command or log text enters the check.
+
+The replay contract for a recurring builtin tool failure runs one local command.
 
 ```text
-cd car-rs && cargo run -q -p car-cli -- tools call <tool> --params-file <private-params-path>
+cd car-rs && cargo run --locked -p car-cli -- tools call <tool> --params-file <private-params-path>
 ```
 
-The replay check needs exit 0 and the compact JSON success marker `"ok":true`.
+The replay check allows 45 minutes for a cold build and requires exit 0 and a single JSON document with `ok` set to true on stdout. Cargo progress and warnings on stderr remain available for diagnosis.
 A detection with no runnable contract is escalated, not repaired: heal does not
 merge a fix judged against a contract a model wrote. That covers every
 `capability_miss`, every `flaky_test`, and a recurring tool failure whose call
@@ -167,7 +184,7 @@ Calls whose recovered parameters pass redaction stay in the ledger. When
 redaction rejects the parameters, Heal discards them and escalates the failure.
 An escalation is visible in
 two places: `heal.status` reports `escalated` with the issue number (when
-nothing more urgent is in flight; the `work` list always shows it), and heal
+nothing more urgent is in flight; the `work` list shows it until the detection is resolved or dismissed with `car heal dismiss <dedup-key>`), and heal
 files a redacted issue on the checkout's own repository, labelled
 `needs-human` (or `[heal] human_label`; the label is created when the
 repository lacks it) and assigned to `[heal] escalate_to`, or to the `gh`
@@ -972,6 +989,28 @@ finds the problem, the detection is recorded resolved, and if it comes back it
 is a new `occurrence` under the same key, reported again even if the last one
 was dismissed. A tick that cannot read the task store records nothing for the
 scheduler, so a read error never looks like a recovery (car#4414).
+
+### Recovering a supervised agent
+
+Open **Agents**, select the affected agent and read **Right now**. Use
+**Process settings** under Settings → Agents to correct a command or folder.
+**Run CAR Heal** requests a system-wide tick with the configured repair budget.
+A tick can resume a service when its missing program or folder returns, even
+when the forge is unavailable. This applies to auto-start services with a
+restart policy and a positive restart budget. It excludes workers, orchestrators,
+outside agents and explicitly stopped processes. Heal never creates an empty
+replacement for a missing data folder.
+
+A later owner snapshot must show the process running or stopped, or the
+registration removed, before the terminal alert clears. A restart storm can
+still keep it open. **Clear and keep stopped** only clears a failed process that has
+ended. The daemon refuses a stale click if the process has restarted.
+**Dismiss process alert for this session** keeps the report visible and
+removes it from the issue count until the report changes or CarHost closes.
+**Dismiss work issue** acknowledges one saved result without deleting
+history or marking it successful. A later failure raises a new alert.
+`car heal dismiss <key>` suppresses repair for the current incident. A
+confirmed recovery rearms the detector.
 
 `agent_protocol_skew.v1` reads the handshake the daemon recorded for each
 supervised agent: a refused handshake (the agent's client shares no

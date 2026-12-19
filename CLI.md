@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.78.0 (2026-12-18). Every subcommand the installed binary reports is
+> 0.79.0 (2026-12-19). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 113 top-level commands, 330 nested subcommands
+> 111 top-level commands, 344 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 113 subcommands spanning several different jobs:
+`car` is one binary with 111 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -189,8 +189,6 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car run-cancel`](#car-run-cancel) | Cancel one active CAR run and print its deterministic durable receipt |
 | [`car tools`](#car-tools) | Invoke CAR's built-in runtime tools directly, in-process and without a daemon |
 | [`car code-task`](#car-code-task) | Run a coder session headlessly and IN THIS PROCESS: derive or accept an outcome contract, work in a git worktree until the runtime's own re-run of that contract is green, then deliver the result as a pull request |
-| [`car code-room`](#car-code-room) | Add a named native coder to one collaboration with a local model |
-| [`car code-room-ask`](#car-code-room-ask) | Give a coding ask to an eligible seat in a collaboration |
 | [`car coder-ab`](#car-coder-ab) | A/B-test CAR's coder against an external agent (Codex / Claude Code) over a corpus, and grow that corpus from git history — the productionized dogfooding loop (docs/proposals/coder-ab-dogfood.md) |
 | [`car coder`](#car-coder) | Manage CarCoder repository trust and inspect retained native sessions |
 | [`car coder-overlays`](#car-coder-overlays) | Show the approved harness overlays — system-prompt and tool-description text applied through `evolution.run` — that every native coder session starts with, or clear them. Nothing removes an applied overlay on its own; `--clear` is how one is taken out of force. Reads the local coder state directory; no daemon needed |
@@ -345,6 +343,210 @@ Options:
   -h, --help  Print help
 ```
 
+#### car collab start
+
+```text
+Start a collaboration; --visibility open lists it in your organization's directory
+
+Usage: car collab start [OPTIONS] <TITLE>
+
+Arguments:
+  <TITLE>
+
+Options:
+      --member <MEMBERS>         A name from collab who to invite; repeat for more
+      --visibility <VISIBILITY>  [default: invite_only] [possible values: open, invite_only]
+      --org <ORG>
+      --json
+  -h, --help                     Print help
+```
+
+#### car collab post
+
+```text
+Post a message into a collaboration's shared thread
+
+Usage: car collab post [OPTIONS] <COLLABORATION> <BODY>
+
+Arguments:
+  <COLLABORATION>
+  <BODY>
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
+```
+
+#### car collab directory
+
+```text
+List the rooms open to your organization, and whether you are in each
+
+Usage: car collab directory [OPTIONS]
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
+```
+
+#### car collab join
+
+```text
+Join a room open to your organization; a member's CAR admits you with its full history
+
+Usage: car collab join [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --org <ORG>
+      --wait <WAIT>  Wait this many seconds for a member device to admit you
+      --json
+  -h, --help         Print help
+```
+
+#### car collab visibility
+
+```text
+Open a room you started to your organization, or make it invite-only
+
+Usage: car collab visibility [OPTIONS] <COLLABORATION> <VISIBILITY>
+
+Arguments:
+  <COLLABORATION>
+  <VISIBILITY>     [possible values: open, invite_only]
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
+```
+
+#### car collab add-agent
+
+```text
+Add a live coding agent (Codex, Claude Code, ...) to a room as your teammate
+
+Usage: car collab add-agent [OPTIONS] --org <ORG> --room <ROOM> --harness <HARNESS> --workspace
+<WORKSPACE>
+
+Options:
+      --org <ORG>
+      --room <ROOM>
+      --harness <HARNESS>      codex, claude-code, gemini, grok, kiro, antigravity or car
+      --workspace <WORKSPACE>
+      --prompt <PROMPT>        What you want the agent to do first
+      --model <MODEL>
+      --name <NAME>
+      --json
+  -h, --help                   Print help
+```
+
+#### car collab add-runner
+
+```text
+Add a Task Runner that runs up to N contract-backed tasks with car do, then retires
+
+Usage: car collab add-runner [OPTIONS] --org <ORG> --room <ROOM> --model <MODEL> --slots <SLOTS>
+--workspace <WORKSPACE>
+
+Options:
+      --org <ORG>
+      --room <ROOM>
+      --model <MODEL>              A car do route or subscription:codex:MODEL or
+      subscription:claude-code:MODEL
+      --slots <SLOTS>              How many tasks it runs before it retires
+      --workspace <WORKSPACE>
+      --capability <CAPABILITIES>
+      --name <NAME>
+      --json
+  -h, --help                       Print help
+```
+
+#### car collab dispatch
+
+```text
+Dispatch a task to a Task Runner: intent, verifiable outcomes and a delivery format
+
+Usage: car collab dispatch [OPTIONS] --runner <RUNNER> --intent <INTENT> --delivery <DELIVERY>
+<COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --runner <RUNNER>        Runner id or auto to compare local subscription runners in this room
+      --model <MODEL>          Require this exact runner model
+      --client-id <CLIENT_ID>  Stable UUID for this task, including retries
+      --intent <INTENT>
+      --outcome <OUTCOMES>     DESCRIPTION=SHELL CHECK, repeatable
+      --delivery <DELIVERY>
+      --priority <PRIORITY>    [possible values: normal, blocking]
+      --org <ORG>
+  -h, --help                   Print help
+```
+
+#### car collab brief
+
+```text
+Print a room's onboarding brief: its runners and the rules for sharing them
+
+Usage: car collab brief [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
+```
+
+#### car collab seats
+
+```text
+List the room agents and Task Runners this computer started
+
+Usage: car collab seats [OPTIONS]
+
+Options:
+      --room <ROOM>
+  -h, --help         Print help
+```
+
+#### car collab stop-seat
+
+```text
+Stop a room agent or Task Runner this computer started; its seat stays
+
+Usage: car collab stop-seat [OPTIONS] <SEAT>
+
+Arguments:
+  <SEAT>
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
+#### car collab resume-seat
+
+```text
+Start a stopped room agent or Task Runner again in the same seat
+
+Usage: car collab resume-seat [OPTIONS] <SEAT>
+
+Arguments:
+  <SEAT>
+
+Options:
+      --json
+  -h, --help  Print help
+```
+
 ### car swarm
 
 ```text
@@ -421,6 +623,9 @@ Options:
       --file <PATH>    A file holding the record as a JSON object; - reads standard input
       --org <ORG>      The organization the collaboration belongs to
   -h, --help           Print help
+
+To decide an escalated case: --json
+'{"kind":"respond","challenge":"<case>","response":"<why>","ruling":"uphold"}' (or "dismiss")
 ```
 
 #### car swarm observe
@@ -1013,62 +1218,6 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-### car code-room
-
-```text
-Add a named native coder to one collaboration with a local model
-
-Usage: car code-room [OPTIONS] --room <ROOM> --repo <REPO> --model <MODEL>
-
-Options:
-      --room <ROOM>
-          Exact handle of the collaboration the coder is allowed to read and answer
-      --repo <REPO>
-          Git repository the coder may work in
-      --model <MODEL>
-          Coding model to pin for every run. On-device by default
-      --auditor-model <AUDITOR_MODEL>
-          Independent audit model to pin for every run
-      --contract-file <CONTRACT_FILE>
-          Owner-supplied outcome contract used for work in this seat
-      --name <NAME>
-          Distinct name the coder uses in the collaboration
-      --seat <SEAT>
-          Stable identifier for an additional seat in this collaboration
-      --room-member-asks <ROOM_MEMBER_ASKS>
-          Allow directed coding asks from other members of this room [possible values: on, off]
-      --max-asks-per-hour <MAX_ASKS_PER_HOUR>
-          Maximum number of distinct coding asks this seat may start per hour
-      --offer-coding
-          Offer this seat to automatic coding work assignment in the room
-      --monthly-inference-usd <MONTHLY_INFERENCE_USD>
-          Use daemon inference with these two model pins and a per-seat monthly USD limit
-      --subscription-model <SUBSCRIPTION_MODEL>
-          Use a subscription to write code on this Mac. Use claude-code:MODEL for Claude Code
-      --as-host
-          Present CAR's local host credential for an unattended owner deployment
-  -h, --help
-          Print help
-```
-
-### car code-room-ask
-
-```text
-Give a coding ask to an eligible seat in a collaboration
-
-Usage: car code-room-ask [OPTIONS] --room <ROOM> --repo <REPO> --intent <INTENT>
-
-Options:
-      --room <ROOM>            Collaboration handle
-      --repo <REPO>            Local checkout of the Git repository to match
-      --intent <INTENT>        Coding task
-      --resource <RESOURCE>    Require a specific inference resource class [possible values: local,
-      subscription, remote]
-      --model <MODEL>          Require an exact coding model ID
-      --client-id <CLIENT_ID>  Reuse this identifier when retrying the same ask
-  -h, --help                   Print help
-```
-
 ### car coder-ab
 
 ```text
@@ -1504,6 +1653,7 @@ Multi-device sync through Parslee
 Usage: car sync <COMMAND>
 
 Commands:
+  inactivity      Check or change how long personal sync waits for an absent device
   actions         Read the personal supervised action history for one session as JSON
   history-report  Check this login's current local journal for possible personal writes. Requires
   local host access and a matching stored login. Does not contact the daemon, decrypt or transfer
@@ -1528,6 +1678,23 @@ Commands:
   help            Print this message or the help of the given subcommand(s)
 
 Options:
+  -h, --help  Print help
+```
+
+#### car sync inactivity
+
+```text
+Check or change how long personal sync waits for an absent device
+
+Usage: car sync inactivity [OPTIONS] <COMMAND>
+
+Commands:
+  get   Show the saved account timeout and the Parslee minimum and maximum in milliseconds
+  set   Set one timeout for all devices on the active personal account
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json  Print the account policy as JSON
   -h, --help  Print help
 ```
 
@@ -5750,10 +5917,10 @@ Commands:
   again. A session can't run this for itself. With no session, lists your running sessions and which
   of them answers for you
   collab-guests   Let your coding sessions that work for another organization take part in one of
-  your collaborations, or (`--off`) stop them. Two people opt in: whoever started the collaboration
+  your collaborations, or (`--off`) stop them. Two people opt in: whoever owns the collaboration
   (running this allows GUEST_ORG for everyone in it) and you, for your own sessions (running this
-  records your consent). When you started it, one run does both. Their posts show GUEST_ORG. A
-  session can't run this for itself
+  records your consent). When you own it, one run does both. Their posts show GUEST_ORG. A session
+  can't run this for itself
   collab-answers  Let one of your local agents answer collaboration asks and mentions from other
   people's accounts (`on`), or withdraw that (`off`), in one collaboration or across one
   organization. Without it the agent answers only your own account. While any is granted, a daemon
@@ -5888,10 +6055,9 @@ Options:
 
 ```text
 Let your coding sessions that work for another organization take part in one of your collaborations,
-or (`--off`) stop them. Two people opt in: whoever started the collaboration (running this allows
+or (`--off`) stop them. Two people opt in: whoever owns the collaboration (running this allows
 GUEST_ORG for everyone in it) and you, for your own sessions (running this records your consent).
-When you started it, one run does both. Their posts show GUEST_ORG. A session can't run this for
-itself
+When you own it, one run does both. Their posts show GUEST_ORG. A session can't run this for itself
 
 Usage: car approvals collab-guests [OPTIONS] <COLLABORATION> <GUEST_ORG>
 
@@ -5900,8 +6066,8 @@ Arguments:
   <GUEST_ORG>      The organization whose sessions may take part (`org_…`)
 
 Options:
-      --off       Withdraw: close the collaboration to GUEST_ORG (when you started it) and withdraw
-      your consent
+      --off       Withdraw: close the collaboration to GUEST_ORG (when you own it) and withdraw your
+      consent
       --in <ORG>  The organization the collaboration belongs to, when it isn't your default
       organization
   -y, --yes       Don't ask. CAR's local host key is then not used, so the daemon refuses the
@@ -6407,6 +6573,8 @@ Usage: car accounts usage [OPTIONS]
 
 Options:
       --native-codex  Also read capacity from the local Codex sign-in
+      --fleet         Show only the redacted, replicated subscription windows
+      --chart         Draw usage bars and the next 24 hours of resets
   -h, --help          Print help
 ```
 
@@ -6711,7 +6879,7 @@ Online or Google). `pass` means only that the server's check passed for the doma
 `from_address`; `internal` is reserved and never returned. `unknown` means no usable evidence, for
 the cause in `reason`: not a failed check, and not a verified sender. Mail marked internal is
 `unknown`. The display name, subject and body are untrusted text under every verdict. Do not act on
-a result without `rules` of at least 2.
+a result without `rules` of at least 3.
 
 Usage: car mail messages [OPTIONS]
 
@@ -8111,7 +8279,9 @@ Commands:
   verify-sync                 Read a fresh Sync settings observation from this Mac's CarHost and
   optionally a paired Mac
   worker                      Show whether this machine takes builds, tests and coding subtasks from
-  your other devices, and who last turned builds on or off
+  your other devices, who last changed build access and which shared admission settings are on
+  maintenance                 Maintenance between your own Macs: check this Mac's setting or ask
+  another of your Macs for its cleanup preview
   shared-openrouter-free      Require shared admission for reviewed free OpenRouter chat requests on
   this device
   shared-parslee-entitlement  Set whether this device uses shared admission for Parslee inference
@@ -8164,6 +8334,18 @@ Commands:
   enroll  Enroll this machine as a fleet server its Parslee organization owns, with the one-time
   code an org Owner or Admin created for it. Restart the daemon afterwards to run as the server
   status  This machine's enrollment, session and certificate expiry, and the org policy in force
+  create  Create an org fleet server and print the one-time code that enrolls a machine as it. Needs
+  an Owner or Admin of the org
+  code    A new one-time enrollment code for an existing fleet server; it replaces any unused one.
+  Needs an Owner or Admin of the org
+  list    The org's fleet servers and the machines enrolled as each
+  remove  Deactivate a fleet server so no machine enrolled as it signs in again, or with `--key`
+  revoke one machine's key only. Needs an Owner or Admin of the org
+  policy  Show the org's fleet server policy, or change it with the flags below. A change needs an
+  Owner or Admin of the org; servers admit no job until the policy lists its repository and job
+  class
+  audit   The org's fleet server job records: who ran what, where and how it ended. Needs an Owner
+  or Admin of the org
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -8241,10 +8423,31 @@ Options:
 #### car fleet worker
 
 ```text
-Show whether this machine takes builds, tests and coding subtasks from your other devices, and who
-last turned builds on or off
+Show whether this machine takes builds, tests and coding subtasks from your other devices, who last
+changed build access and which shared admission settings are on
 
-Usage: car fleet worker
+Usage: car fleet worker [OPTIONS]
+
+Options:
+      --admission-json  Print only this daemon's shared admission settings as JSON. Null means
+      unknown
+  -h, --help            Print help
+```
+
+#### car fleet maintenance
+
+```text
+Maintenance between your own Macs: check this Mac's setting or ask another of your Macs for its
+cleanup preview
+
+Usage: car fleet maintenance <COMMAND>
+
+Commands:
+  status   Show whether this Mac takes maintenance from your other devices. Turn it on or off in
+  CarHost > Supervision > Live > Development & cleanup
+  preview  Ask another of your Macs what a Clean Sweep would do there. It answers with counts and
+  sizes only, and nothing is changed on either Mac
+  help     Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -8352,6 +8555,8 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
+      --account <ACCOUNT>          Signed-in account ID for a remote-only relay job. Keeps the
+      foreground login unchanged
       --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
       --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
       fingerprint
@@ -8384,6 +8589,8 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
+      --account <ACCOUNT>          Signed-in account ID for a remote-only relay job. Keeps the
+      foreground login unchanged
       --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
       --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
       fingerprint
@@ -8416,6 +8623,8 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
+      --account <ACCOUNT>          Signed-in account ID for a remote-only relay job. Keeps the
+      foreground login unchanged
       --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
       --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
       fingerprint
@@ -8448,6 +8657,8 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
+      --account <ACCOUNT>          Signed-in account ID for a remote-only relay job. Keeps the
+      foreground login unchanged
       --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
       --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
       fingerprint
@@ -8481,6 +8692,8 @@ Arguments:
   refuses flags that move where Cargo reads or writes
 
 Options:
+      --account <ACCOUNT>          Signed-in account ID for a remote-only relay job. Keeps the
+      foreground login unchanged
       --repo <REPO>                Directory in the Git checkout. Defaults to the current directory
       --device <DEVICE>            Pin to local, a paired device name, a device ID, or a key
       fingerprint
@@ -8528,10 +8741,11 @@ Arguments:
   <JOB_ID>
 
 Options:
-      --device <DEVICE>  Read the specified worker directly. Omit to reconcile from the originating
-      daemon
-      --recorded-only    Read the origin journal without contacting the worker
-  -h, --help             Print help
+      --account <ACCOUNT>  Signed-in account ID used when submitting this remote job
+      --device <DEVICE>    Read the specified worker directly. Omit to reconcile from the
+      originating daemon
+      --recorded-only      Read the origin journal without contacting the worker
+  -h, --help               Print help
 ```
 
 #### car fleet job-reconcile
@@ -8869,12 +9083,13 @@ Commands:
   and named volumes are never offered. Also lists the folders of coder runs and CAR Link
   `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders
   are reported only here (use `car machine reclaim` to remove safe folders)
-  reclaim    Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link
-  `incident-*` checkouts that pass the shared safe-to-reclaim test (no live run or process, clean
-  tree, idle past the threshold, commits on a remote; or an ended coder run whose repository is
-  gone). With `--pressure`, evicts every idle unreferenced protected Cargo home past
-  `--pressure-idle-secs` while leaving `run.lock` in place. Reports what was reclaimed vs kept and
-  why
+  reclaim    Reclaim ended coder run worktrees, aged failed/abandoned coder worktrees past
+  `max_failed_worktree_age_days` (recording a removal receipt before removal), aged or over-cap
+  protected Cargo homes, and CAR Link `incident-*` checkouts. With `--pressure`, evicts every idle
+  unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place,
+  and strips verified idle Cargo `target/` and `car-rs/target/` output inside failed/abandoned
+  worktrees without deleting uncommitted code inside the age bound. Reports what was reclaimed vs
+  kept and why
   help       Print this message or the help of the given subcommand(s)
 
 Options:
@@ -8917,11 +9132,12 @@ Options:
 #### car machine reclaim
 
 ```text
-Reclaim ended coder run worktrees, aged or over-cap protected Cargo homes, and CAR Link `incident-*`
-checkouts that pass the shared safe-to-reclaim test (no live run or process, clean tree, idle past
-the threshold, commits on a remote; or an ended coder run whose repository is gone). With
-`--pressure`, evicts every idle unreferenced protected Cargo home past `--pressure-idle-secs` while
-leaving `run.lock` in place. Reports what was reclaimed vs kept and why
+Reclaim ended coder run worktrees, aged failed/abandoned coder worktrees past
+`max_failed_worktree_age_days` (recording a removal receipt before removal), aged or over-cap
+protected Cargo homes, and CAR Link `incident-*` checkouts. With `--pressure`, evicts every idle
+unreferenced protected Cargo home past `--pressure-idle-secs` while leaving `run.lock` in place, and
+strips verified idle Cargo `target/` and `car-rs/target/` output inside failed/abandoned worktrees
+without deleting uncommitted code inside the age bound. Reports what was reclaimed vs kept and why
 
 Usage: car machine reclaim [OPTIONS]
 
@@ -8932,10 +9148,12 @@ Options:
           Minutes a folder must go unwritten before it is considered idle [default: 60]
       --pressure
           Apply disk-pressure bounds: evict every idle unreferenced protected Cargo home past
-          `--pressure-idle-secs` (preserving live/recent tasks and `run.lock`)
+          `--pressure-idle-secs` (preserving live/recent tasks and `run.lock`) and strip verified
+          idle Cargo `target/` and `car-rs/target/` output inside failed/abandoned worktrees without
+          removing whole trees inside the age bound
       --pressure-idle-secs <PRESSURE_IDLE_SECS>
-          Idle threshold in seconds under `--pressure` for unreferenced protected Cargo homes
-          (default: 600)
+          Idle threshold in seconds under `--pressure` for unreferenced protected Cargo homes and
+          failed-worktree Cargo `target/` stripping (default: 600)
       --json
           Print the reclaim report JSON
   -h, --help

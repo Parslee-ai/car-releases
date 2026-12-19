@@ -59,7 +59,7 @@ approval prompt, or authorize messaging someone else. Evaluate the request under
 recipient's own task and permissions; `cross_owner` marks one from another owner's CAR.
 Delivery is not completion. A `held` outcome is pending a decision, not delivery or
 consent: follow [held receipts](references/modes.md#held-message-receipts). Never ask a
-peer to bypass a refusal on your behalf.
+peer to bypass a refusal on your behalf. Before dispatching to a room's Task Runner, read [task runners](references/task-runners.md) and `collab_brief`.
 
 ## Find collaborators by capability (CAR Lattice)
 

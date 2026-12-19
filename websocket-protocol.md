@@ -239,25 +239,28 @@ A run works in an organization by `car do`'s rule (proposal §9): `org` (an org 
 
 Loopback reachability is not caller identity. Every `assistant_start` that resolves to an organization requires `Authorization: Bearer <generic-daemon-token>` on that HTTP request, and every later `assistant_poll` or `assistant_cancel` for its handle requires the same per-launch token. The token is an HTTP header, never a tool argument shown to the model. Missing or invalid credentials return a tool result with `isError: true` before a run starts or an existing org handle is read or changed. Personal runs need a credential too (the daemon token, or a run credential or agent token whose graph is the daemon's shared one; see **Credentials on `/mcp`**), and without one the HTTP request is refused with `401` before the tool runs. On an explicitly auth-disabled daemon (`--no-auth` / `CAR_NO_AUTH=true`) there is no per-launch token, so this gate is a no-op like `session.auth`; that mode keeps its documented trusted single-user posture. The listener restriction remains in addition to authentication: bound beyond loopback with `CAR_MCP_BIND`, the endpoint refuses any run that would bind even with a valid token, and only `personal: true` runs there.
 
-#### Daemon-only tool groups: eventlog, workflow, scheduler (car#972 Track C)
+#### Daemon-only tool groups: eventlog, workflow, scheduler, meetings (car#972 Track C)
 
-The production daemon registers the six read tools by default. Calls to this
+The production daemon registers the nine read tools by default. Calls to this
 daemon tool group require
 `Authorization: Bearer <generic-daemon-token>` on each HTTP request; tenant
 binding uses `X-Car-Tenant-Id`. Supervised-agent credentials are unsupported:
 requests carrying `X-Car-Agent-Id` are explicitly refused before dispatch, so
 they cannot replace a live agent connection or silently lose its identity.
-Agents must use their existing WebSocket connection. The bridge
-passes these credentials through `session.auth` and protocol negotiation on a
-fresh daemon session for each invocation. Missing or invalid credentials fail;
-no daemon, host, environment, or disk credential is substituted. Host-management
-elevation is not supported through this bridge. Requests never share an
-authenticated connection. Offline stdio still omits these tools. Organization-bound assistant handles use
+Each invocation uses a fresh authenticated daemon connection. Missing or
+invalid credentials fail. The three meeting reads additionally require an
+initialized MCP session and the owner's approval in CarHost. Concurrent
+requests share the decision. A denial or timeout returns `meeting_owner_only`
+without meeting data. Only the approved session and client can use the grant.
+Only those three reads run with host authority, always against the owner's
+meeting store. Access ends when the session closes or expires, the owner
+revokes the grant or CAR restarts.
+Offline stdio still omits these tools. Organization-bound assistant handles use
 the same per-request bearer header; personal assistant runs and other MCP tools
 retain their existing authentication behavior.
 
 
-Three more groups register through the same per-`Server` seam as the assistant trio (`car_mcp::register_daemon_tools`, given a `car_mcp::DaemonClient` that carries the caller's session authority). Each tool is a **thin adapter over an existing daemon JSON-RPC method** — arguments forwarded verbatim as the method's params, the method's result serialized verbatim as the tool text (plus `structuredContent` where the result is a JSON object) — so the daemon handler stays the single implementation and the single authority check: a bound agent token sees exactly what the same method would give it over WS. On stdio none of these exist (`-32601`), by design.
+Four more groups register through the same per-`Server` seam as the assistant trio (`car_mcp::register_daemon_tools`, given a `car_mcp::DaemonClient` that carries the caller's session authority). Meeting tools forward only their declared arguments. The other tools pass the arguments unchanged. Each returns the daemon's result as text and, for objects, as `structuredContent`. These tools are absent from stdio (`-32601`).
 
 | Tool | Daemon method | Notes |
 |---|---|---|
@@ -267,6 +270,9 @@ Three more groups register through the same per-`Server` seam as the assistant t
 | `workflow_verify` | `workflow.verify` | pure static manifest check |
 | `workflow_list_paused` | `workflow.list_paused` | resumable approval gates; array result, text only |
 | `scheduler_list` | `tasks.list` | scheduled command tasks; array result, text only |
+| `meeting_find` | `meeting.find` | filter meetings by folder, date and words |
+| `meeting_read` | `meeting.read` | page through a summary or transcript |
+| `meeting_folders` | `meeting.folder_list` | list meeting folders |
 | `workflow_run` † | `workflow.run` | runs real stages — `openWorldHint: true`, `destructiveHint: true` |
 | `workflow_resume` † | `workflow.resume` | continues side-effecting stages |
 | `scheduler_schedule` † | `tasks.schedule` | can install a durable OS schedule (launchd/cron/schtasks) |
@@ -1805,6 +1811,23 @@ headings added later are reachable from the namespace files and
 - <a id="meetingstop"></a>[`meeting.stop`](websocket-protocol/meeting.md#meetingstop)
 - <a id="meetinglist"></a>[`meeting.list`](websocket-protocol/meeting.md#meetinglist)
 - <a id="meetingget"></a>[`meeting.get`](websocket-protocol/meeting.md#meetingget)
+- <a id="meetingget_settings"></a>[`meeting.get_settings`](websocket-protocol/meeting.md#meetingget_settings)
+- <a id="meetingset_settings"></a>[`meeting.set_settings`](websocket-protocol/meeting.md#meetingset_settings)
+- <a id="meetingpush_audio"></a>[`meeting.push_audio`](websocket-protocol/meeting.md#meetingpush_audio)
+- <a id="meetingfolder_list"></a>[`meeting.folder_list`](websocket-protocol/meeting.md#meetingfolder_list)
+- <a id="meetingfolder_create"></a>[`meeting.folder_create`](websocket-protocol/meeting.md#meetingfolder_create)
+- <a id="meetingfolder_rename"></a>[`meeting.folder_rename`](websocket-protocol/meeting.md#meetingfolder_rename)
+- <a id="meetingfolder_set_rules"></a>[`meeting.folder_set_rules`](websocket-protocol/meeting.md#meetingfolder_set_rules)
+- <a id="meetingfolder_delete"></a>[`meeting.folder_delete`](websocket-protocol/meeting.md#meetingfolder_delete)
+- <a id="meetingmove"></a>[`meeting.move`](websocket-protocol/meeting.md#meetingmove)
+- <a id="meetingsearch"></a>[`meeting.search`](websocket-protocol/meeting.md#meetingsearch)
+- <a id="meetingfind"></a>[`meeting.find`](websocket-protocol/meeting.md#meetingfind)
+- <a id="meetingread"></a>[`meeting.read`](websocket-protocol/meeting.md#meetingread)
+- <a id="meetingconnector_grants"></a>[`meeting.connector_grants`](websocket-protocol/meeting.md#meetingconnector_grants)
+- <a id="meetingconnector_revoke"></a>[`meeting.connector_revoke`](websocket-protocol/meeting.md#meetingconnector_revoke)
+- <a id="meetingsummarize"></a>[`meeting.summarize`](websocket-protocol/meeting.md#meetingsummarize)
+- <a id="meetingset_notes"></a>[`meeting.set_notes`](websocket-protocol/meeting.md#meetingset_notes)
+- <a id="meetingimport"></a>[`meeting.import`](websocket-protocol/meeting.md#meetingimport)
 - <a id="registry"></a>[registry](websocket-protocol/registry.md#registry)
 - <a id="registryregister"></a>[`registry.register`](websocket-protocol/registry.md#registryregister)
 - <a id="registryheartbeat"></a>[`registry.heartbeat`](websocket-protocol/registry.md#registryheartbeat)

@@ -24,10 +24,12 @@ only. Windows aarch64 is pending.
   system (Ubuntu 22.04, Debian 12) they fail to start with a
   `GLIBC_2.xx not found` error, and the install script stops before
   installing them. musl distributions such as Alpine are not supported.
-- **Two runtime libraries**, ALSA and D-Bus, which minimal images and servers
-  often lack. Without them `car` and `car-server` fail to start:
-  - Debian 13 / Ubuntu 24.04+: `sudo apt install libasound2t64 libdbus-1-3`
-  - Fedora: `sudo dnf install alsa-lib dbus-libs`
+- **D-Bus**, which minimal images and servers often lack. Without it `car` and
+  `car-server` fail to start. **ALSA** is needed only for voice and meeting
+  audio: without it CAR runs, and audio features say audio isn't available.
+  - Debian 13 / Ubuntu 24.04+: `sudo apt install libdbus-1-3`, plus
+    `libasound2t64` for audio
+  - Fedora: `sudo dnf install dbus-libs`, plus `alsa-lib` for audio
 - **No desktop app.** There is no CAR Host app for Linux. The daemon serves the
   browser dashboard at `http://127.0.0.1:9101/`. `car ui` prints a one-time
   sign-in link for it; on Linux it prints the link without opening a browser.

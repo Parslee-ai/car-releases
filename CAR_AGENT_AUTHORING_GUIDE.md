@@ -6586,10 +6586,10 @@ These ride on the `voice.event` notification, which also carries transcript segm
 | `voice.dispatch_turn` | `{ utterance, session_id?, config_overlay?, sidecar_timeout_ms? }` | `{ turn_id }` |
 | `voice.cancel_turn` | `{}` | `{ cancelled: true }` |
 | `voice.prewarm_turn` | `{}` | `{ prewarmed: true }` |
-| `voice.transcribe_stream.start` / `.push` / `.stop` | streaming STT | — |
+| `voice.transcribe_stream.start` / `.push` / `.stop` | streaming STT; a `session_id` starting with `meeting:` is refused | — |
 | `voice.tts_stream.start` / `.cancel` / `.list` | streaming TTS | — |
 | `voice.providers.list` | — | provider availability (build-time presence only) |
-| `voice.sessions.list` | — | — |
+| `voice.sessions.list` | — | `{ sessions: [session_id, ...] }`, without meetings' sessions |
 | `voice.enroll_speaker` / `.list_enrollments` / `.remove_enrollment` | speaker enrollment | — |
 | `voice.prepare_parakeet` / `.prepare_diarizer` | model prep | — |
 

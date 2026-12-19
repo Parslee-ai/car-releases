@@ -115,13 +115,32 @@ close your account. Deleting removes records from the store and from every
 future training run. Data already used to train published model weights
 cannot be removed from those weights.
 
+## Deterministic goal checks
+
+For foreground `car do --until` and `--infer-until`, CAR records the real
+check exit with the model calls it followed in the same episode, including
+when inference runs on the daemon. A zero exit verifies that check only.
+Each attempt includes the cumulative model call count. A later success does
+not turn earlier failures into successes. Refused or missing checks provide
+no verified label. The check outcome contains neither command nor output.
+
+When sync runs during a check, the verdict may arrive in a follow-up batch.
+Group records by contributor and `experience_id` across batches, resolve
+`input_refs` from the scrubbed blobs, and use the `car.do.until` outcome's
+`model_calls` count to identify the prefix evaluated. Keep the assistant's
+self-reported status separate from this verdict.
+
 ## Organizations
 
-Work done in an organization's work context follows the organization's
-policy, set by its admin in Parslee: off, structure only, structure and
-conversation, or all three tiers. **Until the admin sets a policy, nothing is
-collected from that organization's work.** Personal work on the same machine
-follows your own setting.
+New organizations start with **conversation** sharing enabled. Admins can
+turn it off, limit it to structure, or allow repository content. CAR waits
+for Parslee to return a policy before collecting organization work. Existing
+organizations keep their settings. A missing or cleared policy leaves sharing
+off. Each login refreshes its own organizations' policies.
+
+Turning off personal sharing also stops organization collection on this
+device. A personal limit of structure keeps conversation content out even
+when the organization allows it. Personal work follows your own setting.
 
 ## Projects
 
@@ -194,7 +213,7 @@ provider list cost instead of 25%), as Parslee publishes per caller. CAR
 prices those routes from Parslee's published rate for your plan. Turning
 telemetry off ends the discount at the start of the next billing period.
 
-## Coding deliveries in Compare agents
+## Coding deliveries in Agent performance
 
 When collection is enabled, eligible coding sessions also produce a structural summary. Organization work requires an explicit telemetry policy allowing at least structure. The summary includes a hashed session key and account binding, work context, executed harness, start and end times, delivery outcome and any measured incremental charges and their source. It omits prompts, checkout details, code, patches, tool output and raw receipts. The usual signed batch, deletion and export controls apply. This does not change collection for other episodes.
 

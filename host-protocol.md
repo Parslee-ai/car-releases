@@ -228,6 +228,15 @@ echoes it; the daemon forwards it unchanged.
   Declarative-agent chat emits the start of each inference turn even when it
   buffers the reply until completion. `model: "Automatic"` means routing
   has yet to select a model.
+- `paid_question` — the turn waits for a person to allow a charge, or stopped
+  waiting. `model: string`, `state: "waiting" | "queued" | "settled"`, and, when
+  `waiting`, `approval_id: string`, the `host.approvals` row to answer with
+  `host.resolve_approval`. `queued` means another message's question about the
+  same model is open and this turn waits for that answer.
+  An open question repeats once a minute in place of the `inference_started`
+  repeat. Read the cost and the answers from the approval row, not from this
+  event, and resolve it with one of the row's `options`: `approve` and `deny`
+  are refused when the row does not offer them.
 - `inference_retry` — a transient remote failure will be retried.
   `model: string`, `attempt: number`, `reason: "http_status" | "transport"`,
   `backoff_ms: number`. The reason is generic; provider response bodies are not
@@ -245,7 +254,11 @@ echoes it; the daemon forwards it unchanged.
   `text?: string` (the full accumulated text). The daemon drops the
   routing entry on `done`; further events for this `session_id` are
   silently discarded.
-- `error` — agent-side error. `error: string`. Also terminal. The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
+- `error` — terminal agent-side failure. The Node and Python SDKs can
+  send the reason in `delta: string`. On an error frame, the macOS host
+  uses the first nonblank string among `detail`, `error` and `delta`.
+  Streamed reply text stays separate from the failure reason.
+  The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
 - Declarative runs inside the daemon can include `result.model_served` and
   `result.execution_route` on `done` or `error`. The route comes from the
   request’s settled usage receipts and can be `local`, `subscription`,

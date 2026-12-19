@@ -16,15 +16,18 @@
 - **Params**: `{ session_id: string, audio_source: object, options?: object }`
 - **Returns**: `{ session_id: string, status: string, ... }`
 - Pushes `voice.event` notifications with partials and finals.
+- A `session_id` that starts with `meeting:` is reserved for a meeting's audio and is refused for every caller, in any letter case and with leading spaces, whether or not that meeting exists. Use `meeting.start` to record a meeting.
 - `options.provider` selects the streaming STT backend. Default is the in-process pipeline (whisper.cpp / VPIO / Apple Speech). `"elevenlabs"` routes pushed PCM through ElevenLabs' Realtime STT websocket — only meaningful with `audio_source.kind = "pcm_push"` and 1 channel; requires `ELEVENLABS_API_KEY` in env, config, or keychain. `"local"` is the explicit form of the default. Unknown values are rejected at start time.
 
 #### `voice.transcribe_stream.push`
 - **Params**: `{ session_id: string, pcm_b64: string }` — base64-encoded 16-bit signed PCM
-- **Returns**: interim update
+- **Returns**: `{ accepted: true }`. The transcript arrives as `voice.event` notifications.
+- Refuses a `meeting:` session. Use `meeting.push_audio` for a meeting's call audio.
 
 #### `voice.transcribe_stream.stop`
 - **Params**: `{ session_id: string }`
-- **Returns**: final transcription result
+- **Returns**: `{ session_id: string, stopped: true }`. The transcript arrives as `voice.event` notifications.
+- Refuses a `meeting:` session, which keeps running. Use `meeting.stop` to stop a meeting.
 
 #### `voice.tts_stream.start`
 - **Params**: `{ stream_id: string, text: string, options?: object }`
@@ -47,7 +50,8 @@
 
 #### `voice.sessions.list`
 - **Params**: `{}`
-- **Returns**: `[ { session_id, status, ... }, ... ]`
+- **Returns**: `{ sessions: [session_id, ...] }`
+- Leaves out the sessions a meeting is recording with. Use `meeting.list` to see meetings.
 
 #### `voice.providers.list`
 - **Params**: `{}`
@@ -91,7 +95,7 @@ Pushed during active `meeting.*`, `voice.transcribe_stream.*`, and `voice.tts_st
 
 Stopping a microphone stream, a stream of pushed audio that CAR transcribes on this machine, or a meeting's microphone is graceful: capture is cut at the stop, the speech segment open at that moment is transcribed, and speech-to-text already in progress gets until a deadline (30 s by default) to finish, so the stop can take that long to answer. A transcription still running when the deadline passes is not interrupted: it ends on its own, its text is not sent, and it can delay the first transcript of the next stream. A speech segment that was captured but not transcribed is reported as `{ "type": "segment_incomplete", "segments": u64, "duration_ms": u64, "reason": "stt_deadline" | "stt_backlog_full" | "stt_failed" }` instead of disappearing: `stt_deadline` when the deadline passed, `stt_backlog_full` when speech-to-text was too far behind to take the segment, `stt_failed` when the speech-to-text worker ended early. The notice travels in the same event queue as transcripts. One that cannot be queued while the stream runs is sent again at the stop; the stop waits up to 5 seconds to hand it over, and a client that has stopped reading events by then does not get it. The count is an upper bound, because a segment whose transcript went out just as the deadline passed can be counted too. A segment whose transcription returns an error arrives as a transcript whose text starts with `[stt-error]`, not as `segment_incomplete`. Speech that starts and ends inside the first 1.5 seconds of a pushed-audio stream, while the level detector is still calibrating, is not detected on its own. It reaches speech-to-text only as part of a segment that starts within the next two seconds. System audio capture on Windows is unchanged: it still stops at once, and the words being transcribed at that moment can be lost. System audio capture on macOS sends raw audio and no transcript, and pushed audio sent to ElevenLabs is unchanged.
 
-CAR's daemon client, which the `car` CLI and the Node, Python and UniFFI bindings use, waits at least 45 seconds for the answer to `voice.transcribe_stream.stop` and 90 seconds for `meeting.stop` (a meeting stops each of its audio sources in turn). For each source those waits cover the 30-second deadline and the up to 5 seconds a stop waits to deliver a `segment_incomplete` notice. They do not cover a `meeting.stop` with `summarize: true`, which also waits for the summary, or steps that have no time limit of their own: an audio device that hangs while it closes, or a disk that stalls while the transcript is written. A client with its own reply deadline needs to allow as long, or it can give up on a stop that is still finishing.
+CAR's daemon client, which the `car` CLI and the Node, Python and UniFFI bindings use, waits at least 45 seconds for the answer to `voice.transcribe_stream.stop`, 90 seconds for `meeting.stop` (a meeting stops its audio sources at the same time, so its stop takes as long as its slowest source), and 300 seconds for `meeting.import`. For each source those stop waits cover the 30-second deadline and the up to 5 seconds a stop waits to deliver a `segment_incomplete` notice. A `meeting.stop` with `summarize: true` does not wait for the summary, so the summary is not part of the wait. The waits do not cover steps that have no time limit of their own: an audio device that hangs while it closes, or a disk that stalls while the transcript is written. A client with its own reply deadline needs to allow as long, or it can give up on a stop that is still finishing.
 
 A microphone stream that cannot open its device within 5 seconds fails `voice.transcribe_stream.start` (and a meeting's start) with a capture error instead of returning a stream that hears nothing. A meeting whose start fails on one audio source stops the sources it had already started. If the device reports an error after the stream started, `{ "type": "capture_failed", "reason": string }` is pushed when the event queue has room (it is not retried). It can be pushed more than once, the stream stays open, and audio after it may not be heard, so stop the stream and start a new one.
 
