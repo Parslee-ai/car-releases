@@ -12,6 +12,11 @@
           "readme": true
         },
         {
+          "name": "car-foundation",
+          "description": "Frozen shared contracts beneath CAR's agent harness and lifecycle control plane",
+          "readme": true
+        },
+        {
           "name": "car-home",
           "description": "Single state-root resolution (CAR_HOME) for Common Agent Runtime",
           "readme": true
@@ -29,6 +34,11 @@
         {
           "name": "car-state",
           "description": "State store for Common Agent Runtime",
+          "readme": true
+        },
+        {
+          "name": "car-substrate",
+          "description": "CAR Runtime Foundation OS process cages and zero-trust Git snapshot and bundle substrate",
           "readme": true
         },
         {
@@ -2818,6 +2828,10 @@
   "model_tools": {
     "assistant": [
       {
+        "name": "assemble_video",
+        "description": "Cut shots into one film on this Mac with ffmpeg, at no charge: the shots play in order, scaled and padded to the first shot's size at 24 fps, with an optional voiceover from the first frame and an optional music bed looped under the whole film. The shots' own sound is not kept. Every shot is checked first (a shot that does not decode or is mostly black is refused), and the film is checked before it is written. To make a commercial or any short film: write a shot plan (one line per shot: what the camera sees, its length, the narration over it); make each shot with generate_video, all in the same aspect; write the voiceover with generate_speech (or generate_voiceover for a Studio voice), timed to the shots; optionally add music with generate_music; then call this. Watch the result's `warnings`: a voiceover longer than the shots is cut."
+      },
+      {
         "name": "browse_check",
         "description": "Check or uncheck a checkbox, or choose a radio button. Clicks only when the state differs; a radio is unchecked by choosing another in its group."
       },
@@ -2955,7 +2969,7 @@
       },
       {
         "name": "generate_video",
-        "description": "Make a short video clip from text alone, or animate a STILL IMAGE (image-to-video). Writes an MP4 under the working directory and returns its path, plus `route` (local or studio), `route_reason` and the clip's size. CAR renders a draft on this Mac's local video model at no charge whenever the request fits it: resolution `draft` (832x480, the default), at most 5 seconds, no provider named. It sends the clip to Parslee Studio, billed to the signed-in account, when the request asks for 720p or 1080p, a longer clip or a named provider, or when no local model is installed. Draft and iterate locally; ask for 720p or 1080p only for the final. A local draft can take half an hour on a busy Mac; a Studio clip takes 1–4 minutes. Tell the user which route you are taking and how long it may take. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
+        "description": "Make a short video clip from text alone, or animate a STILL IMAGE (image-to-video). Writes an MP4 under the working directory and returns its path, plus `route` (local, gateway or studio), `route_reason` and the clip's size. CAR renders a draft on this Mac's local video model at no charge whenever the request fits it: resolution `draft` (896x512, the default), at most 5 seconds, no provider named. It renders remotely, billed to the signed-in account, when the request asks for `hd`, a longer clip or a named provider, or when no local model is installed. The Parslee gateway takes 16:9 or 9:16 text-to-video at the exact lengths it publishes (4, 8 or 12 seconds when this was written), at a price per second the result reports as `charge_usd`; prefer those lengths for a final from text. Parslee Studio takes the rest: a source image, a named provider or another length, 16:9 only, at a size its provider picks. A failed local render is never re-sent to Studio by itself: ask the user before paying for it. Draft and iterate locally; ask for `hd` only for the final. A local draft usually takes a few minutes, and can take an hour on a Mac whose video model has no fast pipeline; a remote clip takes minutes. Tell the user which route you are taking and how long it may take. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
       },
       {
         "name": "generate_voiceover",

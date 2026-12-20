@@ -3,7 +3,7 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.79.0 (2026-12-19). Every subcommand the installed binary reports is
+> 0.80.0 (2026-12-20). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
@@ -3024,8 +3024,10 @@ Arguments:
   <PROMPT>  Prompt to route
 
 Options:
-      --json  Show all candidates, fallbacks, and price evidence as JSON
-  -h, --help  Print help
+      --workload <WORKLOAD>  Workload class for routing: interactive, batch, or background [default:
+      interactive]
+      --json                 Show all candidates, fallbacks, and price evidence as JSON
+  -h, --help                 Print help
 ```
 
 ### car setup
@@ -8753,13 +8755,14 @@ Options:
 ```text
 Verify and retain the original worker's terminal result for an unresolved fleet job
 
-Usage: car fleet job-reconcile <JOB_ID>
+Usage: car fleet job-reconcile [OPTIONS] <JOB_ID>
 
 Arguments:
   <JOB_ID>
 
 Options:
-  -h, --help  Print help
+      --account <ACCOUNT>  Signed-in account ID used when submitting this remote job
+  -h, --help               Print help
 ```
 
 #### car fleet job-fence

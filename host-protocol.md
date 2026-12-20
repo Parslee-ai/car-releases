@@ -170,6 +170,8 @@ in-daemon declarative runner); omitting it preserves that agent's configured
 model and adaptive fallback policy. `shows_agent_drafts: true` says this
 host shows the draft card a `propose_agent` call becomes (see `tool_call`
 below); the daemon forwards it to the agent as `context.shows_agent_drafts`.
+It also tells the built-in assistant that the chat is in CarHost on a Mac, so
+it can name that app's screens; a host that is not CarHost must not send it.
 The flag is read turn by turn: only a turn that carries it is offered that
 tool and its turn-ending reply, and has the tool's prompt line in its system
 prompt (the line is added or removed every turn, so a conversation started
@@ -249,7 +251,16 @@ echoes it; the daemon forwards it unchanged.
   `rate_limited`, `quota_exhausted`, `timed_out`, or `failed`). Emitted before each completed turn's
   content, so a turn with several model calls emits several of these;
   the macOS host captions the answer with the last one.
-- `token` — incremental text delta. `delta: string`.
+- `token` — incremental text delta. `delta: string`. The built-in assistant
+  sends the reply as the model writes it when the model's provider route
+  supports it, and otherwise sends each model reply whole. A Claude Code chat
+  does the same when the installed version can. When CAR drops a
+  draft it has already sent (a call that failed partway and is being retried,
+  or a reply that failed CAR's own check), the frame carries `revising: true`
+  and `text: string`, the part of the reply that still stands: the reply so far
+  becomes `text` followed by `delta`. An empty `delta` means the replacement is
+  still being written, so show the old draft as being revised rather than as
+  the answer. A host that ignores `revising` is corrected by `done.text`.
 - `done` — final frame for the turn. `finish_reason: string`,
   `text?: string` (the full accumulated text). The daemon drops the
   routing entry on `done`; further events for this `session_id` are

@@ -187,8 +187,9 @@ as native binaries.
 - **Scoop** (Windows): `scoop bucket add car https://github.com/Parslee-ai/scoop-car && scoop install car`
   Per-user, no admin. CLI binaries only — it does **not** install the CarHost
   tray app; use `CAR-setup-x64.exe` above for that.
-- **Winget** (Windows): submission in progress; manifests live under `winget/`.
-  Will be `winget install Parslee.Car` once the `microsoft/winget-pkgs` PR lands.
+- **Winget** (Windows): `winget install Parslee.Car`. Each stable is submitted
+  to `microsoft/winget-pkgs` from the manifests under `winget/`; a new version
+  appears once Microsoft's moderators merge its pull request.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,

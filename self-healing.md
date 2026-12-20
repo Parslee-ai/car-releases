@@ -106,6 +106,19 @@ Work already in flight (a queued merge, a build to wait for, a recurrence to
 notice) moves forward once links 1 to 5 pass, even when the budget is spent or
 no model fits, because it needs neither.
 
+For a builtin replay, Heal identifies the registered handler in
+`car-rs/crates/car-engine/src/agent_basics.rs` when available. Searches that
+omit a path start in the engine source directory so archived benchmark
+transcripts cannot crowd out the implementation. Explicit paths still work.
+After a failed contract or session timeout, Heal tries another eligible free coder when available.
+The failure still counts toward escalation.
+
+When a builtin replay fails on unchanged source, Heal gives the coder the
+redacted error from the CLI response as untrusted diagnostic data. This
+keeps compiler logs from hiding the failure. Only the error field of a
+failed JSON response on stdout qualifies. Heal skips empty errors, errors
+over 1,024 bytes and timed-out checks.
+
 ## Models and budget
 
 Any capable model may do the work, local or remote. Local models count when
@@ -120,6 +133,22 @@ cannot bound a model it cannot price. An unpriced remote model is refused.
   and then local reviewers. Paid reviewers fill missing seats up to the
   minimum of two. Each reviewer comes from a different vendor than the coder
   and the other reviewers.
+
+If detection finds work but no free panel is ready, Heal refreshes the configured
+OpenRouter catalog and quota before selecting again. When a provider rate limit,
+an OpenRouter HTTP 400 rejection, or insufficient local memory prevents every response, Heal defers the attempt.
+On each retry Heal advances to the next eligible zero-cost coder with an
+independent panel, wrapping back to the first after the last. The same
+evidence restrictions apply. Failed repairs still count
+toward escalation.
+
+If no model answered before the first edit, a temporary dispatch failure
+ends that attempt without rebuilding the same failed baseline. At the failure limit, before a ticket is filed, Heal can reconcile a
+timeout against local receipts. The latest failure must match a first-iteration
+session for the same detection, model and time window with zero responses,
+three recorded rate limits, request rejections or memory refusals, and no tool
+calls. Heal appends a correction for proven unanswered rounds only. Earlier
+failed edits stay counted. An existing escalation issue blocks automatic retry.
 
 Set `daily_budget_usd` under `[heal]` in `<CAR_HOME>/config.toml` to enable
 paid fallback. The default is $0. Local models and verified free OpenRouter
@@ -172,6 +201,8 @@ The replay contract for a recurring builtin tool failure runs one local command.
 ```text
 cd car-rs && cargo run --locked -p car-cli -- tools call <tool> --params-file <private-params-path>
 ```
+
+A builtin repair session allows up to 90 minutes after the baseline, including one 45-minute allowance for verification. Batching several replays does not multiply that allowance. Other sessions retain their existing limit.
 
 The replay check allows 45 minutes for a cold build and requires exit 0 and a single JSON document with `ok` set to true on stdout. Cargo progress and warnings on stderr remain available for diagnosis.
 A detection with no runnable contract is escalated, not repaired: heal does not

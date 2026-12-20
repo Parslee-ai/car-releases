@@ -104,6 +104,8 @@ Negotiation is fail-closed:
 - A supervised agent's handshake outcome (the settled version or the refusal, both ranges, both package versions) is recorded beside `agents.json` in `agent-handshakes.json` (a worker's in its own root, `workers/<handle>/agent-handshakes.json`, never the shared file). `agents.list` reports it as the row's `handshake`, self-healing turns a refusal or skew into an `agent_protocol_skew` detection, and `car doctor` lists it under "Agent connections", so a client that fell behind is visible outside its own stderr log.
 - `required_capabilities` and `optional_capabilities` must be arrays of non-empty strings. Unsupported mandatory entries return `-32008` (`protocol capability mismatch:`) and do not negotiate; unsupported optional entries are ignored. A success returns the sorted, deduplicated `negotiated_capabilities`.
 - Bundled clients require `infer.model-identity.v1` and `models.catalog-identity.v1`, and fail closed if a nominally successful reply omits either. `infer.cancel.v1` and `infer.deadline.v1` are optional and must not be inferred from protocol version alone.
+- `infer.retry-progress.v1` lets a caller request retry notices alone with `report_retries: true` on `infer`.
+- `infer.reply-progress.v1` is optional and gates the `report_progress` field of [`infer`](websocket-protocol/top-level.md#infer): a session that did not negotiate it and sets the field to `true` is refused with `-32008`.
 - `feedback.v1` is optional and gates every `feedback.*` method: a negotiated session that did not request it is refused with `-32008` (`protocol capability mismatch:`) naming the capability. The bundled host requests it as an optional capability so an older daemon still connects.
 - `collab.invite-outcome.v1` is optional and gates nothing: it says `collab.invite` decides its outcome from the signed membership it reads back, so `invited` means a new, pending invitation (car#5890). A client that does not see it negotiated treats `invited` as unknown, since an older daemon could answer `invited` for an invitation that already stood (car#5928).
 - `workers.start-values.v1` is optional and gates nothing: it says `workers.start` accepts `values`, the per-worker secret values an orchestrator hands a worker at start (see [workers](websocket-protocol/workers.md)). An orchestrator that needs them asks for it in `optional_capabilities` and checks `negotiated_capabilities`; an older daemon refuses `values` as an unknown field.
@@ -652,6 +654,10 @@ Some calls produce ongoing events. After subscribing, clients receive:
   inference is not reaped mid-flight — a client that ignores it just keeps its
   absolute deadline. Model-agnostic: covers both a local cold-start and a slow
   remote without the client knowing which the daemon routed to. (car#476)
+- `infer.reply_progress` — reports for one `infer` call. Set `report_progress: true`
+  for full progress or `report_retries: true` for retries alone (see
+  [`infer`](websocket-protocol/top-level.md#infer)). Params:
+  `{ "id": <the infer request's id>, "report": {…} }`.
 
 Notifications have no `id` field (JSON-RPC convention).
 
@@ -669,6 +675,7 @@ Update the subscriber list as new push surfaces land — currently
 also includes `a2ui.event` (after `a2ui/subscribe`),
 `inference.stream.event` (during `infer_stream` runs), and
 `infer.progress` (automatically, during every `infer` call).
+`infer.reply_progress` goes only to a request that asked for it.
 
 ---
 

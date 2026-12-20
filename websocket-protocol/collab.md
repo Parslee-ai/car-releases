@@ -484,9 +484,11 @@ On macOS an owner can lend a native subscription with `car collab add-runner --m
 
 Automatic selection compares eligible local seats under the same owner, deployment, organization, room, device and workspace. Multiple possible workspaces require an explicit runner. Fresh verified remaining allowance comes first, then remaining slots and the runner ID. Claude needs verified five-hour and weekly windows from an earlier pinned turn on that runner. Unknown or stale readings cannot win. The worker checks its login again and refuses on a change. Login bindings and quota readings stay on the owner machine.
 
+When a runner restarts with unfinished work, it keeps the slots spent and never runs those tasks again. It checks saved results first and posts one room notice for the remaining tasks. A task interrupted before launch is marked as not started. For older records and tasks that may have started, check what ran before asking another runner. If the notice was already queued, the runner reuses its message ID on recovery.
+
 After a restart, an idle Claude runner can reuse the original unexpired reading in its private ledger. CAR checks the saved binding, native login, model and executable metadata on startup and again before accepting automatic work. A changed binding, active task, spent or retired runner, older unstamped ledger, expired reading or active refusal prevents reuse. The timestamp and reset deadline stay fixed. Admission clears the saved reading before work starts. Unverified status-line and account-rotator observations cannot supply this evidence.
 
-Use a canonical UUID as `--client-id` for a subscription task. CAR reserves the task before posting it. When the send outcome is uncertain, look for that task in the room. A repeat with the same ID cannot reassign it to a second subscription.
+Use a canonical UUID as `--client-id` for a subscription task. CAR reserves the task before posting it. When the send outcome is uncertain, look for that task in the room. A repeat with the same ID cannot reassign it to a second subscription. When automatic dispatch checks local runner ledgers, changing the model pin also cannot repeat an already accepted intent and checks in the same workspace, even with a new task ID or a spent original runner.
 
 #### `collab.brief`
 - **Params**: `{ collaboration: string, org?: string }`.

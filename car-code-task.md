@@ -2138,8 +2138,13 @@ reached through a script a check runs), the proposal lists it under
 `protection_conflicts` with check `the request`, the check or script that
 protects it, and the exact `/editable <path>` line, and the CLI shows that line
 (car#11121, car#11574). The suggestion does not block confirmation, and the
-file stays protected until a person enters the line. A declared path, a file in
-a protected directory and a test configuration are never suggested. The
+file stays protected until a person enters the line. A path the person
+declared, a file in a protected directory and a test configuration are never
+suggested. A derived contract declares the files its checks run on the
+person's behalf, so for one the same suggestion is made for a declared file the
+request names when the contract, captured without its declarations, shows a
+check runs or reads it (car#13874). A path written with a symbol or line
+(`scripts/x.py::parse`, `scripts/x.py:741`) names `scripts/x.py`. The
 request here is everything the person said for the task: the intent, the
 constraints from the conversation it started from, accepted revisions and
 guidance sent while it runs. A path the request only runs is never suggested:
@@ -2156,7 +2161,11 @@ path only run. Neither is a path any part of the
 request says to keep or withdraws (`Do not edit scripts/judge.py`). A path
 right after a repair word (`Fix scripts/x.py so its self-test passes`) is
 named for repair even in a sentence that says something must pass, unless a
-negation comes before that word. A file the test-logic rule classifies as a
+negation comes before that word. `pass` and `passes` say to keep a path only
+when nothing follows them but a qualifier such as `still`, `again` or `with`
+(`scripts/x.py must still pass`); with an object (`scripts/x.py passes the raw
+diff on`) they describe the code. A sentence ends at a closing quote after its
+period, so a keep word in a quoted report does not reach the next sentence. A file the test-logic rule classifies as a
 test, by its location or its name, is suggested like any other such file when
 the request names it by exact path outside those cases; CAR never grants it.
 When the
@@ -2785,6 +2794,21 @@ a line saying that `/editable` keeps every check's command and expectation and
 that the checks then run the coder's copy of the files it names. After such a
 grant the model hears exactly that, with no `report_blocked` advice.
 
+**An external engine asks through the same question** (car#13874). An
+`external:<cli>` engine (Codex, Claude Code, Gemini and the rest) has no
+`ask_user` tool, so its task tells it to put a question for the person on its
+own line starting `QUESTION FOR THE PERSON:`, end its turn and stop. CAR reads
+that line from the engine's streamed messages and its final message. When the
+round's checks are red, it asks the person through the same
+`user_input_requested` question, with the same 600-second wait, `/editable`
+offer and answer path (`coder.respond`). A green round is never held for a
+question, and prose that only ends in a question mark is not one. The answer
+reaches the engine's next round, and a round whose question was answered does
+not use up a repair round; a run asks at most three such questions. In a
+headless session, after a timeout or past that limit, CAR names the question in
+a `plan_text` event and tells the next round to take the most conservative
+choice that needs no answer.
+
 A plain-English revision is drafted with each current check's baseline result as
 data: its name, whether it passed before any change, its exit code, and the
 diagnostic line when it failed from its command or environment, so "drop the
@@ -2878,5 +2902,11 @@ tree that holds nothing but new files.
 `SIGTERM`/`SIGINT` cancel the run between turns, so a budget-kill leaves through
 the ordinary terminal path instead of leaking a checkout and a worktree
 registration in the user's repository.
+
+An `/editable` offer does not grant permission: only the person's explicit grant
+for the exact path changes protection. An existing pending question prevents a
+new editable offer from parking. Cancelling or expiring an offer preserves other
+questions. Offers are skipped during review and isolated delivery-rule checks;
+waiting for an editable answer is bounded by the verification deadline.
 
 {% endraw %}

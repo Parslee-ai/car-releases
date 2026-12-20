@@ -211,7 +211,9 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
 
 #### `models.route`
 - The preview uses the daemon's current routing and observed OpenRouter quota. A live inference route can claim a circuit-breaker probe. Automatic free inference reserves quota at dispatch. The CLI labels a preview from its own process when the daemon is unreachable.
-- **Params**: `{ prompt: string, intent?: IntentHint }`. `intent` is an
+- `car models route --workload background --json "Summarize the report"` previews a background request. The CLI reports the requested class as `workload`. Existing intent and session restrictions still apply.
+- The response includes `requested_workload` to acknowledge the requested class. Clients must reject a mismatch or a missing acknowledgement for a non-interactive preview. Older daemons can only confirm the default interactive behavior.
+- **Params**: `{ prompt: string, workload?: "interactive" | "batch" | "background", intent?: IntentHint }` (omitting workload selects interactive). `intent` is an
   optional routing hint; notably `exclude_models: string[]` ("any capable
   model that is NOT one of these") for adversarial-reviewer separation so a
   model never grades its own work (car#358). Each entry may be a catalog

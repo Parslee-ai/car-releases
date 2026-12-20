@@ -3685,8 +3685,8 @@ export class CarRuntime {
    *   context_length, available, is_local, operator_managed_external_runtime,
    *   weights_ready, downloads_weights,
    *   max_output_tokens, public_benchmarks, cost, car_enabled, can_remove,
-   *   in_use, management_evidence, fit, estimated_peak_mb,
-   *   platform_compatible, deprecated, credential_required,
+   *   in_use, management_evidence, removal_incomplete?, fit, estimated_peak_mb,
+   *   platform_compatible, deprecated, credential_required, credential_presence,
    *   unavailable_reason, family, version, source_kind, vendor,
    *   auditor_vendor }`. `source_kind` is the
    * row's source `type` tag (`codex_cli`, `remote_api`, `proprietary`, ...),
@@ -8526,6 +8526,10 @@ export function agentsHealthExternal(
  *                                      // Ignored in-process.
  *     "resume_task"?: string,          // daemon only: the request sent in
  *                                      // place of the task on a resume.
+ *     "fresh_session"?: boolean,       // daemon only (host + stream): clear
+ *                                      // any saved Claude Code session for
+ *                                      // this chat before starting; cannot be
+ *                                      // combined with resume_task.
  *     "attachments"?: [               // images attached to the prompt
  *       { "path": string,             // abs path on the daemon's fs
  *         "media_type"?: string }     // advisory; the runner derives
