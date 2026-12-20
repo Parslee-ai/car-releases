@@ -3,6 +3,602 @@
 All notable changes are documented in the [GitHub Releases](https://github.com/Parslee-ai/car-releases/releases) for this repo.
 This file is a chronological index linking to each release's full notes.
 
+## [v0.80.0] — 2026-12-20
+
+### Changes
+
+- When personal sync is incomplete, comparing Codex allowance now explains why a Mac may be missing and where to check sync before trying again.
+
+- Cargo placement retains signed direct offers during slow cable checks, waits for a reconnect when the relay has no ready slot, and bounds comparison when the relay can start immediately.
+
+- CAR can process fleet replies already received when a later relay inbox page fails in transit. It keeps the retry delay and waits for a complete inbox before reconciling missing items.
+
+- CAR pauses free OpenRouter models together when OpenRouter confirms a shared limit for the same key. Provider-specific and unidentified limits still pause only the affected model.
+
+- Coder /editable offers recognize repair intent and ./ paths, respect keep and run-only requests and protected directories, and explain inherited script protection. Offers preserve pending questions and respect verification deadlines.
+
+- Personal sync keeps the active journal recoverable when saving a granted or retired key fails, with regression coverage for reopening, interrupted adoption and retry.
+- Removing a device or retiring an old identity now invalidates earlier listener trust rebuilds, so they cannot restore the removed key even when removal reports that its own rebuild is still pending.
+
+- Mail routing now rejects malformed `outlook:` account identifiers instead of falling back to the default mailbox, and `car mail accounts` reports an actionable error when `outlook-accounts.json` cannot be read or parsed.
+- Telemetry tool-output classification now fails closed for unlisted tool names so unknown command tools cannot retain repository content without repository consent, and newly stored provider secrets are resolved at seal time and re-scrubbed from pending outbox batches before upload.
+
+- Automatic Task Runner dispatch checks for previously accepted work in the same workspace even when a retry changes the subscription model.
+
+- Judge packets in `car-swarm-eval` now deduplicate cited documents by artifact ID and version instead of content digest, so distinct briefs or versions with identical text keep their own titles, versions, and author-model conflict screening (#12977).
+
+- When the reviewing model in `car code` says something like a function is missing, CAR now checks the changed files for it. If it's there, CAR shows the reviewer where, so the reviewer can drop a mistaken finding or explain why it stands (#13260, #13307).
+
+- **Remote Cargo after restart (car#13309).** CAR can reverify a secondary signed-in account when sending a selected Cargo job or receiving certified Cargo mail. The foreground account and personal sync stay in place.
+
+- Fleet verification remembers a job before submission so an interrupted run or missing journal cannot silently launch the same test again from another worktree.
+
+- **Fleet verification (car#13309).** Use `--fleet-account` with `--fleet-pr` to keep verification and signed result checks on one signed-in Cargo account. `car fleet job-reconcile` now accepts the original `--account`.
+
+- **Automatic Cargo offload (car#13309).** Set `CAR_BUILD_FLEET_ACCOUNT` to a signed-in account ID for a build. CAR still picks the worker and checks the same account on receipt recovery. Older CLIs without end-to-end account support keep the job local.
+
+- Fleet verification now reports when offer discovery timed out before any test was dispatched. Open jobs and missing receipts still require reconciliation.
+
+- **Fleet verification (car#13309).** Retain the reason a worker did not answer on later checks. A recorded relay timeout prevents automatic resubmission even when another worker reports being busy.
+
+- When a message to another assistant is refused, stopped or never delivered, that assistant no longer gets access to the chat's saved records.
+
+- When one agent tries to continue an earlier chat with another agent that CAR can no longer match to it, for example after CAR restarts, CAR now says so right away and asks it to start a new chat, instead of running a turn that can't read the earlier chat's saved records.
+
+- CAR now asks you to retry a room read when it cannot check your identity or read the room directory, instead of saying you aren't a member (#13356).
+
+- Inbox follow-up now warns when CAR couldn't check who sent an email, and no longer saves a second draft when it can't tell whether the first one was saved. After moving a message in Mail, CAR says so if it can't find the message's new location. A coding session's turn history now says when it couldn't be read.
+
+- Bind destructive filesystem settlement across local model directory removal, malformed sync writer-move quarantine, and Apple Silicon LoRA export publication to the exact validated filesystem object using atomic no-replace and swap renames with post-move identity verification and rollback instead of name-based unlinks or existence-only replacement (#13429).
+
+- `car code`: when a task edits a script under `scripts/` (or when script edits cannot be verified) and a repository preflight delivery-rule check is about to run, the pre-run disclosure now states that a preflight failure can refuse delivery and names the edited script instead of claiming delivery rules do not gate delivery (#13437).
+
+- Personal sync keeps reporting incomplete history after a separate unreadable chain is set aside. The device list explains when a snapshot is needed instead of advising another join.
+
+- The `test-verify-merged.sh` preflight test suite now lists the names of any failed controls (including crashed or silent shards) right above its final summary count.
+
+- **A naming convention can date a file by a range, and filing never writes through a swapped folder (part of car#13525).** With `YYYYMMDD`, a name part such as `20260601-20260801` (two dates, earlier first) now counts as its date, the form legal teams use for comparison redlines. A banned entry with punctuation, such as `(1)`, is refused wherever it appears in the name. `file_document` and `mail_save_attachments` now write through the same guarded path as the other working-folder tools, so a folder replaced by a link while a file is being copied gets nothing written through it, and each saved attachment keeps its own folder so two attachments with one name are both saved.
+
+- Inactivity settings now ask you to sign in again when Parslee rejects a renewed login and requires a new sign-in.
+
+- **Every generated video clip is checked before it is saved (car#13570).** `generate_video` runs a strict ffmpeg decode pass on each clip and reports `checks`. The pass fails a clip that does not decode cleanly, whose video runs a different length than asked, that is the wrong size, or that is mostly black; a clip that holds still is only a warning. A clip that fails is never written over `output_path`: a failed local clip is reported, along with how to ask for Studio instead, and a failed Studio clip is reported as billed. Studio clips report the size and length ffmpeg measured. Without ffmpeg the result says the clip was not checked, never that it passed.
+
+- The assistant's `generate_video` can now render on the Parslee inference gateway (`parslee/video`). When a clip cannot render on this Mac and the gateway publishes a price for exactly that length and shape (text-to-video, 16:9 or 9:16), it goes there instead of to Studio. The price is counted before the job is sent, and the gateway's own charge is recorded as the cost and returned as `charge_usd`. Studio still takes a source image, a named provider and any other length. The gateway must publish the video route for the signed-in organization; until it does, every remote clip goes to Studio as before.
+
+- **The assistant cuts its own films (car#13573).** A new `assemble_video` tool joins the clips the agent made into one MP4 on your Mac with ffmpeg, at no charge. Each shot is scaled and padded to one size at 24 fps, and a voiceover and a looped music bed are laid under the film. Every shot is checked before the cut and the film after; a voiceover longer than the shots is reported. With `generate_video`, `generate_speech` and `generate_music`, the agent can plan a commercial shot by shot and make it itself instead of handing the whole job to Studio.
+
+- The assistant's `generate_video` keeps a clip that plays to its end but fails its ffmpeg checks, beside the asked path as `<name>.rejected.mp4`, and says where. A billed Studio render or a long local render is no longer deleted when, for example, too much of it is black. A clip that does not decode is still discarded. Keeping a clip never replaces an existing file: an occupied name moves on to `<name>.rejected-2.mp4` and so on.
+- The black check now counts black frames against the frames decoded, so a clip that flickers to black most of the time fails, black frames at the very end are counted, and a clip exactly at the 5% limit passes.
+- `assemble_video` gives every shot an exact number of film frames and refuses a cut that comes out any other length, then lays the voiceover and music under it. Before, ffmpeg 7.1, the version CAR installs, dropped a frame per shot, so a film of many shots came up short or was refused and a one-frame shot vanished. It warns whenever more than a tenth of a second of narration is cut, where before it stayed silent up to half a second.
+- `assemble_video` and `generate_video` refuse an input that is not a regular file (a named pipe, for example) instead of waiting on it forever.
+- `generate_video` looks for ffmpeg before it renders, so a Mac without it no longer pays for a Studio clip that is then refused.
+- `generate_video` and `assemble_video` refuse an `output_path` that is already a folder before rendering, so a paid clip is not lost when it cannot be saved there.
+- The clip check reads the size a clip plays at, so a clip stored on its side no longer passes as the other orientation.
+
+- Re-attach an older live same-registration agent connection when a newer attaching connection closes, instead of leaving the agent detached while its earlier connection is still open; connections from earlier registrations or with `attach: false` never regain attachment (car#13576).
+
+- Chat now shows a reply as the model writes it, instead of all at once at the end, for models on your Parslee account and ChatGPT models on your ChatGPT subscription. Other models still answer in one piece, and the Mac app says "Working…" until they do.
+- If a model call fails partway, or CAR finds the draft claims something it did not do, the Mac app marks the old draft as being revised until the new text arrives. A dropped draft is never kept as the answer.
+
+- Chat now tells you when CAR is trying again while using your organization’s model.
+
+- If you send a chat message while the assistant is still starting, CAR now holds it for up to seven seconds and sends it when the assistant is ready. On Mac, Chat shows “Starting the assistant…” while it waits (#13584).
+
+- **Inference previews (car#13605).** Preview batch and background placement with `car models route --workload`. CAR refuses an unconfirmed workload from an older daemon.
+
+- Chat with a Claude model from your own Anthropic key now shows the reply as it's written, instead of all at once at the end. What it costs, and how that cost is recorded, doesn't change.
+
+- CarHost's Chat now says when a model is busy, such as "Claude Opus is busy right now," and suggests trying again in a moment or choosing another model. It used to say only that it couldn't reply with the model.
+
+- **Chats with Claude Code show the reply as it's written (part of car#13616).** When you chat with Claude Code in CarHost, its words now appear as Claude writes them instead of one whole message at a time. If Claude starts a message over, the earlier words are marked as being revised and then replaced. Stopping partway keeps what was already shown. Separate messages in one reply now have a blank line between them, and text written by Claude's helper agents no longer appears inside the reply. Versions of Claude Code that can't send partial replies work as before, one message at a time.
+
+- Chat with a model on your ChatGPT plan can now show the reply as it's written, instead of all at once at the end. This works on Mac and Linux with Codex 0.178, when your Codex settings are ones CAR has checked. Otherwise, replies appear all at once, as before. It sends the same kind of request as before, so it uses no more of your plan. If Codex has to start a reply again, the words you've already seen stay until the finished reply replaces them.
+
+- Chat with a model from your own OpenRouter key now shows the reply as it's written, instead of all at once at the end. What it costs, and how that cost is recorded, doesn't change.
+
+- Fixed: A Mac now refreshes its list of your devices before answering another Mac's cleanup preview request, and checks the list again before replying. Until the list has been refreshed, it refuses the request (#13663).
+
+- The sidebar's More row now shows how many approvals and other items are waiting on screens you haven't pinned (#13628).
+
+- CarHost now queues one follow-up reconciliation when a completed leave banner is dismissed during an active refresh, retrying only if that in-flight refresh fails (#13627).
+
+- When a Task Runner can't save its record and turns a task away before starting it, you can now send the same task again. Before, the runner could ignore or refuse the second try even though nothing had run (#13631).
+
+- Process inventory scanning (`car_machine_inventory::host::processes_checked`) now surfaces per-PID inspection failures and enumeration errors separately from benign process exits (`ESRCH`/`NotFound`), and native session discovery retains active Codex sessions and logs a deduplicated diagnostic warning when a tracked PID fails process inspection instead of advancing closure misses (car#13633).
+
+- Pasting a screenshot or a copied file with ⌘V while typing in Chat now attaches it. Copied text still pastes as text (#13642).
+
+- **Fleet scheduling (car#13640).** Automated merged-result checks now request background slots. Receipts report the original scheduling class when reusing an earlier job.
+
+- In Chat, Copy now shows "Copied", and your own messages have Copy and Edit buttons when you point at them. Editing a message tells you when sending it will replace later messages. Option-Return and Control-Return add a new line instead of sending (#13649).
+
+- Paste from the Edit menu or a right-click in Chat now attaches screenshots and copied files too (#13644).
+
+- You can now rename, pin or delete the open chat from its ••• menu. Double-clicking the chat's title also renames it (#13655).
+
+- Chat error messages are clearer. When a message can't work on the current model, such as a chat that is too long for it, CAR suggests another model instead of offering Try again. Sign in to Parslee now appears only when the model that failed was a Parslee one. Technical details also hide the whole sign-in header (#13653, #13660).
+
+- Picking a model in Chat now applies only to that chat. New chats start with the model you picked last, and Settings > Models sets the default for new chats (#13659).
+
+- **Device-certificate test helpers are excluded from release builds (#13662).** `DeviceCerts::set_test_roots` and `DeviceCerts::save_own_chain_for_test` are now gated with `#[cfg(any(test, debug_assertions))]` so production release binaries never expose trust-root or chain-store mutation helpers while integration test suites (`core_regressions_suite`) continue to compile in dev builds.
+
+- Fixed `car code` held-check reruns so a history-dependent check that exits 0 after its repository history copy fails is never promoted as a counted pass and instead regates with the missing-history diagnostic, and updated the hold prompt so a cached full-history start rerun from an earlier round no longer claims it was made just now.
+
+- After a restart, CAR checks your device list online before sharing models over the local network. Sharing over a Thunderbolt cable still works offline after a brief wait (#13670).
+
+- **Non-public IPv6 ranges require approval in public-only HTTP reads (car#13671).** `is_public_ip` now restricts IPv6 destinations to globally routable `2000::/3` unicast space (plus IPv4-mapped `::ffff:0:0/96` and NAT64 `64:ff9b::/96` when their embedded IPv4 address is public) while excluding IETF protocol assignments (`2001::/23`, including RFC 5180 benchmarking `2001:2::/48`, Teredo, and ORCHID), RFC 3849/9637 documentation prefixes (`2001:db8::/32`, `3fff::/20`), deprecated 6to4 (`2002::/16`), and RFC 7526 IPv4 6to4 relay anycast (`192.88.99.0/24`).
+
+- The JS/TS diff-side and hunk-only scanners in `scripts/check-pr-area-issues.py` now preserve member-body scope and validate formal parameter lists, so deleted or hunk-only plain statement-keyword methods (`catch`, `for`, `while`, `switch`, `with`, `if`, `function`) are recognized in class and object bodies while control-flow statements inside methods remain excluded (#13675).
+
+- CAR waits longer for slow Antigravity usage replies in subscription capacity reports. Unverified readings remain informational.
+
+- When CAR asks to use a paid model for an organization, the question names the organization again if CAR doesn't send the full cost and billing details.
+
+- The paid-model approval card in CarHost now shows the model name, typical cost, who pays, and what each approval covers on separate lines, with exact model IDs and per-token rates under Details.
+
+- When CAR checks a code change, it now finds values written with spaces around the equals sign, such as `NAME = value`.
+
+- Fix scheduled organization board reconciliation ignoring `Watch.api_base` and falling back to another retained API for the same organization. Resolve the organization watch's `WorkContext` against its configured API authority and pass it through board file scoping, route selection, and sealed code-host reconciliation; fail closed when the configured API is absent.
+
+- Subscription reports now use the same requested native quota readings in the local fleet row and the provider details.
+
+- Inbox follow-up counts drafts that may have been saved toward the limit of 20 per run. CAR tells you when another run claims a message during this run and when it can retry a refused save.
+
+- Chat's Reconnect button now starts CAR's background service if it has stopped. If the service can't start, Chat shows one message with the reason instead of two.
+
+- Fleet usage distinguishes verified Claude Code subscription seats by login and organization without sharing their email addresses.
+
+- **Filing on Windows refuses swapped source links (car#13707).** `open_regular_file` now opens source files on Windows with `FILE_FLAG_OPEN_REPARSE_POINT` and rejects any opened handle carrying `FILE_ATTRIBUTE_REPARSE_POINT`, and `same_contents` / `file_document` no longer follow final symlinks when checking or comparing sources.
+
+- ACP load and resume now report when to reconcile earlier work after an unsupported operation, refusal, invalid reply or interrupted recovery run. CAR recognizes Antigravity’s wrapped loopback denial without relaxing confinement.
+
+- Fixed Heal retries falling back to a rate-limited or out-of-memory coder when that model is needed as an independent reviewer for an eligible alternative coder.
+
+- Task Runners now remember refused task messages across restarts, keep retrying failed saves and room acknowledgments while running, and check their own recent refusal posts on startup so an unacknowledged refusal is not silently run later without a resend.
+
+- **A long reply on Android is no longer cut off two minutes after it starts (car#13723).** The limit now counts from the last sign of progress, and is longer while a tool is running or an approval is waiting for you. When a reply does run out of time, it is also cancelled on your computer.
+- **iPhone and Android now say so when the connection is lost during a reply.** The words already shown stay, with a note that the connection was lost and the reply may have continued on your computer. Nothing is sent again automatically.
+
+- **iPhone and Android keep the words already shown when a reply fails partway (car#13723).** The error message used to replace them. Now they stay, with the reason the reply stopped underneath, and both are still there when you reopen the chat. If nothing had arrived yet, you see just the error, as before.
+- **Stop on Android now ends the reply right away.** It could keep waiting for up to two minutes and then say the reply took too long. The words already shown stay, marked "Stopped."
+
+- CLI handoff traces now show when OpenRouter limits a request and when the provider suggests trying again, if known.
+
+- Supervision now shows the latest managed Claude usage alongside separate session and account rotator readings. Expired limits lose their percentages as the view stays open.
+
+- Settings and Supervision now expire daily OpenRouter free requests at midnight UTC or after one minute. Supervision offers a retry when the count is stale or unavailable.
+
+- CarHost now falls back to legacy paid-model approval details when structured `paid_inference` omits `task`, preserving the task description and organization heading (#13740).
+
+- When CAR asks to use a paid model for an organization, the question now always says which organization.
+
+- Remove a superseded or active agent connection from standby attachment restoration when it re-authenticates with `attach: false`, so an opted-out connection never regains attachment when a newer connection closes (car#13745).
+
+- Quotas & Spend now lets you coordinate free OpenRouter chat requests and Parslee token use separately on each Mac. CAR confirms each setting before showing it as changed.
+
+- **Generated video clips now fail closed when ffmpeg is unavailable and stage Studio downloads in unique temp directories (car#13751).** `generate_video` no longer saves unchecked local or Studio clips when ffmpeg cannot run; it refuses to write `output_path` and returns an actionable error explaining how to install ffmpeg. Studio clip downloads now stage inside a unique sibling temporary directory instead of a fixed `.{name}.partial.mp4` filename, preventing collisions with neighboring user files or concurrent renders.
+
+- The model maintenance tests now run without downloading real models, even on a Mac that qualifies for an automatic upgrade (#13754).
+
+- CarHost: enforce a minimum settling window in `PeoplePaneLayoutTests.settleMountedView` so stable initial frames do not cut off delayed mounted-view or `afterMount` updates before they render.
+
+- When CAR refuses to remove an older model because a file appeared in its folder, it no longer leaves a pending removal that can block a later attempt.
+
+- CAR’s Mac tests now check how model speed affects close quality scores and which local model upgrades CAR offers.
+
+- Fleet relay prioritizes due inboxes for organization servers, Foreman and inference alongside personal Cargo and quota requests, using the earliest live deadline for each organization.
+
+- CAR checks due relay inboxes with pending fleet replies in deadline order before sending acknowledgements. A slow acknowledgement can no longer hold up a worker reply already waiting in another inbox during the same pass.
+
+- When a model's reply is cut off partway through a tool call, CAR no longer runs that tool with empty arguments. The reply counts as failed, and a coding session asks the model to send the call again in full.
+
+- The inference, secret store, registry and server core tests keep using test logins even when their test programs are moved or renamed (#13764).
+
+- Chat says "Nothing was sent" only when CAR knows it never reached the model's service. Before, it guessed from the error text.
+
+- When CarHost closes during a reply, Chat keeps the last saved words and warns that steps may already have run before you send the message again.
+
+- When a model's tool call arrives cut off or unreadable, Chat now asks the model to send it again instead of ending with an error. It asks at most twice per message, and each try counts toward your spending limits. (#13778)
+- Tool arguments that a provider sends as a JSON object, rather than as text, are no longer dropped. (#13778)
+- A tool call written with a list, a number or true/false as its arguments is now refused instead of running with none, and an example call shown inside inline code is left as text. (#13816)
+
+- A `car code` task no longer fails as `auth_required` when the network drops while it checks its organization admission. A request the issuer never answered (a DNS or connect failure, a timeout, a connection cut off mid-response, or a 502/504 from a gateway) now counts as busy, not as a denial, and the task keeps asking with backoff for up to 60 minutes, or until its own session budget runs out, before it stops with an error that says the issuer stayed busy or unreachable. Only an answer from the issuer denies admission (#13780).
+
+- Personal Chat now explains when it couldn’t reach a model and shows when a spending limit resets (#13782, #13616).
+
+- If your iPhone or Android phone loses its connection during a reply, the words already shown now stay, and the app tells you the reply may have continued on your computer. iPhone also stops waiting if a reply stops making progress. Neither phone sends your message again.
+
+- Paid-model approval headings always show the organization from the request, even when a separate billing line is shown.
+
+- `car code` now holds literal `car fleet test`, `car fleet build`, `car fleet check` and `car fleet clippy` contract checks when `PATH` or bare `car` lookup is altered in the check command (including `PATH=...` prefixes or assignments, `export`/`declare`/`unset`/`read`/`printf -v`, `env` flags such as `-i`, `-u PATH`, `-P` and `-S`, `command -p`, `hash`, shell functions, aliases or `source`/`.`), so a check cannot redirect `car` to a fake executable (car#13793).
+
+- Chat now says "Nothing was sent" only when CAR confirms the request never connected.
+
+- When a chat with a goal gets too long for the model, CAR now stops right away and tells you, instead of checking the goal and trying again.
+
+- A `car code` contract check whose whole command is literal `car fleet test`, `build`, `check` or `clippy` invocations now reaches the local daemon from inside the check sandbox and runs its job on another device. The check gets a credential that lives only while it runs and can submit only a remote-only cargo job for its own worktree; every other check still cannot reach the daemon, and no check sees the daemon's token or the keychain (car#13813).
+
+- You can now queue a message with files or images while CAR is replying, and starting a new chat from a failed message brings its attachments along.
+
+- The fleet verifier now reports a stale or clock-skewed offer alongside a relay timeout, without exposing worker details or retrying uncertain delivery.
+
+- Pressing Return or checking the Send button while a reply is running now explains the real attachment block or file-copying state instead of the removed "files wait until this reply finishes" message.
+
+- CarHost now includes the originating turn ID in chat approval notification identifiers so repeated approval IDs across turns remain distinct, and withdraws matching legacy and turn-scoped banners on resolution (partial #13842 / #13829).
+
+- Chat now shows sign-in or local model setup instead of an "Open Agents" error when no model is ready, wakes the assistant on your first message after setup, and explains clearly when a selected local model is not installed.
+
+- When a model needs installing, Chat stops the goal immediately and explains what to do (#13831).
+
+- Chat now asks you to install a missing model or choose another one (#13831).
+
+- If no model is ready, Chat now explains how to set one up. After you sign in or install a model, send a new message without restarting CAR (#13831).
+
+- Supervision now shows whether Codex allowed included usage at the last verified check and separates other limits from ordinary Codex quota.
+
+- When a room or another agent asks the CAR assistant for something that needs the owner's approval, it now says so right away. Before, it waited five minutes for an answer nobody could give.
+
+- A video the CAR assistant renders for a room or another agent now arrives even when rendering takes longer than 15 minutes. Before, the render finished but the answer was dropped.
+
+- The CAR assistant keeps answering rooms while it renders a clip for one of them. An answer that takes more than 20 seconds continues beside the others, up to four at a time, and local renders take turns.
+
+- Stopping the CAR assistant now ends a local video render it is running. Before, the render kept the Mac busy until it finished. A paid render already submitted still finishes, because it is already charged.
+
+- Pressing Esc while composing with an input method (such as Japanese), with a popover/sheet open, or while editing another Chat field no longer aborts a running reply; Esc stops the reply only when no other surface owns it.
+
+- `car code` now also holds literal `car fleet` Cargo contract checks when persistent environment- or lookup-mutating builtins (`getopts`, `mapfile`, `readarray`, `let`, `enable -f`, and `printf -v PATH[...]`) can alter `PATH` or bare `car` lookup, while continuing to accept benign invocations of those builtins (car#13862, part of car#13880).
+
+- Stopping a chat turn while the assistant is still acknowledging it no longer leaves the stopped assistant owning the chat's saved records.
+
+- `car code` on an external engine (Codex, Claude Code, Gemini) can now ask the person a question. The engine's task tells it to end a turn with a `QUESTION FOR THE PERSON:` line; when that round's checks are red, CAR asks it through the same pending question as the native `ask_user` tool, the person answers it (or grants `/editable path`) the usual way, and the answer reaches the engine's next round, which does not use up a repair round. At most three questions per run; a headless run, a timeout or a question past the limit is disclosed and the next round takes the most conservative choice (#13874).
+- The `car code` contract review now offers the `/editable <path>` line for the product file a request names in more cases: a derived contract's declared file a check runs, a path written as `file.py::symbol` or `file.py:741`, a sentence after a quoted report, and a sentence where `passes` takes an object. A supplied contract's declared paths are still never offered, and CAR still never grants a path itself (#13874).
+
+- Pressing Up Arrow in an empty Chat message box opens your last sent message for editing, with the cursor at the end; pressing Esc cancels and returns focus to the message box.
+
+- CarHost no longer falls back to a `</think>` tag inside a balanced inline code span when a finalized reply lacks a real closing tag, preventing unfinished reasoning after quoted markers from being exposed (#13884).
+
+- Queueing a message in Chat while scrolled up no longer hides "Jump to latest" or pulls you away from earlier messages.
+
+- When a model writes a tool call as text and the call is broken or cut short, Chat now asks for it again instead of ending as if nothing was wrong. (#13892)
+
+- A `car fleet` contract check's daemon credential now stops working on connections that already signed in, the moment its check ends. It is also issued only when the check's `car` resolves to the installed CAR executable; a different `car` earlier on the check's PATH, or a relative PATH entry, gets no credential and no daemon port (car#13894, car#13895).
+
+- A `car code` task cancelled while it waits for its organization to answer now ends as cancelled, not `auth_required`. The wait inside contract checks and the delivery-rule start check now also stops at the session's cancel and wall-clock budget, and the verifier's first check waits out a busy or unreachable organization the same way the builder does, instead of failing verification at once (#13898).
+
+- CAR now checks for both local GGUF weights and a tokenizer before advertising a model as runnable to other devices. Models that support downloading on demand remain eligible.
+
+- Typing in Chat stays quick even with a long list of chats.
+
+- Deleting or archiving the chat you have open now moves to the next chat in the list instead of jumping to the top. After archiving, you can undo it from the sidebar for a few seconds.
+
+- Opening a chat from sidebar search now highlights the searched word in the matched message.
+
+- Each chat now remembers where you were reading when you switch away and back. If you were at the end, it opens at the end.
+
+- CarHost keeps a balanced quoted `</think>` marker hidden even when an unrelated unmatched backtick appears in the same paragraph (#13914).
+
+- When automatic `car do` sees that native Codex usage ran out before the first request, it can continue on another eligible no-charge route. Explicit model choices and resumed sessions stay fixed.
+
+- Fleet subscription charts warn when personal sync cannot confirm a complete device list. Failed enrollment checks clear the affected device’s cached readings.
+- Enrolled devices on the same account can share sealed quota cards through Parslee when direct connections are unreachable.
+
+- Updated `apps/host-macos/scripts/verify-models-and-people.swift` to match the single-page Models screen, Model updates & questions fold, Model health details, and Collaborate → Messages navigation.
+
+- CarHost keeps balanced inline-code `</think>` markers hidden even when an unrelated stray backtick of a different width appears earlier or later in the same paragraph (#13937).
+
+- CarHost Coder now shows a plain status and automatically retries loading the conversation when organization access checks are temporarily busy, keeping any unsent draft intact without sending it.
+
+- CAR now requires a configured tokenizer repository and weights filename before offering a local GGUF model for lazy download, and rejects incomplete remote sources before starting a download.
+
+- When a coding task fails and CAR keeps its changes, CarHost now shows a button that opens the task's folder in Finder. Before, only interrupted tasks had it.
+- `car code` now prints the full path of the folder it kept when a task fails. Before, it showed only the failure message, which can hide or cut off part of the path.
+
+- When a model writes a broken or cut-short tool call with its field names spelled in Unicode escapes, Chat now asks for it again instead of treating it as ordinary text.
+
+- Chat can now use the model you picked even when no free default is available, without asking you to pay for a different model (#13971).
+
+- Stopping a collaboration runner no longer has to wait for a slow room request to finish. It also limits how long it spends on its closing messages.
+
+- Free video drafts made on your Mac now take a few minutes instead of most of an hour, and come out at 896x512, closer to widescreen. If the fast part of the model is missing, CAR downloads it with the first draft.
+- After making a clip, image or recording, the assistant now tells you where it is. Before, its closing message could be an apology for a correction you never saw.
+
+- A checked video clip no longer counts as proof when the CAR assistant says some other, unrelated checks passed.
+
+- Bind Apple Silicon LoRA export staging and swapped-destination cleanup to the captured parent directory descriptor and `(st_dev, st_ino)` identity using `openat`/`unlinkat` instead of pathname-based `FileManager.removeItem(at:)`, preventing cleanup from recursively deleting a substituted directory or symlink (#13985).
+
+- CarHost now recognizes valid space-padded inline code spans during finalized `</think>` fallback recovery so completed answers are no longer left hidden (#13987).
+
+- Building CAR's Mac release files now stops right away, and says why, if local text models can't be built. Before, reusing a build folder could leave them out without stopping.
+
+- Fleet subscription usage rechecks device enrollment after failed direct or relayed quota pulls, clearing cached readings immediately if a peer was revoked in flight.
+
+- Admitted `car fleet` contract checks now execute the canonical trusted `car` executable path directly instead of re-resolving `car` from `PATH` at launch, so a binary planted into a writable directory earlier on `PATH` (or a shell startup `PATH`/function override) after admission cannot intercept the check credential or daemon port (car#13999).
+
+- CAR now explains how to restore a locally added model when a damaged file cannot be downloaded again.
+
+- When an agent continues an earlier chat while CAR's assistant is starting, CAR now checks that the assistant receiving the message has access to that chat. If it doesn't, CAR asks the agent to start a new chat.
+
+- When a Chat message fails, CAR now says why in plain words and offers buttons that can fix it, such as signing in or choosing another model. Try again is hidden when CAR knows it would fail the same way.
+
+- If CAR can’t finish removing a model, Models shows when its files are still on your Mac and lets you try again or add it back.
+
+- `car code` external-engine runs no longer drop a `QUESTION FOR THE PERSON:` line when the invocation ends in a retryable infrastructure failure: CAR surfaces the question (or discloses it in headless runs) before retrying, stops immediately if the person cancels, and carries the reply into the retried attempt (#14035).
+
+- Fixed a build error that stopped CAR from being built for Windows.
+
+- CarHost no longer treats space-padded multi-word prose or closing delimiters attached to a following word as padded inline code during finalized `</think>` fallback recovery, preventing quoted closing markers from exposing hidden reasoning (#14045).
+
+- Chat now offers a direct button (Start assistant, Restart assistant, or Open Agent Settings) when a message is refused because the assistant is stopped, not connected yet, turned off, or couldn't start.
+
+- Added a **Send now** button on held queued messages in CarHost Chat so you can send a held message directly after a restart, disconnect, or refusal without moving it back into the message box.
+
+- CAR now tells you that Chat replies through Codex include your own Codex instructions file (AGENTS.md or AGENTS.override.md), if you have one. You'll see it in Settings → AI accounts, next to Codex CLI, and in Chat's model menu. Replies through CAR's own ChatGPT sign-in don't include it.
+
+- A runner can now stop promptly even when the room is slow to respond as it retires.
+
+- When a room runner restarts, it tells the room about unfinished tasks and whether they may have run. It never runs them again on its own.
+
+- The first Chat heading now stays the same as you type. The API-key notice explains where your request goes and that charges may apply.
+
+- Ask Parslee Core about collaborations in CAR and it now explains Collaborate, with its Rooms, Messages and Board. In CarHost it can also tell you where to click and where questions waiting for you are listed. It can't list your rooms in Chat yet, and now says so instead of naming your agents.
+
+- If you switch tasks or close the view while CarHost Coder is reopening a conversation, it now keeps track of the result and doesn't start the conversation twice. If it can't tell whether the reopening worked, it says so and lets you check.
+
+- Chat now tells you when approving a Mail draft will save it without sending it.
+
+- Chat can send to a ready CAR assistant while Claude Code and other external assistants are still checking their sign-in.
+
+- `admit_through_outage` now checks session cancellation and wall-clock budget before asking the organization for admission and before accepting a healthy answer, so an already-cancelled or expired `car code` session cannot start additional turns, tool calls, or contract checks when admission answers normally (#14083).
+
+- Chat’s model menu keeps Parslee Cloud out of named choices while these models charge per use. Existing choices and drafts stay in place until you choose another model.
+
+- The Models page walkthrough script now fails when any of the library, updates and health sections is missing and names each one. It no longer passes on a single library heading. Sections that appear only for some models are listed as present or not present and are not counted as passed or failed.
+
+- CAR's model list can report whether a provider key is saved, without unlocking your keychain or contacting the provider.
+
+- An unrelated shell check (such as `cargo check`) can no longer validate `Checks: Passed` claims for named video clips that were not themselves checked.
+
+- When a mail search in Chat names an account Mail doesn't have, Parslee Core now sees which accounts it may use and that it can search all of them. If Mail is closed or not allowed yet, it can tell you why it can't read your mail and what to do.
+
+- If CAR can't read its list of connected Outlook accounts, it no longer lists only your Mail app accounts as if those were all you have.
+
+- CAR now records how long Claude Code takes to exit and close its output after replying, so delays are easier to diagnose.
+
+- Editing a queued Chat message now saves it as a draft in a single step. If the draft can’t be saved, the message stays queued.
+
+- Chat saves a queued message in the conversation before sending it. If CarHost closes before confirming the send, the message is still visible with a Send again button.
+
+- CarHost now enforces explicit Markdown boundary allowlists on both sides of candidate inline code spans during finalized `</think>` fallback recovery, preventing unmatched backticks with underscore or non-boundary punctuation suffixes from exposing hidden reasoning (#14116).
+
+- CarHost now preserves finalized `</think>` fallback recovery when inline code is wrapped in a Markdown link (`[`code`](url)`) while keeping malformed trailing `](` sequences hidden (#14120, #14116).
+
+- Chat describes saving an email draft without assuming the account uses Apple Mail.
+
+- Chat can show ChatGPT replies as they arrive with more Codex settings, including desktop preferences.
+
+- Windows Setup now refuses private-folder ownership repair when it cannot identify the installing user, and shows recovery guidance instead of repairing the administrator's profile.
+- Unreadable protected Cargo cache inventories are reported with the failed folder, error and recovery action rather than shown as empty. Missing or empty folders remain normal; inspection failure never permits deletion.
+
+- Fix organization board requests selecting another retained account's certificate. Keep the caller's account, API authority and organization through board transport and directory refresh, and separate account-dependent board caches.
+
+- Board route observations and retry timing also separate API authorities, so one API's file or sealed board cannot determine another API's route for the same organization. A copy refresh keeps its selected login through metadata waits and checks the copy's principal before caching it. Contextless internal board helpers preserve the held collaboration caller's login before considering the active login.
+
+- Keep an operator's board request on its selected login during route checks and queued execution. Room sessions retain their bound API when the same account is signed in through more than one API.
+
+- Keep pending board rotation keys separate across APIs and preserve legacy recovery records whose API is unknown.
+
+- Keep caller-context futures small when board requests queue writes, avoiding stack overflow while preserving the selected account and API in spawned work.
+
+- Slow organization board reads now report queue and write waits, pages requested and work reused, even when interrupted.
+
+- Hardened `car-substrate` process cages and zero-trust Git bundles: fixed `master`-branch unpack collision, added upstream exclusion and streaming pre-write size enforcement during bundle packing, added hidden-ref undo recovery on mid-rollback failure, stopped PID/PGID reseeding after root reap, validated branch names against flag injection, and proved hook isolation against real `GIT_TEMPLATE_DIR` and `GIT_CONFIG_GLOBAL` positive controls.
+
+- Added `car-substrate`, implementing the CAR Runtime Foundation OS process cages (`DedicatedCage` with atomic reparented descendant reaping vs. `SharedDaemon` session-scoped stopping) and the zero-trust Git snapshot & bundle engine (non-Git probing, hidden-ref turn checkpoints and atomic rollback, and size-bounded dirty-tree migration bundles unpacked with hooks disabled and atomic cleanup on error).
+
+- The Mac meeting agenda example in Home and Ideas now asks for three timed questions you can use to lead a 30-minute meeting.
+
+- Mac Chat opens the correct approval from the sidebar or a notification when an agent reuses a request ID in a later reply.
+
+- Mac Approvals now puts a single direct question before an unrelated sign-in, with a visible Review request action.
+
+- Mac Approvals keeps a written answer from being discarded by a one-click choice. Send the reply or clear it to make the options available again.
+
+- In Mac Chat, Approve once and Don’t allow sit together. A separate section explains what future access covers, including browser forms. Agent Permissions shows the same scope.
+
+- Mac Search now marks unsent drafts with a pencil and Draft in Recent and matching chats, including unsent files and follow-ups.
+
+- On Mac, the sample invitation asks for text you can copy directly. Find the unedited example under Picnic invitation in Chats, even before sending.
+
+- The Mac installer points to the editable picnic invitation. Getting Started now lets you retry if Chat is busy or copy the example if the draft cannot be saved.
+
+- Mac Supervision and Settings now show where to find the bundled Grok, Antigravity and Kiro setup guides and how to check a missing Grok or Antigravity session.
+
+- Mac Settings can check installed coding tools and live sessions again. A failed local scan no longer suggests reinstalling tools CAR could not verify.
+- Coding tool setup keeps technical compatibility notes under connection instructions so more tools fit onscreen.
+
+- New chats from Home, Ideas and meetings use the current default model. Existing chats keep their own selections.
+
+- Home names the picnic draft before you insert it and keeps the editor full width in narrow windows. Short Chat windows leave more space to read replies.
+
+- **Mac updates: keep CAR responsive when confirming an update with running tasks or an offline service.** Clicking Update & Relaunch now shows the running-task confirmation as a non-blocking sheet or floating window instead of locking the app in a modal loop, closes it automatically if the update cycle ends, and brings Sparkle's download and extraction progress window to the front.
+
+- A question in a Mac menu bar session now has one Review link that opens the specific request. Simple approvals still offer Review and Approve.
+
+- Group Mac menu bar commands on one line with space before Quit. Include stopped sessions shown in the dropdown in its count while keeping the status icon focused on active sessions.
+
+- On Mac, Messages offers the next step when the directory is empty, offline or unavailable. Refresh the directory without leaving an open conversation. Home and the menu bar now use the same Messages name as the tab.
+
+- Mac Models now distinguishes failed requests, unconfirmed outcomes and a failed refresh without claiming every model is healthy.
+
+- Mac Home keeps Review Request and Send visible below the picnic draft in narrow windows.
+
+- Show the original folder in Finder when a saved result is missing in Mac Chat or Work. Retry still checks the selected file.
+
+- Mac Chat puts the paid-model estimate before the task, separates ongoing permission from Decline, and stops asking after an answer is sent or the request closes.
+
+- Opening a paid model request in Mac Approvals now shows the same model, organization, estimate and permission choices as Chat. Additional request details stay visible.
+
+- On Mac, View → Search Chats… opens chat history with Shift-Command-F. Search now opens the hidden sidebar in narrow windows and puts the cursor in the search field.
+
+- Mac Chat gives unsent notes room to wrap when a connection drops before the first message. The empty conversation area shrinks so you can review more of the draft.
+
+- Show the decision first when reopening a Mac chat approval, with the request and its details underneath.
+
+- Opening an editable draft from Mac Search now puts the insertion point at the end so typing continues the draft.
+
+- Separate on-device calls by agents, the operator, CAR background services and direct credentials in Mac usage views.
+
+- Release: a stable's public changelog entry is published by the release checkout's publisher, so a publisher fix on main can recover a stable cut from an older nightly (car#13861).
+
+- Release: the public changelog entry now publishes for a stable whose notes exceed 128 KiB; it had failed with "Argument list too long" (car#13855).
+
+- Code, lists, headings and tables inside a quote in Chat now look the same as in the rest of the reply.
+
+- Claude Code now sees stopped or failed replies when continuing a conversation, and starts a fresh session on Try again or Edit & Resend so replaced messages do not linger.
+
+- Wide code blocks and tables in Chat can now be scrolled with a scroll bar, and each code block has a Wrap button for long lines. Code examples that contain other code blocks now stay in one piece.
+
+- Long messages you send in Chat now fold up after about 12 lines, with Show more and Show less. Copy, Edit and Find still use the whole message.
+
+- Added Edit → Copy Last Reply (⌘⇧C) in Chat to copy the latest finished reply from the keyboard.
+
+- When Chat is disconnected from CAR, it now shows a single notice with a Reconnect button (and "Reconnecting…" while CAR retries automatically). When a chat's model is downloading, Chat now says so by name with progress if known and lets you pick another model, using readable model names in the banner (#13690).
+
+- Find in chat now scrolls directly to the matching section or code block inside long replies and highlights matched words inline without affecting copied text.
+
+- Pressing ⌘F inside an open chat now finds messages within that conversation (use ⌘G and ⌘⇧G to step between matches, and Esc to close). Searching across all chats in the sidebar moved to ⌘⇧F, and ⌘F still opens sidebar search from an empty chat or other pages.
+
+- When a chat reply on Mac or Windows fails or is stopped partway, the assistant now knows its last answer was incomplete when you continue the chat (#13727).
+
+- Clicking a file link in a Chat reply now shows the file in Finder instead of opening it. Web and email links open as before, and any other kind of link shows its address as text.
+
+- Collapsed thinking rows now show "Thinking…" with a quiet indicator while a reasoning model is thinking, then switch to "Thinking" once the answer starts or the reply ends.
+
+- Markdown footnotes (`[^1]` and `[^1]: ...`) in Chat replies now display as small raised numbers with the notes listed at the end of the reply, while unmatched references stay as written.
+
+- Images in Chat replies now show as links you can click, using the image's description. Chat never loads them by itself.
+
+- Markdown tables in Chat now have a light border, subtle header shading, and a Copy button that copies tab-separated text for pasting into spreadsheets.
+
+- Math written with `\(…\)`, `\[…\]`, `\,`, `$…$`, and `$$…$$` in Chat replies now displays and copies with its backslashes and underscores intact, without affecting prices like `$5 and $10`, code, or links.
+
+- Chat keeps reasoning collapsed when a quoted `</think>` or `<think>` tag appears inside a multi-line inline code span within the same paragraph.
+
+- Chat replies now show nested bullet and numbered lists indented under their parent with distinct bullets per level, task checkboxes, aligned wrapped lines, and indented paragraphs, code blocks, or tables inside list items.
+
+- When Chat can't reach a model's service before sending a message and no tool has run, the notice now says nothing was sent, offers Try again and Choose another model, and suggests switching to a ready model on this Mac when one is available (#13691).
+
+- You can now send a message in Chat while CAR's assistant is still starting. It's delivered when the assistant is ready. When a message can't be sent, pressing Return now points to the reason and keeps your draft (#13689).
+
+- Codex now remembers the conversation after a reply is stopped, fails, or is very long. So does Claude Code when it has to start a new session.
+
+- Chat replies now format headings, lists, tables, code blocks, and collapsed thinking as words arrive instead of waiting until the reply finishes.
+
+- Code blocks taller than 15 lines in Chat now also show a Copy button at the bottom.
+
+- Fixed collapsed thinking splitting early when a reply quotes `</think>` inside inline or fenced code.
+
+- When a model has no API key, Chat now says so and takes you to Models. When a chat or message is too long for the model, Chat says which and offers another model, or a new chat with your message copied in but not sent. If Parslee needs a sign-in, Chat says "Sign in to Parslee to use this model." (#13616)
+
+- Pressing Up Arrow in an empty Chat message box now pulls the newest queued message back for editing.
+
+- Workspace search (⌘K) now matches chats by words inside messages and folder names as well as titles, and places the cursor in the message box when opening a chat with Return.
+
+- `car code` now runs contract checks that use the installed CAR only as `car fleet test`, `car fleet build`, `car fleet check` or `car fleet clippy` (with or without `-- <cargo args>`), so an agent working on the CAR repository can offload its Cargo proof to a fleet device. Every other installed-CAR use in a check, including `car fleet show`, `car fleet run`, `car code` and fleet verbs reached through `$(…)`, `eval` or `sh -c`, is still moved to not verified (car#13738).
+
+- Extracted the 720 `collab::runtime::tests` unit tests into a dedicated `collab_runtime_unit_suite` integration test binary and wired `scripts/ci-core-regressions.py` to dispatch `collab` against both `collab_runtime_unit_suite` and the remaining `--lib` tests.
+
+- Collaboration waits count unread mail without copying messages or preparing read receipts. A wait reuses the count while its readers, filters and store snapshot remain unchanged.
+
+- Contributions no longer stays stuck saying you're signed out of GitHub when an older repository check fails right before a newer sign-in check succeeds.
+
+- Contributions no longer treats you as signed out of GitHub when an older repository check fails after a newer one has already succeeded (#13696).
+
+- CAR now includes Keychain wait time in the deadline for optional agent descriptions. Repeated directory reads during a service outage skip redundant Keychain lookups.
+
+- Chat no longer says a model is downloading when a different provider's model with the same name is. It also no longer says "Nothing was sent" when the model's server replied with an error (#13753, #13762).
+
+- Sent messages in Chat no longer have an empty gap under them. Copy and Edit now appear beside the message.
+
+- `car fleet update` checks each enrolled Mac once across signed-in accounts without switching the active login. Installation still requires approval on the receiving Mac.
+
+- Docs: `car_registry::naming`'s module docs link `NamingRule::guide` and `NamingRule::problems` by full path, so `cargo doc` with broken links denied documents `car-registry` again.
+
+- Fleet: `fleet.test` boxes the selected-job submission it awaits, so the sender-account path added for remote-only jobs no longer doubles the submit future and overflows a 2 MB test-thread stack.
+
+- Tests: the paid-model chat test registers its assistant as CAR's own (`car-assistant`, the `car` binary running `do --serve`), so the Linux agent wall treats it like the real built-in assistant instead of refusing its transcript resume. A timed-out chat wait in that suite now prints the frames it did receive.
+- Tests: two car-server-core tests follow recent contract changes: the cable-certificate maintenance refusal test marks its roster ready (#13666), and the own-device board answer test keeps its org boards on file (#13186).
+- Tests: the CarHost transcript test that keeps a visible row's state scrolls to that row's measured position, since user rows now reserve space for their Copy and Edit actions (#13649).
+
+- Fixed: a failed check of the account's logins no longer erases this Mac's device-list sync status. A device that is offline now reports why sync is stopped (no passphrase, a stale passphrase, a journal that cannot be read) instead of "Pending". Fleet requests still wait for a fresh device-list refresh.
+- Fixed: `car-machine-inventory` compiles on Windows again. Since #13685 the process-scan helper used only on macOS and Linux failed the build with dead-code errors.
+- Tests: the approval-pair and relay CarHost-witness fixtures mark their device's roster refreshed, as a real keeper pass would, now that fleet requests wait for one (#13699).
+
+- Tests: the restart case of the fleet maintenance suite records the fresh daemon's Pending roster itself, since the shared fixture now starts Ready (#13699).
+
+- Tests: the CarHost transcript layout tests now allow the growth scroll that streaming replies add (#13786). They still check that the transcript stays at the bottom while following, and never moves once the reader has scrolled up. The scrolled-up case grows the reply with paragraph breaks, which streamed Markdown keeps.
+
+- Tests: the collaboration read-cost test takes the fewest registry loads of three reads, so a background task's load during one read no longer decides the comparison.
+
+- Fixed: `car-registry` compiles on Windows again. Since #13883 the supervisor called `agent_wall::is_cars_own_assistant`, and `agent_wall` is built only on Linux and macOS. The check now lives in `agent_env`, which every platform builds, and `agent_wall` re-exports it.
+- Tests: two CarHost Sync settings tests now wait the standard hang bound, not 4 seconds, for a reload task to start. On a busy runner in the parallel phase the task started later than that.
+
+- Tests: the fleet sessions fixtures sign each serving device in to Parslee with a Ready roster, as a real daemon is, since #13699 refuses fleet requests on a device with no sign-in. The stranger test now checks the refusal a signed-in device gives a key that isn't on its roster.
+
+- Heal now reads its OpenRouter credential status and its unanswered-round history through its bounded `heal::proc::blocking` helper, the one way Heal may block on outside work, so a slow read can no longer hold up a Heal pass indefinitely.
+
+- Windows: car-registry builds again. The supervisor calls `agent_env::is_cars_own_assistant`, and `agent_wall` no longer re-exports it, so a call through the Linux/macOS-only `agent_wall` module now fails on every platform rather than only on Windows.
+
+- Docs: the open-room listing module's rustdoc links to `collab::rpc::open_rooms`, where that module lives, so `cargo doc` with broken-link checks builds car-server-core again.
+
+- Tests: the CarHost Coder rate-limit recovery tests wait up to the shared hang bound for an outcome instead of 2 seconds, so a reopen that takes longer while thousands of tests share the main actor no longer fails the full suite.
+
+- Coder on Linux: a shell command whose write to shared `/tmp` fails with "Read-only file system" now gets the same note as on macOS, naming the path and telling the model to write under `$TMPDIR` instead.
+
+- Fixed Heal searching archived task transcripts before the builtin implementation. Failed verification now rotates to another eligible free coder when available.
+
+- Fixed Heal counting temporary model rate limits and memory refusals as failed repairs when the model never answered. Heal refreshes free model availability and tries an eligible alternative on retry.
+
+- Fixed Heal alternating between two rate-limited models while other eligible free coders were available.
+
+- Fixed verbose build logs hiding the original tool error from the Heal coder.
+
+- Fixed Heal stopping a builtin repair during verification when coding had used part of the cold build allowance.
+
+- Fixed Heal treating a rejected OpenRouter request as a failed repair. A retry backed by local receipts keeps earlier real failures in the count.
+
+- Fixed Heal escalating unanswered model requests when a redundant build timed out. Heal retries unfiled escalations when local records prove every failed attempt received only rate limits or memory refusals.
+
+- Fixed a Swift compilation error that prevented macOS builds from including local inference and LoRA export.
+
+- **Session checks on Mac** now identify shared coding hosts without launching a separate ps process during collaboration refreshes.
+
+- CAR skips repeated endpoint announcements when a login lacks a trusted organization grant. Organization status explains how to resume announcements.
+
+- Parslee keeps HTML block boundaries when choosing private drafts so adjacent labels and headings cannot become a single recommendation.
+
+- On macOS, CAR combines pending reads of the same published sign-in state to reduce repeated Keychain helper launches. Requests arriving after a read starts get a fresh snapshot.
+
+- New `car-foundation` crate: the shared contracts the agent harness and the lifecycle control plane build on, including a cross-process single-writer session lease, the transition policy for model and harness switches, the permission lattice with monotonic ceilings, durable gates, a budgeted portable handoff and a reusable adapter conformance suite.
+
+- Personal sync avoids reopening superseded session activity updates each time a coding session changes state.
+
+- Collaboration rosters reuse historical names across sessions and reads, preserving earlier names and room-specific display choices.
+
+- Stable Mac installers keep the welcome and first-launch instructions from the verified nightly so menu names match the app.
+
+- CAR checks room membership and history access once per room during an unread-mail scan for each reader. Scoped reads skip unrelated posts before checking access.
+
+- CarHost: settle `PeoplePaneLayoutTests.onScreen` accessibility snapshots adaptively once layout and accessibility output stabilize, cutting serialized macOS UI test runtime without dropping coverage.
+
+- CarHost CI: localize plain top-level `func` edits/additions and plain `Sendable` conformance additions in `carhost_changed_tests.py` instead of falling back to full `CarHostTests` compilation.
+
+- Stable releases no longer skip winget. When the `WINGET_PKGS_PAT` secret is missing, the winget publish job now fails with an error naming the secret, and the stable stays "publishing (pending: winget)" until it is added and the job re-run, instead of finishing as published without winget. Stables up to v0.79.0 that recorded winget as skipped still show `skipped winget` in `car-release verify` (car#13900).
+
+- winget: the Parslee.Car manifest declares the Microsoft Visual C++ 2015+ x64 runtime the Windows binaries need, as winget's 0.56.1 entry did (car#13907).
+
+See the [release notes][v0.80.0].
+
 ## [v0.79.0] — 2026-12-18
 
 ### Changes
@@ -13616,6 +14212,7 @@ Windows x64 binaries and wheel; `car`, `car-server`, `car-memgine-eval` ship as 
 ## [v0.3.0] — 2026-04-19
 First public release. Full Python / Node.js binding parity, macOS + Linux binaries and wheels. See the [release notes][v0.3.0].
 
+[v0.80.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.80.0
 [v0.79.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.79.0
 [v0.78.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.78.0
 [v0.77.0]: https://github.com/Parslee-ai/car-releases/releases/tag/v0.77.0
