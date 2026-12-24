@@ -1,11 +1,19 @@
 ---
 name: car-fleet-build
-description: Run a user-requested Cargo build or test through CAR so it picks an available
-  device on the user's personal Parslee fleet. Use for ordinary cargo build or
-  cargo test in a Git checkout when CAR is available.
+description: Choose the CAR build governor for ordinary edit tests in CAR and
+  the personal Parslee fleet for explicitly requested device verification.
 ---
 
-Run `car fleet build` or `car fleet test` in the Cargo project directory.
+In the CAR repository with the build governor installed, run ordinary
+`cargo test` in `car-rs` or `scripts/smart-test.sh` at the repository root.
+Keep the requested scope even when both Macs are busy. The governor can
+choose a paired Mac or enrolled Boat Linux worker before waiting.
+`car fleet test --remote-only` bypasses Boat. Use it for a requested
+fleet revision or Mac check. Keep local artifacts, Mac verification and
+merge evidence on Mac. Honor local-only flags and policy refusals.
+
+For explicit fleet work or projects without this governor, run
+`car fleet build` or `car fleet test` in the Cargo project directory.
 Use `--repo <directory>` if the Cargo project is in a different directory.
 Use the assistant's normal shell permission flow. Allow enough time for a
 build to finish. CAR selects the device and prints the result, selected device,

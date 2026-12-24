@@ -3,17 +3,17 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.80.0 (2026-12-20). Every subcommand the installed binary reports is
+> 0.82.0 (2026-12-24). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 111 top-level commands, 344 nested subcommands
+> 115 top-level commands, 359 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
 ## Finding your way around
 
-`car` is one binary with 111 subcommands spanning several different jobs:
+`car` is one binary with 115 subcommands spanning several different jobs:
 running the built-in agent, coding, local model management, OS integrations,
 and installing other people's agents on your machine. This map groups the
 commands people actually reach for; the full alphabetical reference with every
@@ -199,6 +199,8 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car backup`](#car-backup) | Create, verify, and restore encrypted backups of CAR state |
 | [`car scout`](#car-scout) | The owner's cross-collaboration scouts: what they watch, what they opened, and how often you were glad they did |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
+| [`car lifecycle`](#car-lifecycle) | Units of the lifecycle control plane: their state, whether their earlier workers are known to be gone, and confirming that one is |
+| [`car notify`](#car-notify) | Show a notification on this computer, with a local page to open on click |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car paid-inference`](#car-paid-inference) | Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task |
 | [`car daemon`](#car-daemon) | Start the daemon server (delegates to car-server binary) |
@@ -218,7 +220,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car identity`](#car-identity) | Show or change the name your assistant answers to — in conversation, in the host apps, and as its voice wake word |
 | [`car init`](#car-init) | Initialize a .car/ project directory for team-shared configuration |
 | [`car doctor`](#car-doctor) | Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseable `~/.car` state files, version skew, and leftover files from a previous install. Runs entirely against the local filesystem — no daemon required, so it works even when `car-server` won't start |
-| [`car feedback`](#car-feedback) | Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, the `car doctor` report, bounded log tails, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first |
+| [`car feedback`](#car-feedback) | Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, health and model counts, OS, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first |
 | [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost requires local installation consent and cannot pin a version. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced |
 | [`car purge`](#car-purge) | Remove this CAR install's own state under `~/.car` (config, logs, managed models, binaries) and reap any OS-level schedules CAR installed — for a clean slate before a reinstall. On macOS this also clears CarHost.app's user-level state and resets its privacy (TCC) permissions, so a reinstall really does re-run permission onboarding. NEVER touches the shared HuggingFace model cache (other tools use it); managed models are symlinks into it, so only the links are removed, not the multi-GB blobs. (To uninstall a single contributed agent instead, use `car uninstall <id>`.) |
 | [`car code`](#car-code) | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
@@ -238,6 +240,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car acp`](#car-acp) | Drive Agent Client Protocol agents (Grok, Kiro, any ACP registry agent) with CAR deciding their permission requests |
 | [`car project`](#car-project) | Manage CAR-managed projects (a named, git-backed workspace CAR creates for you — no repo to pick) |
 | [`car parslee`](#car-parslee) | Parslee platform capabilities for the signed-in account (requires `car auth login`) |
+| [`car org`](#car-org) | Organization administration: create an organization, manage settings, members, roles, and invitations through CAR |
 | [`car agent`](#car-agent) | Build and run in-daemon agents from plain-language descriptions. An agent runs inside CAR — nothing to install |
 | [`car build`](#car-build) | Build a runnable workflow from a natural-language goal |
 | [`car dream`](#car-dream) | Run memory consolidation ("dream") — prune, GC, embed, evolve |
@@ -273,6 +276,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car telemetry`](#car-telemetry) | Execution-data collection: see what is collected and what would be sent, turn it off or on, delete or export it, and rate runs |
 | [`car job`](#car-job) | Start a command that keeps running after this shell ends, and read, wait for, follow, cancel or purge it from any later shell (macOS and Linux) |
 | [`car schedule`](#car-schedule) | Schedule commands to run on a cadence (launchd / cron / schtasks) |
+| [`car connectors`](#car-connectors) | Register local MCP servers as connectors and enable their tools |
 | [`car registry`](#car-registry) | Registry tooling for the contributed-agents registry (Parslee-ai/car#182 phase 5): `digest` a manifest, or `validate` a registry directory (the CI gate run by Parslee-ai/car-agent-registry) |
 | [`car fleet`](#car-fleet) | What every CAR instance you can reach can do — agents, capabilities and models across the fleet — and whether this machine takes coding subtasks farmed out by peers (`car fleet enroll`). Needs a running daemon |
 | [`car harness`](#car-harness) | Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this machine's config; `set` goes through the daemon so your other machines converge on the same values over sync |
@@ -371,6 +375,37 @@ Usage: car collab post [OPTIONS] <COLLABORATION> <BODY>
 Arguments:
   <COLLABORATION>
   <BODY>
+
+Options:
+      --org <ORG>
+      --json
+  -h, --help       Print help
+```
+
+#### car collab conversation
+
+```text
+Show recent room posts without marking them read
+
+Usage: car collab conversation [OPTIONS] <COLLABORATION>
+
+Arguments:
+  <COLLABORATION>
+
+Options:
+      --org <ORG>
+      --limit <LIMIT>
+      --before <BEFORE>  The next cursor from the previous page
+      --json
+  -h, --help             Print help
+```
+
+#### car collab who
+
+```text
+List people, agents and sessions you can invite by name
+
+Usage: car collab who [OPTIONS]
 
 Options:
       --org <ORG>
@@ -1875,6 +1910,9 @@ Options:
           aside its backoff and its `needs-human` label: you are asking for it. Opens a pull request
           only
 
+      --retry <KEY:ROUND>
+          Request one more attempt for an unfiled escalation shown by car heal status
+
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -2332,6 +2370,80 @@ Options:
       --note <NOTE>
       --json
   -h, --help                         Print help
+```
+
+### car lifecycle
+
+```text
+Units of the lifecycle control plane: their state, whether their earlier workers are known to be
+gone, and confirming that one is
+
+Usage: car lifecycle <COMMAND>
+
+Commands:
+  status           List units with their state and whether their earlier workers are known to be
+  gone
+  confirm-cleanup  Record that you checked an earlier worker of a unit is gone, so the unit may run
+  again here and be moved to another machine. Only needed when CAR could not prove it: a process
+  survived, CAR's tracking of the worker had a gap, or (on macOS) the worker ran without the sandbox
+  that forbids detaching, as a service whose manifest sets `needs_host_jobs` does. A normal stop,
+  pause or idle unload needs none. The record keeps saying CAR could not prove it; your name is
+  added beside it
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car lifecycle status
+
+```text
+List units with their state and whether their earlier workers are known to be gone
+
+Usage: car lifecycle status [OPTIONS]
+
+Options:
+      --unit <UNIT>  Show one unit's cleanup records in full
+      --json         Emit machine-readable JSON
+  -h, --help         Print help
+```
+
+#### car lifecycle confirm-cleanup
+
+```text
+Record that you checked an earlier worker of a unit is gone, so the unit may run again here and be
+moved to another machine. Only needed when CAR could not prove it: a process survived, CAR's
+tracking of the worker had a gap, or (on macOS) the worker ran without the sandbox that forbids
+detaching, as a service whose manifest sets `needs_host_jobs` does. A normal stop, pause or idle
+unload needs none. The record keeps saying CAR could not prove it; your name is added beside it
+
+Usage: car lifecycle confirm-cleanup [OPTIONS] --unit <UNIT> --by <CONFIRMED_BY>
+
+Options:
+      --unit <UNIT>        Unit whose earlier workers you checked
+      --by <CONFIRMED_BY>  Your name, recorded with the confirmation
+      --cage <CAGE_IDS>    Confirm only this cage (repeatable); without it every open cage of the
+      unit is confirmed
+      --note <NOTE>        What you checked
+  -h, --help               Print help
+```
+
+### car notify
+
+```text
+Show a notification on this computer, with a local page to open on click
+
+Usage: car notify [OPTIONS] --title <TITLE> --body <BODY>
+
+Options:
+      --title <TITLE>        The notification's title
+      --body <BODY>          What it says
+      --subtitle <SUBTITLE>  A second line under the title
+      --sound <SOUND>        The name of the sound to play. Silent without one
+      --open <URL>           The page a click opens: an http link on 127.0.0.1 or localhost. CarHost
+      must be open to show it
+      --json                 Print the daemon's reply as JSON
+  -h, --help                 Print help
 ```
 
 ### car needs
@@ -3446,16 +3558,18 @@ Options:
 ### car feedback
 
 ```text
-Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, the `car
-doctor` report, bounded log tails, and a version stamp) into the local outbox at
-`~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved
-while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One
-saved signed out stays on this computer for `--export`. Works with the daemon down, like `car
-doctor`. macOS and Windows; Linux needs its own leak-path audit first
+Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, health and
+model counts, OS, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing
+is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the
+background, and `car feedback --list` shows whether it went. One saved signed out stays on this
+computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux
+needs its own leak-path audit first
 
 Usage: car feedback [OPTIONS]
 
 Options:
+      --attach-logs                Review recent logs and confirm before attaching them to this
+      report. Logs can contain private text. Requires an interactive terminal
       --description <DESCRIPTION>  What went wrong (10–5000 characters). Prompts when omitted
       --list                       List your saved reports and their status in plain language
       --show <ID>                  Print exactly what a saved report holds (its redacted bundle)
@@ -3654,6 +3768,7 @@ Usage: car board [OPTIONS]
        car board <COMMAND>
 
 Commands:
+  intake      Review and sign issuer-staged internal intake terms in a personal terminal
   items       List the shared work board: what is in flight, who is driving it, and what it waits on
   (the coder-session monitor is plain `car board`)
   history     One item's history: each change, the session that made it, comments
@@ -3696,6 +3811,39 @@ Options:
       --repo <REPO>
           Repository the board opens against — pre-fills new runs and grounds discussions. Relative
           paths (`.`, `../sibling`) resolve against your current directory (default: `.`)
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### car board intake
+
+```text
+Review and sign issuer-staged internal intake terms in a personal terminal
+
+Usage: car board intake --org <ORG> --account <ACCOUNT> --terms <TERMS> --archive <ARCHIVE> <ACTION>
+
+Arguments:
+  <ACTION>
+          Possible values:
+          - consent
+          - approve
+          - withdraw
+          - replacement: Ask for replacement terms for unfinished work using the original stopped
+          terms
+
+Options:
+      --org <ORG>
+          Organization ID of the active personal login
+
+      --account <ACCOUNT>
+          Account ID of the person making this decision
+
+      --terms <TERMS>
+          Unmodified JSON file provided by the organization's issuer
+
+      --archive <ARCHIVE>
+          Absolute path to a dedicated private directory for signed requests and receipts
 
   -h, --help
           Print help (see a summary with '-h')
@@ -3998,10 +4146,19 @@ Arguments:
           reuse the checkpointed goal
 
 Options:
-      --resume <RUN_ID>
-          Continue a prior one-shot run from its latest durable checkpoint. The original goal may be
-          omitted or repeated exactly; a different goal and a changed model-visible tool set are
+      --resume <SESSION_OR_RUN_ID>
+          Continue a session (`ses_...`) or a prior one-shot run from its latest durable checkpoint.
+          A session continues where its journal left off; a turn waiting on an approval is asked
+          again at a terminal, or answered with --approve/--deny. For a run, the original goal may
+          be omitted or repeated exactly; a different goal and a changed model-visible tool set are
           refused
+
+      --approve <GATE_ID>
+          With --resume, approve the gate the session's turn waits on and finish the turn
+
+      --deny <GATE_ID>
+          With --resume, deny the gate the session's turn waits on and finish the turn without that
+          call
 
       --local
           Run on the LOCAL host instead of the default Docker sandbox. Writes and shell then require
@@ -4966,11 +5123,16 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-Point an ACP client at `car acp serve` as an agent command. Sessions must be started with an empty
-mcpServers list: car does not yet connect MCP servers a client offers, and refuses a session that
-offers them. On this connection, session/load replays completed prompts and answer summaries as
-text. session/resume continues without replay. Both require the original working directory.
-Session IDs expire when the connection closes. Tool events and permissions are never restored.
+Point an ACP client at `car acp serve` as an agent command. A session may offer MCP servers over
+stdio or HTTP (SSE is refused): car starts or connects them for the session and adds their tools
+to each prompt, and every call to one goes through CAR's policy rules and is sent to the client
+as a permission request first. Sessions are saved under CAR's state directory and outlive the
+connection and the server process: each prompt continues the session's transcript from its
+journal, and a call that already finished is never run again. session/load replays completed
+prompts and answer summaries as text, and session/resume continues without replay. Both require
+the original working directory, and car does not store MCP servers: session/load connects the
+ones it offers. One car process at a time has a session open; another is refused until it
+closes.
 ```
 
 ### car project
@@ -5081,6 +5243,103 @@ Options:
       --title <TITLE>    Optional title override
       --author <AUTHOR>  Optional author name for document metadata
   -h, --help             Print help
+```
+
+### car org
+
+```text
+Organization administration: create an organization, manage settings, members, roles, and
+invitations through CAR
+
+Usage: car org <COMMAND>
+
+Commands:
+  create       Create a new Parslee organization with explicit acceptance of the Terms of Service
+  (https://parslee.ai/terms), End User Agreement (https://parslee.ai/eua), and Privacy Policy
+  (https://parslee.ai/privacy).
+  settings     Read or update organization settings (telemetry policy and knowledge defaults)
+  members      List members, update roles, or remove members in an organization
+  invitations  List, create, resend, or revoke organization invitations
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car org create
+
+```text
+Create a new Parslee organization with explicit acceptance of the Terms of Service
+(https://parslee.ai/terms), End User Agreement (https://parslee.ai/eua), and Privacy Policy
+(https://parslee.ai/privacy).
+
+Usage: car org create [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  Organization display name
+
+Options:
+      --accept-terms             Explicit acceptance of Parslee's Terms of Service
+      (https://parslee.ai/terms), End User Agreement (https://parslee.ai/eua), and Privacy Policy
+      (https://parslee.ai/privacy).
+      --confirmed-different-org  Confirm creating an additional organization on the same tenant
+      --account <ACCOUNT>        Optional signed-in Parslee account id
+      --json                     Print raw JSON output
+  -h, --help                     Print help
+```
+
+#### car org settings
+
+```text
+Read or update organization settings (telemetry policy and knowledge defaults)
+
+Usage: car org settings <COMMAND>
+
+Commands:
+  get   Read the organization's current settings
+  set   Update one or more organization settings
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car org members
+
+```text
+List members, update roles, or remove members in an organization
+
+Usage: car org members <COMMAND>
+
+Commands:
+  list      List human members of the organization
+  set-role  Change a member's organization role (Viewer | Member | Admin | Owner)
+  remove    Remove a member from the organization
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car org invitations
+
+```text
+List, create, resend, or revoke organization invitations
+
+Usage: car org invitations <COMMAND>
+
+Commands:
+  list     List invitations in the organization
+  create   Invite a teammate by email and role
+  resend   Resend a pending invitation
+  revoke   Revoke a pending invitation
+  pending  List pending organization invitations sent to your signed-in account.
+  accept   Accept a pending organization invitation for your signed-in account.
+  dismiss  Hide or restore a pending invitation on this device only (does not revoke it on Parslee).
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
 ```
 
 ### car agent
@@ -5337,6 +5596,9 @@ Usage: car browse <COMMAND>
 Commands:
   run     Execute a script of browser operations in order. See docs for the script JSON schema (see
   crates/car-cli/BROWSE.md once published)
+  list    List the browsers CAR has open on this machine, and which agent or coding session opened
+  each. Says so when a browser has no window, and when no agent or coding session was recorded for
+  it. Not available on Windows
   schema  Print the script schema and the list of supported operations
   help    Print this message or the help of the given subcommand(s)
 
@@ -5368,6 +5630,20 @@ Options:
       the browser up after the person closes its window (macOS and Linux)
       --pretty           Output trace as pretty JSON instead of compact
   -h, --help             Print help
+```
+
+#### car browse list
+
+```text
+List the browsers CAR has open on this machine, and which agent or coding session opened each. Says
+so when a browser has no window, and when no agent or coding session was recorded for it. Not
+available on Windows
+
+Usage: car browse list [OPTIONS]
+
+Options:
+      --json  Print JSON: `{browsers: [{pid, owner, headless, handed_off}]}`
+  -h, --help  Print help
 ```
 
 #### car browse schema
@@ -8103,6 +8379,11 @@ Options:
           Run via the in-daemon timer instead of the OS scheduler. Fires only while car-server is
           up, and misses anything scheduled while it is down. Interval cadences only
 
+      --run-at-load
+          Also run once each time the OS job is loaded: at login, and right away when the job is
+          installed or reinstalled (`add`, `update`, `reconcile`). Each such run is recorded like
+          any other. macOS (launchd) only; refused on cron and Windows Task Scheduler
+
       --working-dir <WORKING_DIR>
           Working directory for the command
 
@@ -8193,6 +8474,108 @@ Options:
           Print help (see a summary with '-h')
 ```
 
+### car connectors
+
+```text
+Register local MCP servers as connectors and enable their tools
+
+Usage: car connectors <COMMAND>
+
+Commands:
+  add-stdio  Register a local MCP server that speaks over stdin/stdout
+  enable     Enable tools of a connector so agents and sessions can call them
+  list       List registered connectors and whether each is connected
+  tools      List a connector's tools with their canonical names, descriptions and argument schemas
+  remove     Remove a connector: stop its server and forget it
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+#### car connectors add-stdio
+
+```text
+Register a local MCP server that speaks over stdin/stdout.
+
+Registers by name at most once: run again with the same command and nothing changes; with a
+different command the connector is updated in place, keeping its enabled tools. No tool is enabled
+by adding.
+
+Usage: car connectors add-stdio [OPTIONS] --name <NAME> -- <COMMAND>...
+
+Arguments:
+  <COMMAND>...
+          The program to launch, then its arguments, after `--`, e.g. `car connectors add-stdio
+          --name tools -- /usr/bin/python3 -I server.py`
+
+Options:
+      --name <NAME>
+          Connector name; its tools are named `mcp_<slug>_<tool>`
+
+      --env <NAME=VALUE>
+          Environment variable for the server, as NAME=VALUE. Repeatable
+
+      --json
+          Print the daemon's reply as JSON
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### car connectors enable
+
+```text
+Enable tools of a connector so agents and sessions can call them
+
+Usage: car connectors enable [OPTIONS] --name <NAME> [TOOLS]...
+
+Arguments:
+  [TOOLS]...  Tool names, bare (`calc`) or canonical (`mcp_<slug>_calc`)
+
+Options:
+      --name <NAME>  Connector name (or slug)
+      --all          Enable every tool the connector offers
+  -h, --help         Print help
+```
+
+#### car connectors list
+
+```text
+List registered connectors and whether each is connected
+
+Usage: car connectors list [OPTIONS]
+
+Options:
+      --json  Emit raw JSON instead of a table
+  -h, --help  Print help
+```
+
+#### car connectors tools
+
+```text
+List a connector's tools with their canonical names, descriptions and argument schemas
+
+Usage: car connectors tools [OPTIONS] --name <NAME>
+
+Options:
+      --name <NAME>  Connector name (or slug)
+      --json         Emit raw JSON instead of text
+  -h, --help         Print help
+```
+
+#### car connectors remove
+
+```text
+Remove a connector: stop its server and forget it
+
+Usage: car connectors remove --name <NAME>
+
+Options:
+      --name <NAME>  Connector name (or slug)
+  -h, --help         Print help
+```
+
 ### car registry
 
 ```text
@@ -8269,8 +8652,8 @@ running daemon
 Usage: car fleet <COMMAND>
 
 Commands:
-  server                      Run this machine as a fleet server its Parslee organization owns,
-  which every member of the org can send `car fleet test` jobs to
+  server                      Enroll and manage organization-owned fleet servers and their hosted
+  agents
   update                      Ask CarHost here and on enrolled own devices. Installation requires
   local consent
   show                        Every agent, capability, and model across this daemon and every CAR
@@ -8327,28 +8710,29 @@ Options:
 #### car fleet server
 
 ```text
-Run this machine as a fleet server its Parslee organization owns, which every member of the org can
-send `car fleet test` jobs to
+Enroll and manage organization-owned fleet servers and their hosted agents
 
 Usage: car fleet server <COMMAND>
 
 Commands:
-  enroll  Enroll this machine as a fleet server its Parslee organization owns, with the one-time
+  run-agent  Reply to explicitly addressed room posts as a supervised agent
+  agent      Manage the organization's agents on one fleet server. Prints JSON
+  enroll     Enroll this machine as a fleet server its Parslee organization owns, with the one-time
   code an org Owner or Admin created for it. Restart the daemon afterwards to run as the server
-  status  This machine's enrollment, session and certificate expiry, and the org policy in force
-  create  Create an org fleet server and print the one-time code that enrolls a machine as it. Needs
-  an Owner or Admin of the org
-  code    A new one-time enrollment code for an existing fleet server; it replaces any unused one.
+  status     This machine's enrollment, session and certificate expiry, and the org policy in force
+  create     Create an org fleet server and print the one-time code that enrolls a machine as it.
   Needs an Owner or Admin of the org
-  list    The org's fleet servers and the machines enrolled as each
-  remove  Deactivate a fleet server so no machine enrolled as it signs in again, or with `--key`
+  code       A new one-time enrollment code for an existing fleet server; it replaces any unused
+  one. Needs an Owner or Admin of the org
+  list       The org's fleet servers and the machines enrolled as each
+  remove     Deactivate a fleet server so no machine enrolled as it signs in again, or with `--key`
   revoke one machine's key only. Needs an Owner or Admin of the org
-  policy  Show the org's fleet server policy, or change it with the flags below. A change needs an
-  Owner or Admin of the org; servers admit no job until the policy lists its repository and job
+  policy     Show the org's fleet server policy, or change it with the flags below. A change needs
+  an Owner or Admin of the org; servers admit no job until the policy lists its repository and job
   class
-  audit   The org's fleet server job records: who ran what, where and how it ended. Needs an Owner
-  or Admin of the org
-  help    Print this message or the help of the given subcommand(s)
+  audit      The org's fleet server job records: who ran what, where and how it ended. Needs an
+  Owner or Admin of the org
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help

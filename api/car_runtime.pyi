@@ -816,6 +816,7 @@ class CarRuntime:
         url: Optional[str] = None,
         bearer: Optional[str] = None,
         tenant_token: Optional[str] = None,
+        additional: bool = False,
     ) -> None:
         """Connect to the default local daemon, or to ``url``.
 
@@ -836,6 +837,13 @@ class CarRuntime:
         a per-call ``tenant`` or ``tenant_id`` must equal it, and on a runtime
         without one it is refused with reason ``tenant_requires_credential``.
         Raises ``ValueError`` when combined with ``bearer``.
+
+        ``additional`` opens an additional connection beside a supervised
+        agent's own connection. Initial sign-in and every reconnect send
+        ``session.auth`` with ``attach: false``, so the primary connection keeps
+        its attachment and closing this runtime detaches nothing. Defaults to
+        ``False``. Raises ``ValueError`` when combined with ``bearer`` or
+        ``tenant_token``.
         """
         ...
 
@@ -1839,6 +1847,45 @@ class CarRuntime:
     def parslee_auth(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `parslee.auth` (operator).
 
+    def parslee_org_create(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.create` (operator_only).
+
+    def parslee_org_invitations_accept(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.accept` (operator_only).
+
+    def parslee_org_invitations_create(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.create` (operator).
+
+    def parslee_org_invitations_dismiss(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.dismiss` (operator_only).
+
+    def parslee_org_invitations_list(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.list` (operator).
+
+    def parslee_org_invitations_pending(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.pending` (operator_only).
+
+    def parslee_org_invitations_resend(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.resend` (operator).
+
+    def parslee_org_invitations_revoke(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.invitations.revoke` (operator).
+
+    def parslee_org_members_list(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.members.list` (operator).
+
+    def parslee_org_members_remove(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.members.remove` (operator).
+
+    def parslee_org_members_set_role(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.members.set_role` (operator).
+
+    def parslee_org_settings_get(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.settings.get` (operator).
+
+    def parslee_org_settings_update(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `parslee.org.settings.update` (operator).
+
     def permission_classify(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `permission.classify` (operator).
 
@@ -1967,6 +2014,30 @@ class CarRuntime:
 
     def session_policy_open(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `session.policy.open` (operator).
+
+    def sessions_answer(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.answer` (operator_only).
+
+    def sessions_gates(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.gates` (operator_only).
+
+    def sessions_list(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.list` (operator_only).
+
+    def sessions_release(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.release` (operator_only).
+
+    def sessions_resume(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.resume` (operator_only).
+
+    def sessions_start(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.start` (operator_only).
+
+    def sessions_transcript(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.transcript` (operator_only).
+
+    def sessions_turn(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.turn` (operator_only).
 
     def skill_adopt_pack(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `skill.adopt_pack` (operator).
@@ -4193,9 +4264,11 @@ class CarRuntime:
         billing,models}`` where billing is ``"metered" | "subscription" |
         "unknown" | None``; derivation usage is separate from execution-loop usage.
         After independent verification starts, ``verification`` carries
-        ``{round,grades,probes,isolation,audit?,not_checked?,kept_on_this_mac?}``;
-        delivery requires every grade to be ``PASS`` and a clean
-        different-family audit attestation. A Build an Agent session may instead
+        ``{round,grades,probes,isolation,audit?,not_checked?,kept_on_this_mac?,
+        person_confirmed?}``. ``person_confirmed [{outcome_id,prerequisite,
+        tree_id,answered_by}]`` lists ``UNPROVEN`` outcomes the person confirmed
+        themselves for that exact tree. Delivery requires every grade to be
+        ``PASS`` or so confirmed, and a clean different-family audit attestation. A Build an Agent session may instead
         carry no audit and ``not_checked`` (why it was saved without an
         independent check); with ``kept_on_this_mac: True`` (an agent that keeps
         everything on this Mac) it also has no grades, and delivery needs
@@ -4315,6 +4388,7 @@ class CarRuntime:
         organization_id: Optional[str] = None,
         personal: Optional[bool] = None,
         decision_class: Optional[str] = None,
+        engine: Optional[str] = None,
     ) -> str:
         """Open a repo-grounded, strictly **read-only** discussion — a thinking
         surface for working out what a change should be, before a run exists.
@@ -4328,7 +4402,17 @@ class CarRuntime:
         repository's declared org, else your default org, else personal;
         ``personal=True`` opens it personal even where a default applies. A
         reopened conversation (``resume_id``) keeps the organization it
-        recorded, so both are refused there."""
+        recorded, so both are refused there.
+
+        ``engine`` names the engine the conversation's tasks will run on
+        (``native``, ``external:claude-code``, ...). The reply's
+        ``engine_refusal`` is ``{"engine", "message", "alternatives"}`` when
+        ``coder_start`` would refuse that engine in the conversation's work
+        context, with ``alternatives`` the engines it offers instead, and
+        ``None`` otherwise. ``None`` does not promise a start: it is also the
+        answer for Codex, and for ``external`` or ``foreman`` with no CLI named,
+        where the answer depends on a login that opening a conversation does
+        not read."""
 
     def coder_discuss_send(self, discussion_id: str, text: str) -> str:
         """Send one operator message. Returns ``{"ok", "seq"}`` where ``seq``
@@ -4356,6 +4440,15 @@ class CarRuntime:
         true, and the conversation still reopens. Another principal's id, or
         an unknown one, is refused as unavailable. Returns
         ``{"ok": true, "archived": ...}``."""
+
+    def coder_discuss_undo(self, discussion_id: str) -> str:
+        """Put back what the conversation's newest reply not yet undone
+        changed, as it was when that reply started. Files edited since, or
+        also changed by git during the reply, stay and are named in
+        ``undone["kept"]``. Calling it again walks back one more reply.
+        Refused while a reply is running and for a read-only conversation.
+        Returns ``{"ok": true, "undone": {"started_ms", "restored", "kept",
+        "commits_kept"}}``."""
 
     def coder_discuss_list(self) -> str:
         """The caller's principal's discussions: ``{"discussions":
@@ -5247,6 +5340,9 @@ class HostClient:
     def agent_permissions_set_tool(self, params_json: str) -> str: ...
     # Generated host wrapper for `agent_permissions.set_tool`.
 
+    def agents_external_chat_settings(self, params_json: str) -> str: ...
+    # Generated host wrapper for `agents.external_chat_settings`.
+
     def agents_install(self, params_json: str) -> str: ...
     # Generated host wrapper for `agents.install`.
 
@@ -5427,6 +5523,9 @@ class HostClient:
     def declagents_set_enabled(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.set_enabled`.
 
+    def declagents_set_naming_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.set_naming_rule`.
+
     def declagents_set_schedule(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.set_schedule`.
 
@@ -5501,6 +5600,12 @@ class HostClient:
 
     def lattice_disconnect(self, params_json: str) -> str: ...
     # Generated host wrapper for `lattice.disconnect`.
+
+    def lattice_hosted_approvals(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lattice.hosted.approvals`.
+
+    def lattice_hosted_approve(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lattice.hosted.approve`.
 
     def lattice_knock(self, params_json: str) -> str: ...
     # Generated host wrapper for `lattice.knock`.
@@ -5579,6 +5684,57 @@ class HostClient:
 
     def ledger_rung_changes_list(self, params_json: str) -> str: ...
     # Generated host wrapper for `ledger.rung_changes.list`.
+
+    def lifecycle_bulk_resume(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.bulk_resume`.
+
+    def lifecycle_drain(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.drain`.
+
+    def lifecycle_hosts_list(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.hosts.list`.
+
+    def lifecycle_migrate_confirm(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.migrate.confirm`.
+
+    def lifecycle_migrate_import(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.migrate.import`.
+
+    def lifecycle_migrate_package(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.migrate.package`.
+
+    def lifecycle_pause_all(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.pause_all`.
+
+    def lifecycle_reconcile(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.reconcile`.
+
+    def lifecycle_unit_archive(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.archive`.
+
+    def lifecycle_unit_command(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.command`.
+
+    def lifecycle_unit_create(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.create`.
+
+    def lifecycle_unit_force_stop(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.force_stop`.
+
+    def lifecycle_unit_get(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.get`.
+
+    def lifecycle_unit_list(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.list`.
+
+    def lifecycle_unit_pause(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.pause`.
+
+    def lifecycle_unit_resume(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.resume`.
+
+    def lifecycle_unit_stop(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.unit.stop`.
 
     def machine_leftovers_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `machine.leftovers.remove`.
@@ -5863,6 +6019,20 @@ def verify(
     built only from *declared* effects. Each check record carries the
     same ``tier`` as the findings it contributed.
     """
+
+
+def harness_sessions_call(
+    method: str,
+    params_json: str,
+    store: Optional[str] = None,
+) -> str:
+    """Run one ``sessions.*`` method (``start``, ``turn``, ``resume``,
+    ``release``, ``gates``, ``answer``, ``transcript``, ``list``) against an
+    in-process harness store, with no daemon. ``store`` defaults to
+    ``harness`` under the CAR state root, the store the daemon shares. Params
+    and results are the daemon method's; a failure raises
+    ``RuntimeError("<code>: <message>")``. ``car_runtime.sessions`` drives
+    it with an in-process turn loop and typed callback tools."""
 
 
 def simulate(
@@ -6884,7 +7054,8 @@ def suggest_schedule(phrase: str, timezone: Optional[str] = None) -> str:
 def schedule_task(spec_json: str) -> str:
     """Schedule a deterministic command on a cadence, hiding the OS backend (#72).
     ``spec_json`` = ``{ name, program, args?, cadence: { interval_secs? | cron? },
-    durable?, working_dir?, env?, timeout_secs?, stdout_path?, stderr_path? }``.
+    durable?, run_at_load?, working_dir?, env?, timeout_secs?, stdout_path?, stderr_path? }``.
+    ``run_at_load`` (durable, launchd only) also fires the job once each time it is loaded.
     A durable task's OS job fires through ``car schedule run-recorded --digest``,
     which runs only the command the job was installed with, records every run (``last_run_at``, ``run_count``, ``executions``) and
     appends the command's output to ``stdout_path``/``stderr_path`` (absolute;
@@ -7475,9 +7646,15 @@ def local_notification(args_json: str) -> str:
     """Deliver a user-visible local notification.
 
     ``args_json`` shape: ``{"title": "...", "body": "...",
-    "subtitle": "...", "sound": "..."}``. ``title`` and ``body`` are
-    required. Returns JSON ``{"delivered", "platform", "backend"}``.
+    "subtitle": "...", "sound": "...", "open_url": "..."}``. ``title`` and
+    ``body`` are required. Returns JSON ``{"delivered", "platform",
+    "backend"}``, plus ``"reason"`` when it was not delivered.
     iOS delivery is owned by the signed host app via UserNotifications.
+
+    ``open_url`` (an ``http`` link on 127.0.0.1 or localhost) needs CarHost,
+    so this in-process call reports ``delivered: false`` for it. Use
+    ``daemon_call("notifications.local", args_json)`` to have a click open
+    the page.
     """
 
 
@@ -7898,6 +8075,7 @@ def agents_invoke_external(
       {
         "answer": str,
         "session_id": str | None,
+        "cli_version": str | None,  # version of the CLI that ran, when it said
         "api_key_source": str | None,  # credential Claude Code used: "none" = its login, else the key's name
         "credential": str | None,  # what CAR selected: "login", "api_key" or "cloud"
         "turns": int,

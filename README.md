@@ -116,6 +116,10 @@ Create a separate room for the joint task. Check the invite list and treat every
 
 The CAR binaries are free for commercial use. Keep your existing subscriptions or use local models. Your providers may bill separately. If you choose paid Parslee models, your organization shares a prepaid balance. [See optional model pricing](https://parslee.ai/#pricing)
 
+**Does each teammate need a separate top-up?**
+
+No. Parslee allows unlimited seats. If you add a teammate, you both draw from the same organization balance when you use paid Parslee models. A one-time top-up adds credit that expires after one year. Subscriptions and automatic reloads cost extra if you enable them. [Review top-up terms](https://parslee.ai/#pricing)
+
 ## Run a team pilot
 
 Pick a bug your team has already fixed. Start both tools on the same pre-fix revision in a sandbox with synthetic data. Connect them to CAR, name an owner in the room and adapt this cart example to your bug. Limit the investigator to read-only access where supported. Check the working tree before handing off.
@@ -258,7 +262,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 # macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
 # inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
-# pin a version with CAR_VERSION=v0.80.0
+# pin a version with CAR_VERSION=v0.82.0
 ```
 
 macOS is Apple Silicon only (15+). Linux x86_64/aarch64 and Windows x86_64 are

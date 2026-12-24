@@ -43,7 +43,7 @@ See `docs/proposals/remote-mcp-connectors.md`.
 - **Params**: `{ name: string, url: string, headers?: { [name: string]: string } }`
   — `headers` is an optional map of secret auth-header name → value (stored in
   the keychain, not the manifest).
-- **Returns**: `ConnectorStatus` `{ slug, name, url, connected: bool, tool_count, enabled_count, last_error?: string }`
+- **Returns**: `ConnectorStatus` `{ slug, name, url, connected: bool, tool_count, enabled_count, last_error?: string, stdio?: { command, args?: string[], arg_count, env_keys: string[] } }`. `stdio` is present only for a local stdio connector and names what it launches; environment values are never returned, only their names. Only a CAR host session gets `args` from `connectors.list`; any other caller gets `command`, `arg_count` and `env_keys` with no argument values, since an argument can carry a secret in any form. `car connectors list` presents the host credential when this machine has one.
 - For unauthenticated or static-token servers. Registers the connector,
   connects, and discovers tools. No tools are enabled by the add itself — call
   `connectors.enable_tools` next.
@@ -95,16 +95,31 @@ See `docs/proposals/remote-mcp-connectors.md`.
 
 #### `connectors.tools`
 - **Params**: `{ slug: string }`
-- **Returns**: `ToolView[]` — `{ name, canonical, description, enabled: bool }`
-  where `name` is the bare server-side tool name and `canonical` is the
-  model-visible `mcp_{slug}_{name}`.
+- **Returns**: `ToolView[]` — `{ name, canonical, description, enabled: bool, input_schema: object | null }`
+  where `name` is the bare server-side tool name, `canonical` is the
+  model-visible `mcp_{slug}_{name}`, and `input_schema` is the argument
+  schema the server reported (its `inputSchema`).
 
 #### `connectors.add_stdio`
-- **Params**: `{ name: string, command: string, args?: string[], env?: { [k: string]: string } }`
-- **Returns**: `ConnectorStatus`
+- **Params**: `{ name: string, command: string, args?: string[], env?: { [k: string]: string }, upsert?: bool }`
+- **Returns**: `ConnectorStatus`, plus `change: "added"|"unchanged"|"updated"` when `upsert` is true.
 - Registers a **local** MCP server launched as a subprocess over stdio
   (reusing the engine's stdio transport), connects, and discovers tools. No
   tools are enabled by the add itself.
+- The server never inherits the daemon's own credentials: `CAR_AUTH_TOKEN`,
+  `CAR_AUTH_TOKEN_FILE`, `CAR_HOST_TOKEN`, `CAR_AGENT_TOKEN` and every other
+  `CAR_*` variable whose name contains TOKEN, KEY, SECRET, PASSWORD or AUTH
+  are removed from its environment. The rest of the daemon's environment is
+  inherited as before, and every `env` value is passed whatever its name.
+- `upsert: true` (what `car connectors add-stdio` sends) registers by `name`
+  at most once. With no connector of that name it adds one (`added`). A stdio
+  connector of that name already launching the same `command`, `args` and
+  `env` is left alone (`unchanged`). One launching anything else is changed in
+  place and reconnected (`updated`): it keeps its slug and its enabled tools,
+  and open sessions get the new server's tools. A remote connector with that
+  name, or several connectors with it, are refused and nothing changes.
+  Without `upsert`, a second add of a name makes a second connector, as
+  described under `connectors.add`.
 - **Linux, supervised agents.** The daemon starts the named program as itself, outside any agent's Landlock wall, so a session bound to a supervised agent (`session.auth { agent_id, token }`) is refused with `connectors.add_stdio is not available to a supervised agent: it makes the daemon start a program outside the agent's wall`, and the refusal is logged. On the Mac (no agent wall) nothing changes. Host sessions, the daemon-token operator and the CLI are unchanged on every platform.
 
 #### `connectors.enable_tools`

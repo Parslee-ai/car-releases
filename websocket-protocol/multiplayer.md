@@ -22,7 +22,7 @@ Parslee account (`auth.snapshot`'s `active_account_id`), written into a git
 file anyone with push access could edit. The rules catch honest mistakes;
 unforgeable ownership needs server-attested stage receipts (proposal slice 5).
 Every `multiplayer.*` method is operator-only: a session bound to an agent id is
-refused (even `list`/`get` fetch into the repository the caller names, which
+refused with `-32003`, `data.reason: "operator_required"` (even `list`/`get` fetch into the repository the caller names, which
 runs that repository's git config and hooks). Network git runs with
 `GIT_TERMINAL_PROMPT=0`, so a remote needing interactive credentials fails
 instead of hanging the daemon.

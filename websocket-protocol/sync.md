@@ -17,6 +17,26 @@ login is removed, CAR prefers the default organization's held login and then
 the active login. It leaves each account's journal and device ID in place.
 Failure to read the login list does not clear the saved choice.
 
+Removing a sync device and distributing its certificate revocation are separate
+operations. CAR discovers device IDs through held organization directories and
+uses `DELETE sync/user:{account}/device-cert/{device}` to revoke each discovered
+device across organizations. Once revocation succeeds across all held
+directories, CAR records that confirmation in the durable removed-device
+journal so the revoked certificate's expected absence on later refreshes settles
+cleanly instead of retrying forever. A removed key that has never been confirmed
+revoked and is absent from those directories remains unresolved, produces an
+error rather than successful zero-revocation completion, and is retried from the
+durable removed-device journal. Complete discovery for a key certified only in
+an unheld organization still requires an account-scoped key-to-device lookup
+from the backend; this client has no such endpoint.
+Other key lines learn revocations through their own directory refreshes. Network
+availability, retry backoff and refresh timing introduce propagation lag with no
+promised deadline. During that lag a certificate alone is insufficient recovery
+evidence: relay recovery requires authenticated rotation evidence and refuses
+missing copies, explicit removals and unresolved history. Local removal knowledge
+immediately blocks the removed key. These guarantees require updated devices;
+older recovery implementations may still trust a certificate alone.
+
 Domain wiring is an honest boundary: **Conversation** is wired end-to-end
 (`sync.record_turn` → oplog → `sync.resume`), the **leased-intent** ledger is
 wired (`sync.record_intent` + `sync.fence_check`), and `sync.append` is a generic
@@ -189,7 +209,7 @@ coverage still fails recovery.
 
 #### `sync.devices`
 
-- A failed `pump_health` can include `history_held: true` when the last durable sync pass found earlier history without verified coverage. This signal is independent of `recovery`, which describes requests for a key. Resolving an unreadable chain leaves any separate history hold in place. An absent signal does not prove coverage. A device with complete history can supply an encrypted snapshot. Rejoining with the same key cannot replace missing history.
+- A failed `pump_health` can include `history_held: true` when the last durable sync pass found earlier history without verified coverage. When the hold is on other devices' history and no record is unreadable, its `error` counts the held records and the other devices they came from, and says whether that history includes unencrypted records (`foreign_plaintext`) or is missing its start (`missing_prefix`, or a truncation gap). A count covers every record from the first held one on, so an encrypted record written after an unencrypted one is included. A computer that replaced its sync identity counts once per identity. That message names no device; `quarantined_ranges` in `sync.status` does. When this device also holds records it cannot decrypt, `error` describes those instead, naming the devices that wrote them, and leaves out the held counts. Match on `history_held`, not on the wording. This signal is independent of `recovery`, which describes requests for a key. Resolving an unreadable chain leaves any separate history hold in place. An absent signal does not prove coverage. A device with complete history can supply an encrypted snapshot. Rejoining with the same key cannot replace missing history.
 
 - Includes the last `pump_health` from `sync.status`, the account and peer fingerprint `profile_scope` (stable across journal writer rotations, null until the local peer identity is available) and the latest `harness_profile` result. An enrolled device can still have a failed pump.
 

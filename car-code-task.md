@@ -96,8 +96,9 @@ verifier-requested check. Checks requiring a trusted environment, network,
 credentials or console stay on the normal path. The verifier can gather
 more evidence. The probe alone cannot pass an outcome.
 
-When one bounded local command checks only the exit status and another
-iteration is available, the builder can set `verify_after_edit` to true on
+When all checks are local exit-status commands and another iteration is
+available, each command needs a positive timeout or a shared session deadline
+for the builder to set `verify_after_edit` to true on
 its last edit. CAR starts normal contract evaluation if the entire response
 contains only successful edits, the worktree changed and no operator guidance
 is waiting. A failed check returns to the builder for repair. The handoff
@@ -107,9 +108,9 @@ For a known file and symbol, the native coder can locate and read a definition
 in one call. For example, `read_file` with `{"path":"lib.py","anchor":"def parse("}`
 returns up to 48 lines starting at the first line containing that exact text.
 An optional zero-based `offset` skips earlier matches and `limit` sets the
-page length. A missing anchor grants no read credit. Ordinary paging, byte
-limits and full-read requirements still apply. The independent verifier
-uses ordinary reads.
+page length. A blank `anchor` counts as leaving it out. An anchor that is not
+in the file grants no read credit. Ordinary paging, byte limits and full-read
+requirements still apply. The independent verifier uses ordinary reads.
 
 Coder starts with a narrow search and widens it as needed. Consecutive matches
 in the same file share one path heading in the model's search results.
@@ -320,7 +321,10 @@ the model's shell removes every provider credential name CAR
 declares, CAR's auth-token names, and every inherited credential-shaped name.
 It also removes `GH_TOKEN`/`GITHUB_TOKEN` (and their enterprise spellings),
 points `GH_CONFIG_DIR` at an empty directory, and overrides git's
-`credential.helper` to empty for that child.
+`credential.helper` to empty for that child. The directory is
+`coder/no-forge-config` under CAR's state folder, private to your account. When
+the child's sandbox hides that folder, or it is a link or no longer empty, CAR
+uses a new private folder in the temp folder instead.
 
 Every publication route then fails on **authentication** rather than on being
 recognised — `gh pr create`, `curl` to `api.github.com`, `\gh`, `sh -c '…'`,
@@ -434,6 +438,14 @@ stdout/stderr boundary in either direction, stdout into stderr or stderr into
 stdout, is replaced with the full marker in both streams, so the two stream files
 never hold complementary fragments.
 
+Two other places do not check for that split: output shown live while a command
+runs, and the combined text an assistant's own `shell` call returns. Both mask a
+known value printed whole on one stream, including one that arrives in pieces. A
+command that writes part of a value to stdout and the rest to stderr shows both
+parts there. Masking protects against a credential printed by accident. It cannot
+stop a command that breaks up or encodes a value on purpose, so approve a
+credential only for commands you trust with it.
+
 `allow_credentials` remains a separate command-policy switch. It defaults to
 `false`; when true, every check in that contract uses a frozen twin of the
 session's inspector chain with only
@@ -494,7 +506,10 @@ common directory remains closed, so builder writes cannot reach its
 `CARGO_TARGET_DIR`, `CLANG_MODULE_CACHE_PATH`, and the package-manager cache
 variables point into the session-private state. Every sandboxed or protected
 check and builder shell, and heal's sandboxed scripts, also get
-`GGML_CCACHE=OFF`, and the check's recorded `env` says so. whisper.cpp's CMake
+`GGML_CCACHE=OFF`, except container-isolated checks (`car evaluate-contract`'s,
+which report `Sandboxed` but run in the container). The shell result reports
+`ggml_launcher_off: true` when it applied the setting, and the check's recorded
+`env` shows `GGML_CCACHE=OFF` exactly when it did. whisper.cpp's CMake
 (built through `whisper-rs-sys`) then compiles directly instead of through an
 `sccache` it finds on PATH. On macOS CAR denies the daemon's own ports and known
 host compiler-cache ports (`4226`, `4227`, `SCCACHE_SERVER_PORT`,
@@ -508,8 +523,8 @@ loopback too), the `sccache` client tries to start one under the check's long
 Only whisper.cpp's ggml looks for a compiler cache on its own among the C/C++
 build scripts CAR compiles. A check command that sets `GGML_CCACHE` itself keeps
 its value.
-SwiftPM's PATH shims pass its
-supported `--cache-path`, `--config-path`, and `--security-path` flags; plain
+
+SwiftPM's PATH shims pass its supported `--cache-path`, `--config-path`, and `--security-path` flags; plain
 `swift --version`, `swift -frontend`, and `swiftc` receive none of them.
 Swift Build also creates Foundation atomic-save directories under the Darwin
 user temporary directory instead of `TMPDIR`. On macOS CAR therefore admits
@@ -608,6 +623,32 @@ because a check that never invokes SwiftPM is unaffected. The network stays
 closed either way. Copying needs a CoW-capable filesystem (APFS, or Linux with
 reflinks); without one the package is reported unprepared, not deep-copied.
 
+**One build at a time on a short disk** (car#14994). The checks on the finished
+work compile it in their own folder, and never read the coder's, because the
+coder could have altered it. For a change to a large crate that is a second build
+of the same size. Before a verification round, and before held checks run again,
+CAR measures the coder's build output. If a second build of that size would leave
+less free space than CAR's floor (15% of the volume, at least 20 GB), CAR removes
+the coder's `cargo-target` first and says so in the plan, with the sizes. If the
+work comes back for repair, the coder's next build starts from nothing. With enough
+space, with less than 1 GB of output, or on Windows, nothing is removed.
+
+**A build refused for lack of disk** (car#12417). The build governor on a CAR
+development Mac exits 75 without running cargo while the disk is below its floor
+(80 GB unless `CAR_BUILD_DISK_FLOOR_GB` says otherwise). A check that ends that
+way tested nothing, whether it called cargo itself or through a script such as
+`scripts/smart-test.sh`. When CAR's own reading also shows the disk below the
+floor, it names the check, the free space and the floor, waits up to 60 minutes
+for room, and runs the check again. No repair round is spent, and a refusal never
+counts as a pass. The same applies to baselines, delivery rules and the
+verifier's `run_check`; the check a multiplayer hand-off runs does not wait. If there is
+still no room, the check is reported as held. When every failing check is held,
+the run stops with `infra_setup`; when another check really failed, the work goes
+back for that one. In the verifier, a check that stays held ends the round without a
+verdict. Cancelling the task or reaching its time limit ends the wait. A refusal
+printed while the disk has room is run once more and then graded like any other
+failure.
+
 The protected `CARGO_TARGET_DIR` remains a fresh check-private copy seeded from
 the stable trusted target store; Cargo does not record that target-directory
 path as a registry source identity. `RUSTUP_HOME` is the stable, shared,
@@ -694,8 +735,12 @@ On Linux the wrapper uses user, mount, and PID namespaces with a private
 remounts every other filesystem mount read-only while preserving `nosuid`,
 `nodev`, and `noexec`; it separately restores the permitted `/dev` devices.
 It also overlays each existing secret directory with a mode-000 tmpfs and
-bind-mounts `/dev/null` over each existing secret file. Any failed setup mount
-exits 125 without running the check. Commands in both trusted and untrusted
+bind-mounts `/dev/null` over each existing secret file. A mount that cannot be
+made read-only is covered with an empty, read-only tmpfs instead, so neither it
+nor any mount below it can be read or written. It is not covered when it holds
+something the command needs: a write-allowed root, a toolchain folder, the
+working folder, HOME or a folder on `PATH`. Then, and when any other setup mount
+fails, the wrapper exits 125 without running the check. Commands in both trusted and untrusted
 repositories receive a private network namespace, so model shells cannot reach
 external hosts or the daemon's host-loopback TCP ports. CAR withholds trusted
 dependency network on Linux because it cannot yet provide outbound egress from
@@ -723,7 +768,9 @@ paths and confinement), and only a setup that started is remembered (up to
 1024). A policy that fails to set up is refused on its own and probed again
 on its next use; it never makes another policy unavailable, and another
 policy's start never makes it available. Each command still runs under its
-own wrapper, which fails closed.
+own wrapper, which fails closed. On Linux the daemon log says why a probe
+failed and which mounts a started sandbox hides, without repeating the same
+reason for every command.
 
 A read-only mount does not stop `connect()` on a Unix socket, so a socket the
 host user reaches through a supplementary group (a `root:docker 0660`
@@ -903,6 +950,24 @@ threshold is writable today, and against a live system: on a POSIX host
 `[ "$(psql -tAc 'select count(*) from orphans')" -lt 100000 ]` is a legal check.
 Reach is not the limit, and neither is arithmetic.
 
+At startup, standalone `grep`, `cmp` and `diff` checks on existing regular
+files and the exact command `git diff --check` can skip preparing Cargo,
+SwiftPM and local dependency caches. They still run in a disposable copy
+with the same sandbox and protected files. For a protected `git diff --check`,
+Git LFS uses private storage so its clean filter can compare large files
+without writing to the shared repository.
+
+When recording a baseline for a rerun, CAR compares materialized Git LFS
+files with the pointers in the starting commit. A matching size and SHA-256
+digest let CAR leave the unchanged asset out of the input patch. On Unix the
+executable bit must also match. Checks still see the files in the workspace.
+CAR checks the starting commit and the full Git status before reusing a
+baseline. It accepts a materialized file only when it matches the indexed
+pointer and there are no other changes. A checkout containing the pointer
+text uses a different verdict cache key. A check that exited successfully
+and passed before a shortened deadline can be reused. A timeout, missing
+exit code or failure under a shortened deadline cannot.
+
 **Before/after claims are expressible too** (car#1067). A check marked
 `"baseline": true` is a *capture*: it runs once, at session start, during the
 same baseline pass that detects a contract gating nothing, and its output
@@ -1012,8 +1077,8 @@ change nothing trigger grading. If checks remain red, the run ends with
 to disable this turn limit. The native iteration cap and repeated-failure
 guard still apply. An unchanged candidate that fails identically for three
 rounds without successful tools or six rounds even with successful tools
-ends as `no_progress`. If the build governor refused every failing check,
-the stop reports `infra_setup` instead. Both stops retain unfinished work
+ends as `no_progress`. If the build governor refused every failing check for
+a reason other than disk space, the stop reports `infra_setup` instead. Both stops retain unfinished work
 for review. The guard compares failing names, commands, exit codes
 and output tails after grading. Timeouts, missing exits and unknown worktree
 states break the streak, as does new operator guidance. Within a round, 30
@@ -1078,7 +1143,7 @@ descendant process still held its output open.
 
 | Code | Meaning | What an orchestrator should do |
 |---|---|---|
-| `0` | Contract green and delivery succeeded (or `--deliver none`), **or** the session correctly concluded no code should change. | Progress. Read `status` to tell the two apart: `delivered` shipped a diff, `reported` shipped a conclusion. Do not retry either. |
+| `0` | The task completed successfully. | `verified` means checks passed with delivery disabled. `delivered` means a branch or PR is ready. `reported` means CAR accepted a no-change conclusion. |
 | `1` | Work not done: the contract stayed red, a cap was exhausted, the session stalled, or the no-progress rule fired. | Read the terminal class and persisted `failure_kind`. A `stalled` run keeps its workspace for diagnosis; `budget_exhausted` names usage and cap; `no_progress` names either the native turn or repeated-failure limit or the external unchanged-chatter window. |
 | `2` | Retriable infrastructure, **or** an already-satisfied request. | Read `failure_class`: requeue infrastructure; do not retry `already_satisfied`. |
 | `3` | Non-retryable — bad invocation, unusable contract, missing credential, a vacuous contract, **or** a no-change finding that needs a human this command cannot reach. | Park it and quote the failure class. For `finding_needs_review`, a person reads the finding; re-running changes nothing. |
@@ -1222,7 +1287,20 @@ the missing evidence as a manual prerequisite.
 Every contract evaluation writes check output beneath
 `<state dir>/<session-id>/evidence/<evaluation-n>/<check-name>/`: `stdout.txt`,
 `stderr.txt`, `result.json`, and any artifact the check writes through
-`$CAR_CHECK_EVIDENCE_DIR`. Each check also receives a pre-created `tmp/` below
+`$CAR_CHECK_EVIDENCE_DIR`. While a verifier `run_check` or shell probe is
+running, the daemon observes `fleet.build_job` submissions targeting that
+probe's worktree in memory and classifies each reply as `executed` (with
+`exit_code` and `success`), `not_executed` (a busy worker that never started
+it, with `reason`), or `unknown` (no result came back, including a placement
+refusal, with the daemon's error as `reason`). The verifier reads only those
+daemon-observed records—never files in the check-writable evidence directory—so
+checked code cannot forge an unrun-job disposition. When a verifier `run_check`
+or shell probe exits non-zero, a daemon-observed fleet job is `not_executed` or
+`unknown`, and no observed job executed and failed, the round ends as
+Infrastructure instead of grading the check. A shell probe whose command plainly
+starts a fleet job (`car fleet test`, `build`, `check` or `clippy`) never gets
+that far: it is refused before it runs, the round goes on, and the verifier is
+told to use `run_check` where that can run. Each check also receives a pre-created `tmp/` below
 that directory as `CAR_CHECK_TMPDIR`. On macOS, the runtime's write-protected
 PATH shim redirects implicit-template `mktemp` calls there while leaving host
 `TMPDIR` unchanged for daemon discovery; nested scripts inherit the PATH and
@@ -1238,6 +1316,14 @@ or persisted. Credential redaction also catches a value split across the two
 streams in either direction. A stream cut off before a value finished (by a
 timeout, a size cap, or a read error) also has a trailing start of a resolved
 value, at least 4 bytes long, replaced with the marker.
+
+When a check fails, the builder's repair feedback carries `output_tail`. If the
+tail was cut and the saved output holds failure verdict lines the tail lost
+(test names, panics, assertions), the feedback lists those first: at most 3 KiB,
+400 characters a line, redacted the same way, with a count of any left out. The
+native builder is also told where `stdout.txt` and `stderr.txt` are. An external
+engine is not, because its own sandbox may not let it read them. Output with no
+recognised failure line is shown as the tail alone.
 
 `car coder-ab rescore` captures each check's stdout and stderr as they arrive.
 A check that times out keeps the redacted output it printed before its deadline
@@ -1477,7 +1563,7 @@ limit. The completeness critic is retried once; a second failure stops
 derivation as an infrastructure failure rather than proposing a contract that
 skipped its completeness review.
 
-`run_end.status` ∈ `delivered` · `reported` · `needs_review` · `contract_failed`
+`run_end.status` ∈ `verified` · `delivered` · `reported` · `needs_review` · `contract_failed`
 · `abandoned` · `failed`. A request that does not say what should change or
 how anyone would see it ends as `abandoned` with `failure_class: "config_error"`
 and exit 3; its `run_end.error` asks for the missing observable change.
@@ -1485,9 +1571,15 @@ An authored request whose checks all still pass after baseline repair also ends
 `abandoned`, but with `failure_class: "already_satisfied"` and exit 2; its
 error names every passing check and ends `Nothing to change.`
 
-`delivered` and `reported` share exit 0 and are never conflated: an orchestrator
-counting shipped changes and one counting triaged conclusions read the same
-stream.
+With `--deliver none`, a successful edit ends with `status: "verified"`,
+`delivered: false` and no branch, commit or PR. Older versions used
+`status: "delivered"` even when delivery was disabled. Check the `delivered`
+boolean when counting actual deliveries across versions.
+
+The session lifecycle retains the legacy `merged` state for compatibility.
+Read `result_delivery` for the recorded action (`none`, `checkout`, `branch`
+or `pr`). A missing value leaves the delivery unknown. Neither the state nor a
+PR link proves a merge into the base branch.
 
 `budget_exhausted`, `stalled`, `no_progress`, and `auth_required` are the
 persisted failure kinds an orchestrator most often acts on: an explicit cap, a
@@ -1583,6 +1675,18 @@ a protected test that the command runs, a compound command, a directory or
 glob operand, a file the person made editable, and a protected file the
 builder changed.
 
+A unit test builds the product with `cfg(test)` on, so a Rust change can keep the
+old behaviour for the tests and ship another one. Before the first grading, CAR
+reads the changed Rust product files for a `#[cfg(..)]` that negates `test` and
+for a `cfg!(..)` that asks about `test`, and ignores any the start commit already
+had (car#9586). A changed file that can't be read as Rust counts too. The first time it finds one, it goes back to the builder. If the
+task needs the difference, the builder may leave it. CAR then grades the work,
+tells the verifier that a unit test says nothing about the normal build of that
+code, and lists it in the audit's `unresolved` items, which the person sees
+before approving. CAR does not list a plain `#[cfg(test)]` helper or hook, so a
+`#[cfg(test)]` statement that overrides the line before it is missed. Other
+languages are not read.
+
 A verifier PASS of an outcome that an approved contract check backs must cite a
 passing `run_check` probe of that check where `run_check` can run (verifier
 isolation and write confinement both hold); a shell probe alone is refused.
@@ -1590,6 +1694,28 @@ Where `run_check` cannot run, such a PASS that cites at least one probe that
 exited zero is recorded as NOT_COVERED instead, and one that cites none is
 refused. NOT_COVERED is set by CAR only. It does not block delivery, the audit
 treats it as graded, and the grade call's result carries `not_covered_reason`.
+
+Some outcomes only a person can check, such as how a page looks. The verifier
+grades one UNPROVEN with a manual prerequisite. When two rounds in a row end
+that way, the builder has said it cannot show the outcome, and nothing else is
+open, CAR asks the person who approves the run instead of stopping. The question
+shows the outcome, what the verifier says is needed, and the folder and tree
+that hold the finished work. Answer `confirm` only after checking that work
+yourself. Any other answer, no answer, or an agent's `confirm` ends the run with
+the changes kept and nothing delivered. A run with `--yes`, a headless run and a
+run an agent started are never asked.
+
+An outside engine (`external:` or `foreman:`) has no way to say that it cannot
+show an outcome, so CAR says it on the engine's behalf after the first UNPROVEN
+round. The run shows a line naming the engine and the outcomes when CAR does.
+
+A confirmed outcome stays UNPROVEN and is listed as confirmed by you, not as
+passed. The confirmation covers that exact work only: a later change needs a new
+one. If your checkout had uncommitted changes when the task started, the
+confirmed work includes them, so CAR applies it to your checkout and refuses to
+publish it as a branch. The independent audit still runs and can still refuse the work. The
+approval screen, the delivered commit message and the pull request name each
+outcome you confirmed.
 
 A `challenge` says a PASS is not proven. CAR gives each challenged PASS or
 NOT_COVERED outcome one fresh verifier round without a builder repair and
@@ -1804,7 +1930,13 @@ Interactive review retains the choice for checks of uncertain origin.
   and the sandbox confines its writes to that copy and its evidence folders,
   so it cannot change the task's files, its ignored files, or the
   repository's Git metadata (config, attributes, hooks, refs) that delivery
-  and every later Git call read. The delivered tree is exactly the one that
+  and every later Git call read. In that copy CAR commits the delivered change
+  (ignored files excluded) on top of the worktree's `HEAD`, the task's start
+  commit, before the rule runs, so a rule that compares committed history
+  (`git diff <base>..HEAD` or `git log <base>..HEAD`, as a changelog gate in
+  `scripts/ci-local.sh --preflight` does) sees the change the way it will once
+  delivered. `git status` in that copy is clean apart from ignored files; the
+  task's own worktree keeps the change uncommitted. The delivered tree is exactly the one that
   was gated and verified. On a host whose sandbox cannot confine writes, the
   rules are not run and are disclosed as could not run. Each result is
   disclosed as passed, failed or could not run, with its evidence directory:
@@ -1814,7 +1946,7 @@ Interactive review retains the choice for checks of uncertain origin.
 - To tell an introduced preflight failure from one that was already there
   (car#12355), CAR runs the preflight once more at the start commit, under the
   same sandbox, and only when the preflight failed after a task that edited a
-  script. That run uses a fresh import of the start commit with its history. Git
+  script. That run uses a hash-checked import of the start commit with its history. Git
   recomputes the name of every object it receives, so a start file altered in the
   shared object store is refused, and nothing the task left in its worktree is
   copied, except an LFS file whose content still matches the start commit's
@@ -1830,7 +1962,9 @@ Interactive review retains the choice for checks of uncertain origin.
   shows fewer of them (the suite may have stopped early), or when either run
   timed out, could not start or shows no verdict line that can be read whole. A
   headless run, and one an agent started, fails in both cases, because nobody can
-  accept that the later suites did not run. The board's approval pane and the one-shot review
+  accept that the later suites did not run. The note comes from CAR's own
+  comparison, saved on the result as `start_comparison` (`already_failing` or
+  `not_compared`), never from words in the check's output (car#12762). The board's approval pane and the one-shot review
   both show these results, and what the audit left unsettled, above the actions
   (car#12419). The preflight stops at its first
   failing step, so neither note says the edited script's own control suites
@@ -1941,7 +2075,13 @@ revises a contract, before you confirm: the `coder.start` and
 shows what will be protected. A check that lists the builder's changes
 (`git diff --name-only`, `--name-status` or `--stat`, `git status`,
 `git ls-files --others`) and names a protected path appears in
-`protection_conflicts {check, path, reason}`, and `car code` prints
+`protection_conflicts {check, path, reason}`. So does a check that passes only
+when git reports a difference in the protected path:
+`! git diff --quiet HEAD -- <path>`, or the same with `--exit-code`. The plain
+form asserts that the path did not change, which a protected path satisfies, so
+it is not listed. Neither is a negated diff that also covers an editable path,
+compares anything but the working tree with `HEAD` or the index, or does not
+decide whether the check passes. For each conflict `car code` prints
 `Warning: contract check "<check>" may require protected path <path> to change`.
 Every check runs a protected path's start-commit bytes, so a check that needs
 that path changed cannot pass; revise the contract before confirming. A
@@ -2100,6 +2240,11 @@ Inline code that a check writes to a file with `cat >` or nests inside
 bytes, so list that library in `editable_paths` when the builder is expected
 to fix it.
 
+A drafted check that names a crate's `tests/` folder goes back for a redraft when
+that folder doesn't exist at the start commit and the crate keeps its tests in
+`src/tests.rs` or `src/tests/`. If the redrafts keep the same path, the check is
+proposed as written.
+
 When `protected_paths` is non-empty it is authoritative: the transitive walk
 still reports partial-protection gaps and invoked product files, but it can
 recurse only within declared directories or directories named directly by a
@@ -2185,6 +2330,16 @@ task or a headless session keeps the file protected, and CAR asks about each
 file once per task. The question and the suggestion decide through one rule:
 CAR never asks about a file the request keeps, withdraws or only runs, and it
 does ask about a file a check runs that the request never names.
+
+Revising a proposed contract with `Do not edit PATH` withdraws a request to edit
+that file. Each sentence of the request that only asked for that edit is removed,
+and the reply quotes what was removed. A sentence that also asks to edit another
+file stays, and so does a request that would be left empty. The session record
+keeps the first wording as `original_intent`. When CAR drafts a request from a
+conversation, it does not plan edits to an existing test file unless you named
+that file; it asks for new tests in a new file. If the model keeps planning such an
+edit, CAR refuses the draft, names the file and says how to continue.
+
 When CAR ignores such an edit, the note the coder gets names the check or
 script that protects the file instead of calling it part of the operator's
 contract. A declared path, a file in a protected directory, a test
@@ -2578,21 +2733,34 @@ with the start commit alone, as the verifier does.
   commit's objects, so each verifier check run costs that much more disk until
   the run's directory is removed.
 
-**A refused process spawn is held, not graded** (car#9147). A sandboxed check
-whose every failure verdict carries a refused process spawn (a line with
-`spawn` and `Operation not permitted` or `EPERM`, such as `posix_spawn
-'/bin/ps'`) is held under Not verified at baseline and runs again on the
-finished work like any held check. Verdicts are lines starting `FAIL`, `---
-FAIL` or `not ok`, or containing `FAILED`, `panicked at` or `AssertionError`;
-the refusal must be on the verdict line or before the next verdict in the same
-stream. This reads the check's full `stdout.txt` and `stderr.txt` evidence,
-not only the 4 KiB tail, and holds only when both were read whole: a stream
-that is missing, cannot be read, is longer than 16 MiB, or was withheld by the
-evidence writer (over 64 MiB) leaves the check graded. Only a check with no
-evidence directory at all is judged from its tail. A real failure that also prints a
-refused spawn stays a gate, and so does output with no failure verdict. The
-reason reads `the check sandbox refused to start a process:` followed by the
-line and the exit code.
+**A refused process start is held, not graded** (car#9147, car#10641). macOS
+refuses to start a setuid or setgid program, such as `/bin/ps`, from any
+sandboxed process. When that is the only reason a check fails at the start
+commit, CAR holds it under Not verified and runs it again on the finished work
+like any held check.
+
+- **What counts as a refusal.** Node's and Bun's `spawn ... EPERM`, Python's
+  `PermissionError: [Errno 1] Operation not permitted: '/bin/ps'` (also through
+  `unittest` and `pytest`), and Go's `fork/exec /bin/ps: operation not
+  permitted`. The line must name a root-owned setuid or setgid file on this
+  Mac. A check's output alone never proves a refusal.
+- **What it must explain.** Every failed test and every traceback. One
+  unexplained failure keeps the check graded, and so does a crash or `error:`
+  line that is not a refusal, or test totals that count more failures than the
+  refusals explain. A plain sentence with no error word is not recognised as a
+  failure.
+- **What stays graded.** A failure on one stream with its refusal on the other,
+  a refusal with no failed test, and Rust's `Operation not permitted (os error
+  1)`, which does not name the program.
+- **Decided once.** CAR reads the whole `stdout.txt` and `stderr.txt` when the
+  start-commit run ends and saves the answer with the result, so removing the
+  evidence later cannot change it. A stream that is missing, unreadable, longer
+  than 16 MiB, or withheld by the evidence writer leaves the check graded.
+
+The reason reads `the check sandbox refused to start a process:` followed by
+the line and the exit code. A program can still print a perfect copy of a
+refusal that names `/bin/ps`. Its check is then held and run again, and is
+never counted as passed.
 
 **`ps` runs inside the check sandbox** (car#11018). macOS refuses to start a
 setuid program, such as `/bin/ps`, from any sandboxed process, so a script
@@ -2691,7 +2859,7 @@ a repository that holds only the start commit, while the rounds run in the coder
 worktree, which has your repository's history. A check that reads an older commit
 can therefore stop early at baseline and show a different failure there. CAR
 cannot tell which checks read history, so it runs any such check once more, in a
-fresh import of the start commit with all of its ancestors, and compares that run
+hash-checked import of the start commit with all of its ancestors, and compares that run
 too. If it shows the round's failure, the person gets the same question, which
 says the lines come from a second run made just then, after the coder's work. If
 it passes, fails differently or cannot run, the check keeps gating. The second
@@ -2700,14 +2868,18 @@ when its answer could hold the check:
 - every other red gating check is unchanged since the start commit or can run
   again too;
 - the failure is the one the previous round showed, or no round follows;
-- the check failed at the start commit. One that passed there is never run
-  again, because the change broke it;
+- the check failed at the start commit. One that passed there is not run again,
+  because the change broke it, except as the next paragraph describes;
 - the session is not headless, and the person could hold the check.
 
 The cost falls on ordinary red checks too, because CAR cannot know beforehand that
 the history makes no difference: one more run of the check and a temporary copy
-of the repository's history (for CAR's own repository, about 500 MB and 13
-seconds).
+of the repository's history. The history is read out of your repository once per
+task and start commit (for CAR's own repository, about 500 MB and 13 seconds).
+CAR keeps that copy while the task works, and later checks that need the history
+take it from there, each into its own repository and through the same hash check.
+The kept copy is removed when the task waits for your approval or for CI, or
+ends; if the task needs the history again after that wait, it is read once more.
 
 The import takes nothing the coder can change: Git recomputes the name of every
 object it receives, so an altered commit or file is refused. An LFS file you did
@@ -2716,15 +2888,40 @@ supply the whole history, so nothing is run again there and the check keeps
 gating.
 
 A check held after that second run has the history when it runs on the finished
-work too, or it would stop early again and undo the hold. That costs another
-temporary copy of the history for the finished work, and one more in each such
-check's own repository. No other held check gets the history, and the copy is not
-made when no held check needs it. If such a check fails there the way it did when
-it was held, it stays under Not verified. If it passes, it stays there too: the
+work too, or it would stop early again and undo the hold. That costs a temporary
+copy of the history in each such check's own repository, taken from the copy the
+task already keeps. No other held check gets the history. If such a check fails
+there the way it did when it was held, it stays under Not verified. If it
+passes, it stays there too: the
 independent verifier runs checks without the history and could not confirm the
 pass, and the reason says so. If the history cannot be copied, the check runs
 with the start commit alone, and its failure says that. The baseline itself and
 the independent verifier's checks still hold the start commit alone.
+
+**A drafted check may not write refs in the repository it grades** (car#10015). CAR
+refuses a drafted or model-revised check that creates, moves or deletes a branch,
+a tag or any other ref there, as `git update-ref` and `git commit` do, and says so to the
+model, which can try again. So a check that is held because `origin/main` is missing
+can't be made to run by forging that ref. A check may still use refs in a repository
+of its own, made with `git init` in a temporary folder. CAR reads the command text,
+so it does not see a ref written by a script the check runs. Checks you supply
+yourself are not affected.
+
+**Failing tests that the start commit's run never reached run there too**
+(car#14957). A check such as `scripts/smart-test.sh --base origin/main` picks its
+tests from the change, so at baseline it covers little and can pass. If it is red
+later and every failing Rust test it names is one the baseline run did not reach,
+CAR runs just those tests at the start commit, with `cargo test … -- --exact`, in
+the packages and targets cargo named. The conditions above apply here too: once
+per check, never in a headless session, and only when the answer could hold the
+check. If the tests fail there with the same lines, the person gets the same
+question, which names the tests. If they pass, fail differently or don't exist
+there, the check keeps gating, and the plan says so. It also keeps gating, with
+the reason in the plan, when CAR cannot run them: cargo did not name the targets,
+there are more than 20 failing tests, or no single `Cargo.lock` in the repository
+root or one folder below it lists the packages. If the baseline run reached any of
+the failing tests, nothing is run again, because the change broke that test. Only
+output from `cargo test` is read; other test runners behave as before.
 
 **A builder that reports it is blocked gets the same question** (car#12344). A
 native builder that calls `report_blocked` ends its run, so when every red
@@ -2737,6 +2934,23 @@ that, a report that blames only a delivery-rule check or the environment while
 a gating check it does not name is still red goes back to the builder once,
 naming the red gating checks: a delivery rule is disclosed at delivery and is
 never a reason to stop.
+
+A report that blames only gating checks that passed at the start commit, with
+the command they have now, also goes back to the builder once. It is told that
+those checks passed before its change, and to look for a change that keeps them
+passing or to say which requested behaviour contradicts which assertion. A
+second such report ends the run, because a test can assert the very behaviour
+the request changes. If any check it names was red or did not run at the start
+commit, or has a different command now, the report ends the run as before. A
+builder that gives up in its closing text without calling the tool gets the
+same one continuation when every red gating check passed at the start commit.
+
+A check can pass at the start commit without running the tests that fail now,
+for example when its command picks tests from the diff. It then counts as passed
+there only if CAR ran those same tests at the start commit and each one passed.
+If they failed there, were not run, or do not exist there, the report is
+accepted. A headless run never makes that extra run, so there the report is
+always accepted.
 
 **A reviewer's reproducer that fails the same way at the start commit asks the
 person too** (car#12348). A verifier FAIL or an audit defect goes to the builder for a
@@ -2766,7 +2980,10 @@ probe's `caches` evidence says `onnxruntime\tseeded` or `absent`. When a check t
 passed in the coder's worktree still stops in the verifier's copy, because a cargo
 build script was refused a download, the person is asked hold or gate at once,
 since no edit can fix it. `hold` records the outcome as not covered, never as
-passed. The question is not asked when the output shows any other error or failed
+passed. In each later audit round, a failure the person held is listed as
+unresolved only if it still fails the same way in that round. If it now passes
+the list drops it and the session says so; if it fails differently or could not
+be run again, the list says its state is unknown (car#12764). The question is not asked when the output shows any other error or failed
 test, when no outcome has passed, or in a headless session: the failure blocks.
 
 **What the person answers reaches everyone who judges the work** (car#12342).
@@ -2778,7 +2995,11 @@ typed. The question is quoted as the builder's words, and the section says an
 answer cannot waive an outcome or a check. An answer from an agent reaches only
 the builder, marked as not the person's preference. No answer grants edit access
 or is read as a request to edit the files it names. An answer to a
-question about a password, key, token or other credential is not recorded. The
+question about a password, key, token, sign-in or other credential is not
+recorded. The answer itself is checked too: a secret CAR recognizes in it is
+masked in the recorded copy. Either way the session tells the person
+(car#12763). A secret with no recognizable shape, in an answer to a question that
+does not ask for one, is not caught. The
 verifier and the auditor are also told which files the contract protects, and
 that the same coverage in a new file satisfies a request for coverage in one of
 them.
@@ -2796,18 +3017,28 @@ grant the model hears exactly that, with no `report_blocked` advice.
 
 **An external engine asks through the same question** (car#13874). An
 `external:<cli>` engine (Codex, Claude Code, Gemini and the rest) has no
-`ask_user` tool, so its task tells it to put a question for the person on its
-own line starting `QUESTION FOR THE PERSON:`, end its turn and stop. CAR reads
-that line from the engine's streamed messages and its final message. When the
-round's checks are red, it asks the person through the same
-`user_input_requested` question, with the same 600-second wait, `/editable`
-offer and answer path (`coder.respond`). A green round is never held for a
-question, and prose that only ends in a question mark is not one. The answer
-reaches the engine's next round, and a round whose question was answered does
-not use up a repair round; a run asks at most three such questions. In a
-headless session, after a timeout or past that limit, CAR names the question in
-a `plan_text` event and tells the next round to take the most conservative
-choice that needs no answer.
+`ask_user` tool, so in an attended session its task tells it to put a question
+for the person on its own line starting `QUESTION FOR THE PERSON:`, end its
+turn and stop. CAR reads that line from the engine's streamed messages and its
+final message, and ignores one inside a fenced code block. When the round's
+checks are red, it asks the person, naming the engine that asks, through the
+same `user_input_requested` question, with the same 600-second wait,
+`/editable` offer and answer path (`coder.respond`). A green round is never
+held for a question: a `plan_text` event shows what the engine left open. Prose
+that only ends in a question mark is not one. The answer reaches the engine's
+next round, and a round whose question was answered does not use up a repair
+round; a run asks at most three such questions. A headless session's task says
+instead that nobody can answer. If its engine asks anyway, after a timeout or
+past that limit, CAR names the question in a `plan_text` event and tells the
+next round to take the most conservative choice that needs no answer.
+
+**Codex may not be able to run every check** (car#15071). Codex's own sandbox
+refuses local network ports unless the person's Codex settings allow them, so a
+test that binds `127.0.0.1` can fail there and pass in CAR's check sandbox. An
+`external:codex` task says so: Codex leaves the code and the test alone, runs
+what it can and names what it couldn't run. CAR runs every check after its turn.
+CAR doesn't open the ports itself, because Codex's setting for that would also
+let the engine reach CAR's daemon, which the check sandbox blocks.
 
 A plain-English revision is drafted with each current check's baseline result as
 data: its name, whether it passed before any change, its exit code, and the

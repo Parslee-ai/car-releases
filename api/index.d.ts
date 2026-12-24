@@ -1042,7 +1042,7 @@ export type BrowserObserveSource =
   | readonly BrowserElementRecord[];
 
 /**
- * Connect options for `new CarRuntime(options?)`. With neither field set the
+ * Connect options for `new CarRuntime(options?)`. With no fields set the
  * runtime connects to the default local daemon, exactly as `new CarRuntime()`.
  */
 export interface CarRuntimeOptions {
@@ -1074,6 +1074,14 @@ export interface CarRuntimeOptions {
    * combined with `bearer`.
    */
   tenantToken?: string;
+  /**
+   * Open an additional connection beside a supervised agent's own connection.
+   * Initial sign-in and every reconnect send `session.auth` with `attach: false`,
+   * so the primary connection keeps its attachment and closing this runtime
+   * detaches nothing. Defaults to `false`. Throws at construction when combined
+   * with `bearer` or `tenantToken`.
+   */
+  additional?: boolean;
 }
 
 export class CarRuntime {
@@ -2038,6 +2046,45 @@ export class CarRuntime {
   /** Generated daemon wrapper for `parslee.auth` (operator). */
   parsleeAuth(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `parslee.org.create` (operator_only). */
+  parsleeOrgCreate(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.accept` (operator_only). */
+  parsleeOrgInvitationsAccept(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.create` (operator). */
+  parsleeOrgInvitationsCreate(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.dismiss` (operator_only). */
+  parsleeOrgInvitationsDismiss(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.list` (operator). */
+  parsleeOrgInvitationsList(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.pending` (operator_only). */
+  parsleeOrgInvitationsPending(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.resend` (operator). */
+  parsleeOrgInvitationsResend(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.invitations.revoke` (operator). */
+  parsleeOrgInvitationsRevoke(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.members.list` (operator). */
+  parsleeOrgMembersList(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.members.remove` (operator). */
+  parsleeOrgMembersRemove(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.members.set_role` (operator). */
+  parsleeOrgMembersSetRole(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.settings.get` (operator). */
+  parsleeOrgSettingsGet(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `parslee.org.settings.update` (operator). */
+  parsleeOrgSettingsUpdate(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `permission.classify` (operator). */
   permissionClassify(paramsJson: string): Promise<string>;
 
@@ -2166,6 +2213,30 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `session.policy.open` (operator). */
   sessionPolicyOpen(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.answer` (operator_only). */
+  sessionsAnswer(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.gates` (operator_only). */
+  sessionsGates(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.list` (operator_only). */
+  sessionsList(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.release` (operator_only). */
+  sessionsRelease(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.resume` (operator_only). */
+  sessionsResume(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.start` (operator_only). */
+  sessionsStart(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.transcript` (operator_only). */
+  sessionsTranscript(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.turn` (operator_only). */
+  sessionsTurn(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `skill.adopt_pack` (operator). */
   skillAdoptPack(paramsJson: string): Promise<string>;
@@ -4022,9 +4093,11 @@ export class CarRuntime {
    * billing,models}` where billing is `"metered" | "subscription" |
    * "unknown" | null`; derivation usage is separate from execution-loop usage.
    * After independent verification starts, `verification` carries
-   * `{round,grades,probes,isolation,audit?,not_checked?,kept_on_this_mac?}`.
-   * Delivery requires every grade to be `PASS` and a clean audit whose served
-   * family differs from the builder. A Build an Agent session may instead carry
+   * `{round,grades,probes,isolation,audit?,not_checked?,kept_on_this_mac?,
+   * person_confirmed?}`. `person_confirmed:[{outcome_id,prerequisite,tree_id,
+   * answered_by}]` lists `UNPROVEN` outcomes the person confirmed themselves
+   * for that exact tree. Delivery requires every grade to be `PASS` or so
+   * confirmed, and a clean audit whose served family differs from the builder. A Build an Agent session may instead carry
    * no audit and `not_checked` (why it was saved without an independent check);
    * with `kept_on_this_mac: true` (an agent that keeps everything on this Mac)
    * it also has no grades, and delivery needs neither.
@@ -4151,6 +4224,15 @@ export class CarRuntime {
    * declared org, else your default org, else personal; `personal: true` opens
    * it personal even where a default applies. A reopened conversation
    * (`resumeId`) keeps the organization it recorded, so both are refused there.
+   *
+   * `engine` names the engine the conversation's tasks will run on
+   * (`native`, `external:claude-code`, ...). The reply's `engine_refusal` is
+   * `{engine, message, alternatives}` when `coderStart` would refuse that engine
+   * in the conversation's work context, with `alternatives` the engines it
+   * offers instead, and `null` otherwise. `null` does not promise a start: it
+   * is also the answer for Codex, and for `external` or `foreman` with no CLI
+   * named, where the answer depends on a login that opening a conversation does
+   * not read.
    */
   coderDiscussStart(repo: string): Promise<string>;
   coderDiscussStart(repo: string, resumeId: string): Promise<string>;
@@ -4162,6 +4244,7 @@ export class CarRuntime {
     organizationId: string | null | undefined,
     personal?: boolean | null,
     decisionClass?: string | null,
+    engine?: string | null,
   ): Promise<string>;
 
   /**
@@ -4196,6 +4279,15 @@ export class CarRuntime {
    * `{ ok: true, archived }`.
    */
   coderDiscussArchive(discussionId: string, archived?: boolean): Promise<string>;
+  /**
+   * Put back what the conversation's newest reply not yet undone changed,
+   * as it was when that reply started. Files edited since, or also changed by
+   * git during the reply, stay and are named in `undone.kept`. Calling it
+   * again walks back one more reply. Refused while a reply is running and for
+   * a read-only conversation.
+   * Returns `{"ok": true, "undone": {"started_ms", "restored", "kept", "commits_kept"}}`.
+   */
+  coderDiscussUndo(discussionId: string): Promise<string>;
 
   /**
    * The caller's principal's discussions: `{discussions: [{discussion_id,
@@ -5460,6 +5552,9 @@ export class HostClient {
   /** Generated host wrapper for `agent_permissions.set_tool`. */
   agentPermissionsSetTool(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `agents.external_chat_settings`. */
+  agentsExternalChatSettings(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `agents.install`. */
   agentsInstall(paramsJson: string): Promise<string>;
 
@@ -5640,6 +5735,9 @@ export class HostClient {
   /** Generated host wrapper for `declagents.set_enabled`. */
   declagentsSetEnabled(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `declagents.set_naming_rule`. */
+  declagentsSetNamingRule(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `declagents.set_schedule`. */
   declagentsSetSchedule(paramsJson: string): Promise<string>;
 
@@ -5714,6 +5812,12 @@ export class HostClient {
 
   /** Generated host wrapper for `lattice.disconnect`. */
   latticeDisconnect(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lattice.hosted.approvals`. */
+  latticeHostedApprovals(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lattice.hosted.approve`. */
+  latticeHostedApprove(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `lattice.knock`. */
   latticeKnock(paramsJson: string): Promise<string>;
@@ -5792,6 +5896,57 @@ export class HostClient {
 
   /** Generated host wrapper for `ledger.rung_changes.list`. */
   ledgerRungChangesList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.bulk_resume`. */
+  lifecycleBulkResume(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.drain`. */
+  lifecycleDrain(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.hosts.list`. */
+  lifecycleHostsList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.migrate.confirm`. */
+  lifecycleMigrateConfirm(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.migrate.import`. */
+  lifecycleMigrateImport(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.migrate.package`. */
+  lifecycleMigratePackage(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.pause_all`. */
+  lifecyclePauseAll(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.reconcile`. */
+  lifecycleReconcile(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.archive`. */
+  lifecycleUnitArchive(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.command`. */
+  lifecycleUnitCommand(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.create`. */
+  lifecycleUnitCreate(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.force_stop`. */
+  lifecycleUnitForceStop(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.get`. */
+  lifecycleUnitGet(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.list`. */
+  lifecycleUnitList(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.pause`. */
+  lifecycleUnitPause(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.resume`. */
+  lifecycleUnitResume(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.unit.stop`. */
+  lifecycleUnitStop(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `machine.leftovers.remove`. */
   machineLeftoversRemove(paramsJson: string): Promise<string>;
@@ -6918,6 +7073,21 @@ export function simulate(
 ): string;
 
 /**
+ * Runs one `sessions.*` method (`start`, `turn`, `resume`, `release`,
+ * `gates`, `answer`, `transcript`, `list`) against an in-process harness
+ * store, with no daemon. `store` defaults to `harness` under the CAR state
+ * root, the store the daemon shares. Params and results are the daemon
+ * method's (docs/websocket-protocol/sessions.md); a failure rejects with
+ * `<code>: <message>`. `require('car-runtime/sessions')` drives it with an
+ * in-process turn loop and typed callback tools.
+ */
+export function harnessSessionsCall(
+  method: string,
+  paramsJson: string,
+  store?: string | null,
+): Promise<string>;
+
+/**
  * Sample N rollouts of a proposal with tools allowed to fail.
  *
  * `simulate` answers "what state does this plan leave behind, assuming every
@@ -7987,7 +8157,8 @@ export function reconcileOsSchedules(): string;
 export function suggestSchedule(phrase: string, timezone?: string | null): string;
 /** Schedule a deterministic command on a cadence, hiding the OS backend (#72).
  *  specJson = { name, program, args?, cadence: { intervalSecs? | cron? },
- *  durable?, workingDir?, env?, timeoutSecs?, stdoutPath?, stderrPath? }
+ *  durable?, runAtLoad?, workingDir?, env?, timeoutSecs?, stdoutPath?, stderrPath? }
+ *  `runAtLoad` (durable, launchd only) also fires the job once each time it is loaded.
  *  (snake_case spellings are accepted too). A durable task's OS job fires
  *  through `car schedule run-recorded --digest <hex>`, which runs only the
  *  command the job was installed with, records every run on the task
@@ -8117,9 +8288,13 @@ export function runShortcut(argsJson: string): Promise<string>;
 /**
  * Deliver a user-visible local notification.
  *
- * `argsJson` shape: `{ title: string, body: string, subtitle?: string, sound?: string }`.
- * Returns JSON `{delivered, platform, backend}`. iOS delivery is owned
+ * `argsJson` shape: `{ title: string, body: string, subtitle?: string, sound?: string, open_url?: string }`.
+ * Returns JSON `{delivered, platform, backend, reason?}`. iOS delivery is owned
  * by the signed host app via UserNotifications.
+ *
+ * `open_url` (an `http` link on 127.0.0.1 or localhost) needs CarHost, so this
+ * in-process call reports `delivered: false` for it. Use
+ * `daemonCall("notifications.local", argsJson)` to have a click open the page.
  */
 export function localNotification(argsJson: string): Promise<string>;
 
@@ -8551,6 +8726,7 @@ export function agentsHealthExternal(
  *   {
  *     "answer": string,                // final agent response
  *     "session_id"?: string,
+ *     "cli_version"?: string,          // version of the CLI that ran, when it said
  *     "api_key_source"?: string,       // credential Claude Code used: "none" = its login, else the key's name
  *     "credential"?: string,           // what CAR selected: "login", "api_key" or "cloud"
  *     "turns": number,

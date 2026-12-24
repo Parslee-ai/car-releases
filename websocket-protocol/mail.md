@@ -4,6 +4,35 @@
 
 ### mail
 
+Every result below that carries `{ available, backend, reason? }` may also
+carry `access`: why the source could or could not be read, typed so a client
+does not parse `reason`. It is absent when the backend has not said.
+
+```
+access: {
+  state: "admin_blocked" | "disconnected" | "unsupported" | "empty" | "unknown",
+  source: "mail" | "gmail" | "google_chat",
+  basis: "checked" | "person_reported",
+  evidence: string,
+  fix?: string,
+  it_request?: { subject: string, body: string }
+}
+```
+
+- **`admin_blocked`**: the person's organization does not allow it. `basis` is
+  `checked` only when the provider's answer showed it, and `person_reported`
+  when the person said so and CAR has not verified it.
+- **`disconnected`**: no account is signed in, the sign-in was revoked, or this
+  Mac has not allowed CAR to use the source yet.
+- **`unsupported`**: CAR has no reader for the source here.
+- **`empty`**: everything asked for was read, and nothing matched.
+- **`unknown`**: the source was not read, and CAR cannot tell which of the
+  other states it is.
+
+`it_request` appears only on `admin_blocked`. It is a request to the
+person's IT team in fixed wording, chosen by `source` and `basis`. It holds no
+provider error text, no addresses and no ids. CAR never saves or sends it.
+
 #### `mail.accounts`
 - **Params**: `{}`
 - **Returns**: `{ accounts: MailAccount[] }`
@@ -579,7 +608,7 @@ under every verdict.
 
 #### `mail.send`
 - **Native reply** on macOS accepts `{ reply: { message_id, mailbox, request } }` as the entire parameter object. Use the original row’s opaque `id` and resolved `mailbox` from `mail.messages`. Supply the approved send parameters below in `request` with the same account and empty Bcc; `draft_only: true` saves the reply as a draft instead (see **Native reply drafts and reply-all** below). Older daemons reject this envelope. Never retry a reply as a new composition.
-- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool, attachments?: string[], replaces_draft?: string }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending. `attachments` are files to attach to the draft or the send, new message or native reply. Stage each first in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default; CAR creates it owner-only), and pass its absolute path. A path that is not absolute, is a symlink or a directory, resolves outside the outbox (`..` or a symlinked folder included), or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain), or more than 10 files or 20 MB in all, refuses the whole call before Mail is asked (`available: false`, `sent: false`, an `attachment_refused: …` reason). On Microsoft Graph attachments go as `fileAttachment`s, at most about 4 MB for the text and files together (the encoded request must fit Graph's 4 MB limit). On Mail.app a message on which Mail does not list every file is neither sent nor saved (`attachment_failed: …`); a draft Mail saved but then lists short of its files is reported the same way, and its reason says to delete it from Drafts. The approval for `mail.send` carries the full attachment list in `details.attachments`, beside the capped `params_preview`; a list that cannot be shown whole (not a list of paths, more than 10, or a path with a control character) is refused before approval.
+- **Params**: `{ account_id: string, to: string[], cc?: string[], bcc?: string[], subject: string, body: string, draft_only?: bool, attachments?: string[], replaces_draft?: string }`. `draft_only: true` saves a draft in `account_id`'s Drafts instead of sending. For a new message on Mail.app, `account_id` may also be an account's address or name, and an exact id always wins; the same rule applies to `account_ids` in the read methods. A native reply takes the id only. `attachments` are files to attach to the draft or the send, new message or native reply. Stage each first in the attachment outbox, `outbox` under the CAR state root (`~/.car/outbox` by default; CAR creates it owner-only), and pass its absolute path. A path that is not absolute, is a symlink or a directory, resolves outside the outbox (`..` or a symlinked folder included), or is named like a credential (`id_rsa`, `*.pem`, `*.key`, `.env`, a keychain), or more than 10 files or 20 MB in all, refuses the whole call before Mail is asked (`available: false`, `sent: false`, an `attachment_refused: …` reason). On Microsoft Graph attachments go as `fileAttachment`s, at most about 4 MB for the text and files together (the encoded request must fit Graph's 4 MB limit). On Mail.app a message on which Mail does not list every file is neither sent nor saved (`attachment_failed: …`); a draft Mail saved but then lists short of its files is reported the same way, and its reason says to delete it from Drafts. The approval for `mail.send` carries the full attachment list in `details.attachments`, beside the capped `params_preview`; a list that cannot be shown whole (not a list of paths, more than 10, or a path with a control character) is refused before approval.
 - **Native reply drafts and reply-all**: the reply envelope takes `reply_all?: bool` (default `false`) to reply to everyone on the original, and honours `request.draft_only`: the reply is created, its text placed above the quoted original (Mail's own quote when Mail has filled the reply in, otherwise one CAR builds from the original's sender, date and text), attachments added, and it is saved to the account's Drafts without a send, refused with `drafts_unavailable: …` when Mail lists Drafts mailboxes for other accounts but none for this one. Its `to` and `cc` replace Mail's recipients as before; only a reply-all draft with both empty keeps the recipients Mail's reply-all chose, since a send must name who it goes to. Example: `{ "reply": { "message_id": "<id from mail.messages>", "mailbox": "INBOX", "reply_all": true, "request": { "account_id": "<account>", "to": [], "subject": "Re: Planning", "body": "Invitation attached.", "draft_only": true, "attachments": ["/Users/<you>/.car/outbox/invite.ics"] } } }`.
 - **Changing a saved draft**: a saved draft's result carries `draft_id`. Pass it as `replaces_draft`, with `draft_only: true` and the complete new message (for a reply, inside `request`), to put a new draft in its place. CAR saves the new draft first and then deletes the old one; `replaced_draft: false` means the old one is still there too. If a person has edited, sent or deleted the old draft, nothing is saved and `reason` starts with `draft_changed:` or `draft_gone:`. `account_id` must be the one the old draft was saved with (`draft_other_account:`). The approval names the draft that is deleted, and a `replaces_draft` CAR has no record of is refused before anyone is asked. No `draft_id` means CAR could not find the draft it had just saved. `mail.delete_draft` deletes one.
 - **Replies on Microsoft Graph** use the same envelope, with the row's `id` and the account's id; `mailbox` is not used. Outlook makes the reply, so it stays in its thread with the original quoted below the new text. A reply that could not be completed is deleted from Drafts and not sent. Replying from a shared mailbox is refused.

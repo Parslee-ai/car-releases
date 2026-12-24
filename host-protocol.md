@@ -182,6 +182,14 @@ the flag out. A host that sets it may also send `added_agents`, the agents the
 person added from that chat's draft cards (`[{ id, name }]`, oldest first);
 the daemon forwards it, from the host only, as `context.added_agents`, and
 the built-in assistant proposes a change to one of them as an edit of it.
+`shows_claim_note: true` says only that this client shows
+`receipt_report.claim_note` beside the reply (see below). The daemon forwards
+it as `context.shows_claim_note`, apart from `shows_agent_drafts`, and it turns
+on no draft card or tool. A client signed in with the plain daemon token may
+send it; from an agent, a worker, an inference consumer or an outside
+credential, or on a daemon running with `--no-auth`, it is ignored. Send it
+only if the client also saves and restores the note with the conversation. No
+CAR app sends it yet.
 
 Response (after the agent acks, capped at 5s):
 
@@ -248,7 +256,10 @@ echoes it; the daemon forwards it unchanged.
   last resort actually served), and on such a turn
   `substituted_from?: string` (the model the request named) and
   `substitution_reason?: string` (`credential_rejected`, `credential_absent`,
-  `rate_limited`, `quota_exhausted`, `timed_out`, or `failed`). Emitted before each completed turn's
+  `rate_limited`, `quota_exhausted`, `timed_out`, or `failed`).
+  `route_class?: "local" | "free_open_router" | "subscription" | "paid"` says
+  what kind of route served; it is absent when CAR cannot tell or the route is
+  none of these, such as a metered provider API key. Emitted before each completed turn's
   content, so a turn with several model calls emits several of these;
   the macOS host captions the answer with the last one.
 - `token` — incremental text delta. `delta: string`. The built-in assistant
@@ -261,15 +272,32 @@ echoes it; the daemon forwards it unchanged.
   becomes `text` followed by `delta`. An empty `delta` means the replacement is
   still being written, so show the old draft as being revised rather than as
   the answer. A host that ignores `revising` is corrected by `done.text`.
+  When the built-in assistant writes again after a tool call, its next piece
+  starts after a blank line, sent as part of `delta`.
+  In a host-started Claude Code chat, a successful result after visible reply
+  text can produce one non-revising `token` with `delta: ""` and
+  `claude_finishing: true`. This means Claude finished answering on the
+  active turn's `session_id`. The process and its hooks may still be running.
+  Only rely on a flag received for that turn before Stop. Cancellation can
+  close the route before delivery. Show “Claude has answered and is finishing up.”
+  only while the turn remains open. Keep this status out of the transcript,
+  history and copied text. Continue waiting for `done` or `error`, which
+  replaces the status. Clients that ignore the flag append no text.
 - `done` — final frame for the turn. `finish_reason: string`,
-  `text?: string` (the full accumulated text). The daemon drops the
+  `text?: string` (the full accumulated text). In a chat a
+  client starts, the built-in assistant sends every piece of the reply, with a
+  blank line between them. A claim no receipt confirms, in any piece, is named
+  in `claim_note` when the host shows it (`shows_claim_note: true`, or the
+  macOS host's `shows_agent_drafts: true`), and otherwise in a `[claim check]`
+  line at the end of `text`. On its other turns `text` is the last piece alone.
+  The daemon drops the
   routing entry on `done`; further events for this `session_id` are
   silently discarded.
 - `error` — terminal agent-side failure. The Node and Python SDKs can
   send the reason in `delta: string`. On an error frame, the macOS host
   uses the first nonblank string among `detail`, `error` and `delta`.
   Streamed reply text stays separate from the failure reason.
-  The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
+  The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone: what was not done and why, then what was); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
 - Declarative runs inside the daemon can include `result.model_served` and
   `result.execution_route` on `done` or `error`. The route comes from the
   request’s settled usage receipts and can be `local`, `subscription`,
@@ -428,7 +456,10 @@ echoes it; the daemon forwards it unchanged.
   The daemon compares paths before redaction. The fields attest to the
   operations, not byte equality.
   `ungrounded_claims?: string[]` is absent
-  on the goal-turn shape. A host lists the recorded software stages
+  on the goal-turn shape. `claim_note?: string` is a plain sentence about
+  claims in the kept reply that CAR couldn't confirm, whichever piece made them.
+  It can also come with a reply that failed after CAR had written something.
+  After a Stop the daemon sends no more frames, so no note arrives; show it once beside the answer, never as part of it. `skipped_note?: string` and `skipped?: {tool, label, reason: "declined"}[]` come with a done turn whose only undone steps were ones the person declined after a change of the turn succeeded (see docs/contracts/ootb-turn-outcome.md). The done `text` also ends with that line, for hosts that don't read it; a host that does shows it once, as its own row kept in view when the turn folds, and drops it from the text. A host lists the recorded software stages
   beside the desktop actions (a turn can carry both), and shows
   `desktop_actions_omitted` as a count of actions the turn ran that the
   list leaves out, so its verified count reads as covering only the
@@ -464,6 +495,8 @@ methods on its server-bound WS connection:
   `context.voice_input` are advisory. `context.shows_agent_drafts` is
   present, and `true`, only when the host's `agents.chat` set it.
   `context.added_agents` is present only alongside it, from the host.
+  `context.shows_claim_note` is present, and `true`, only when a person's own
+  client set it on `agents.chat`.
   - `turn_id` — the daemon's id for this turn. Echo it as `turn_id` on
     every `agent.chat.event` of the turn, its terminal included. The daemon
     then matches each frame to that turn: a frame naming another turn's id

@@ -30,41 +30,52 @@ document or plain-text stderr notice.
 Do not discard stderr with `2>/dev/null`. The event stream is the only record
 of what happened during the run.
 
-A checkpointed foreground one-shot run includes a `run_id` in its `started`
-event and final stdout document. CAR checkpoints its exact model-facing
-transcript after each
-completed turn through the daemon's sync oplog. If inference fails after doing
-useful work, continue from the latest checkpoint with:
+A one-shot `car do <goal>` runs as a harness session: its `run_id` is the
+session id (`ses_…`), and the session journal
+(`docs/proposals/session-journal.md`) keeps everything it needs to resume.
+Continue a session with:
 
 ```bash
-car do --resume <run-id>
-# Repeating the original text is allowed, but it must be byte-for-byte identical:
-car do --resume <run-id> "the original goal"
+car do --resume <session-id>                   # finish an interrupted turn, or ask a waiting gate again at a terminal
+car do --resume <session-id> "the next prompt" # a new turn in the same session
+car do --resume <session-id> --approve <gate>  # approve the call the turn waits on and finish the turn
+car do --resume <session-id> --deny <gate>     # deny it and finish the turn without that call
 ```
 
-If an automatic free route gives way to another no-charge model before the
-first answer, the next checkpoint records the model that answered. Resume
-uses that model without reopening the fallback list or authorizing a paid
-route. A failed attempt alone does not change the saved model. An explicit
-model selection still overrides the checkpoint.
+At a terminal, a call that needs approval is asked there. With nobody at a
+terminal (`--json`, or stdin not a terminal) the turn waits on a durable gate:
+the call does not run, a `gate` event on stderr names the gate and the two
+commands that answer it, and the process exits with code 4. The gate survives
+the process. stdout still carries the one document, a failure document with
+`"error": "NeededApproval"`, the session as `run_id`, and the same `gate`
+object the event carries:
 
-An omitted goal is restored from the checkpoint. A different goal, a different
-working repository, or a changed model-visible tool set is refused before
-inference. The resumed loop keeps the same run id, prior tool receipts, task list, and
-receipt-journal hash chain, and numbers its next inference turn after the last
-completed checkpointed turn. That turn total is the loop's own count, so history
-compaction never lowers it and `max_turns` stays a cap over the whole run. If the
-run stopped after the model asked for tool calls but before every result was
-recorded, those calls are not run again (the stopped process may already have
-run them): each one is answered with a failed result saying its outcome is
-unknown and it was not replayed, before the next inference, and a `text` event
-names their tools. The restored task list is rendered in the next
-turn's state block and reported as a `todos` event on that turn's first
-successful `todo_write`, not at startup. `--resume` is for one-shot runs and cannot be
-combined with `--serve`, `--until`, or `--infer-until`. A new run remains usable
-when no daemon is available, but human output says it could not checkpoint and
-JSON output omits `run_id`; that run cannot be resumed. Resuming always requires
-the daemon that owns the sync oplog.
+```jsonc
+{
+  "schema": "car.do/1",
+  "status": "error",
+  "error": "NeededApproval",
+  "message": "'shell' is waiting for approval on gate gate_…",
+  "run_id": "ses_…",
+  "gate": {
+    "id": "gate_…", "kind": "…", "tool": "shell", "summary": "…",
+    "approve": "car do --resume ses_… --approve gate_…",
+    "deny": "car do --resume ses_… --deny gate_…"
+  }
+}
+```
+
+Every call gets a durable start before it runs and a durable result before the
+model sees it. A resumed turn never runs a finished call again: it gets the
+recorded result, with the same outside-read marking as when it first ran. A
+call that started but has no recorded result may have run, so it is answered
+as interrupted and not run again. `--resume` with a session cannot be combined
+with `--serve`, `--until`, or `--infer-until`.
+
+`car do --resume <run-id>` still continues a run checkpointed through the
+daemon's sync oplog before this change: an omitted goal is restored from the
+checkpoint, and a different goal, working repository or model-visible tool set
+is refused before inference.
 
 Neither Claude Code nor Codex streams a shell call, so in practice you read the
 events after the process exits. They are still what lets you explain a slow run
@@ -316,8 +327,11 @@ a signal always writes exactly one document, so you never have to distinguish
 ## `ungrounded_claims` — do not drop these
 
 Operational claims the final prose makes that **no tool receipt from the same
-run supports**: "I ran the tests" with no matching shell call, "I created X"
-with no matching write.
+run supports**: "I created X" with no matching write.
+
+Test, build and check results are not covered. CAR does not judge a sentence
+like "the tests passed": read `receipts` for the commands that ran and whether
+they succeeded.
 
 This is the mechanical half of the assistant's receipts-decide-completion rule.
 It is a field rather than a note appended to the summary precisely so a
@@ -346,7 +360,12 @@ Counts plus a bounded, failure-first sample — never a transcript.
   "failed": 1,
   "by_tool": { "shell": 11, "write_file": 6, "recall": 3, "http_request": 3 },
   "sample": [ { "tool": "shell", "ok": false, "brief": "cargo test -q" } ],
-  "sample_omitted": 15
+  "sample_omitted": 15,
+  "commands": [
+    { "command": "cargo build", "runs": 1, "failed": 0, "last_ok": true },
+    { "command": "cargo test -q", "runs": 3, "failed": 2, "last_ok": true }
+  ],
+  "commands_omitted": 0
 }
 ```
 
@@ -354,6 +373,30 @@ Failures are selected into `sample` first — that is what a caller diagnosing a
 run needs, and `by_tool` already accounts for the successes. `sample_omitted`
 states how many receipts did not make it in, because a sample that silently
 drops 15 calls reads as a complete list to anyone who does not check `total`.
+
+`commands` answers "did it run the tests?" without the sample's limit. It lists
+each different command the run gave a tool once, ordered by when it last ran,
+with how many times it ran, how many of those failed and whether the last one
+succeeded. A `delegate` child's commands are included, under their own names
+also after a long session is compacted and resumed. When that happens CAR keeps
+about 4 KB of a call's parameters and cuts longer values, so runs of the same
+longer command can be listed as separate items after a resume.
+
+Only a command that started counts as a run. One that was refused, or cancelled
+before it started, is not in the list; it still counts in `total`, `failed` and
+`by_tool`, and can appear in `sample`. When CAR has no record of whether an
+attempt started, as in a session from an older version, a call a restart
+interrupted, or a container that returned an error instead of a result, the
+item carries `unconfirmed` with the number of such attempts. They are not in
+`runs` or `failed`, and `last_ok` is `null` when no run is confirmed.
+`unconfirmed` is absent when it would be zero.
+
+The list holds at most 4096 bytes: the newest commands are kept, and
+`commands_omitted` counts the different commands left out. When it is above
+zero, a command missing from the list may still have run; the `tool_called`
+events on stderr name every command the assistant asked for, including any that
+never started. A command longer than 320 bytes is cut, and says so. Text CAR
+recognizes as a secret is replaced before the cut, here and in `brief`.
 
 `brief` is a one-line gist drawn from the identifying parameter (`command`,
 `path`, `url`, `query`, `goal`, `expression`, `subject`, `name`, `content`),
@@ -373,7 +416,7 @@ unfinished delegation is never read as an answer). The child's own receipts
 are ALSO merged into `receipts` — counted in `total` / `by_tool`, and marked
 `"via": "delegate:<call id>"` when they appear in `sample` — so the evidence
 for what a delegation actually ran is in the document, and a claim the child's
-work supports ("the tests passed") is grounded rather than flagged. The
+work supports ("I created notes.md") is grounded rather than flagged. The
 child's turns are still not in `turns`; `delegations` counts how many children
 were issued. A run may issue at most `--max-delegations` children (default 20,
 plus a 300-cumulative-child-turn ceiling); past the budget a `delegate` call
@@ -441,7 +484,7 @@ Each stderr line is `{"type", "phase", "message", "data"}`.
 | `inference_started` | A model call is about to begin, emitted before CAR awaits the generator. `data.model` is the requested model (or `(router)`), `data.attempt` is `1`, and `data.turn` is the assistant turn. It repeats every 60 s while the call is still awaited, with `data.waiting_ms` (how long it has waited, present only on a repeat) and `data.attempt` naming the attempt in flight. |
 | `paid_question` | The model call waits for a person to allow a charge, or stopped waiting. `data.model` is the model, `data.state` is `waiting`, `queued` (another message's question about the same model is open) or `settled`, and `data.approval_id` names the host approval while `waiting`. |
 | `inference_retry` | A transient remote failure will be retried. `data.model` is the canonical model, `data.attempt` is the attempt about to start, `data.reason` is a generic failure class (`http_status` or `transport`), and `data.backoff_ms` is the delay before it starts. Provider response bodies are never copied into this event. |
-| `model_served` | One model call completed. `data.model_id` is the canonical model that served the turn; `data.local_last_resort` is true only when CAR appended and then used an on-device model behind a remote-only chain, and on a substituted turn (last resort, or every turn after a startup substitution) `data.substituted_from` and `data.substitution_reason` name the model it stood in for and why. |
+| `model_served` | One model call completed. `data.model_id` is the canonical model that served the turn; `data.local_last_resort` is true only when CAR appended and then used an on-device model behind a remote-only chain, and on a substituted turn (last resort, or every turn after a startup substitution) `data.substituted_from` and `data.substitution_reason` name the model it stood in for and why. `data.route_class` (`local`, `free_open_router`, `subscription` or `paid`) is present only when CAR can tell what kind of route served; its absence means unknown, never free. Each entry of `models_served` carries the same optional field. |
 | `text` | The model's prose for a turn — plus the loop's own bracketed notices (below). |
 | `tool_called` | A tool is about to run. `data.call_id` is CAR-generated, `data.sequence` is its one-based position in the turn, plus `data.tool` and `data.brief` (the goal, for `delegate`). |
 | `tool_result` | A tool succeeded. `data.call_id` and `data.sequence` match its `tool_called` event. |

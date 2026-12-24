@@ -7,7 +7,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**98 namespaces, 734 methods.**
+**100 namespaces, 764 methods.**
 
 ## a2a (7)
 
@@ -70,12 +70,13 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`agent_permissions.set_observer`](websocket-protocol/top-level.md#agent_permissions--per-agent-approval-policy-ws-only) — Host-management-only.
 - [`agent_permissions.set_tool`](websocket-protocol/top-level.md#agent_permissions--per-agent-approval-policy-ws-only) — Host-management-only and capability-gated.
 
-## agents (23)
+## agents (24)
 
 - [`agents.chat`](websocket-protocol/agents.md#agentschat) — Unknown agent. An agent_id that is neither attached...
 - [`agents.chat.approve`](websocket-protocol/agents.md#agentschatapprove) — Authorization: the caller must be the host session...
 - [`agents.chat.cancel`](websocket-protocol/agents.md#agentschatcancel) — Best-effort cancellation.
 - [`agents.detect_external`](websocket-protocol/agents.md#agentsdetect_external) — same as agents.list_external but always...
+- [`agents.external_chat_settings`](websocket-protocol/agents.md#agentsexternal_chat_settings)
 - [`agents.health`](websocket-protocol/agents.md#agentshealth) — Use after a system upgrade to surface broken specs...
 - [`agents.health_external`](websocket-protocol/agents.md#agentshealth_external) — Compatibility — For an account-specific selection,...
 - [`agents.install`](websocket-protocol/agents.md#agentsinstall) — Authorization: host-management authority.
@@ -211,7 +212,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`channels.list`](websocket-protocol/channels.md#channelslist)
 - [`channels.retire`](websocket-protocol/channels.md#channelsretire)
 
-## coder (28)
+## coder (29)
 
 - [`coder.approve_merge`](websocket-protocol/coder.md#coderapprove_merge) — The second human gate, valid only in needs_approval.
 - [`coder.cancel`](websocket-protocol/coder.md#codercancel) — reason names a non-operator cause — a harness wall...
@@ -223,10 +224,11 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`coder.discuss.archive`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id, archived?: boolean }
 - [`coder.discuss.close`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id }.
 - [`coder.discuss.list`](websocket-protocol/coder.md#coderdiscuss) — Params { include_archived?: boolean }.
-- [`coder.discuss.promote`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id }.
+- [`coder.discuss.promote`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id, draft?: string }.
 - [`coder.discuss.send`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id, text }.
 - [`coder.discuss.start`](websocket-protocol/coder.md#coderdiscuss) — Params { repo: string, resume_id?: string, model?:...
 - [`coder.discuss.subscribe`](websocket-protocol/coder.md#coderdiscuss) — Params
+- [`coder.discuss.undo`](websocket-protocol/coder.md#coderdiscuss) — Params { discussion_id }.
 - [`coder.discuss.unsubscribe`](websocket-protocol/coder.md#coderdiscuss) — Params
 - [`coder.get`](websocket-protocol/coder.md#coderget) — An authenticated host may set...
 - [`coder.list`](websocket-protocol/coder.md#coderlist) — live sessions plus persisted snapshots from prior...
@@ -266,7 +268,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`collab.goal.deadline`](websocket-protocol/collab.md#collabgoaldeadline)
 - [`collab.goal.evidence`](websocket-protocol/collab.md#collabgoalevidence)
 - [`collab.goal.next`](websocket-protocol/collab.md#collabgoalnext)
-- [`collab.goal.propose`](websocket-protocol/collab.md#collabgoalpropose)
+- [`collab.goal.propose`](websocket-protocol/collab.md#collabgoalpropose) — Single-owner settlement.
 - [`collab.goal.round`](websocket-protocol/collab.md#collabgoalround)
 - [`collab.guests`](websocket-protocol/collab.md#collabguests) — Host only: the person's own client (CarHost, or car...
 - [`collab.insight`](websocket-protocol/collab.md#collabinsight) — measured_calls and unmetered_calls count tagged...
@@ -328,7 +330,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`connectors.refresh`](websocket-protocol/connectors.md#connectorsrefresh) — Tools enabled or disabled while the refresh is...
 - [`connectors.remove`](websocket-protocol/connectors.md#connectorsremove) — Disconnects, drops routes, deletes keychain...
 - [`connectors.share_setup`](websocket-protocol/connectors.md#connectorsshare_setup)
-- [`connectors.tools`](websocket-protocol/connectors.md#connectorstools) — { name, canonical, description, enabled: bool }
+- [`connectors.tools`](websocket-protocol/connectors.md#connectorstools) — { name, canonical, description, enabled: bool,...
 
 ## contacts (2)
 
@@ -353,7 +355,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`credentials.refusals`](websocket-protocol/credentials.md#credentialsrefusals)
 - [`credentials.revoke`](websocket-protocol/credentials.md#credentialsrevoke)
 
-## declagents (15)
+## declagents (16)
 
 - [`declagents.get`](websocket-protocol/declagents.md#declagents) — Params { id: string }.
 - [`declagents.grant_drive_item`](websocket-protocol/declagents.md#declagents) — Params { id: string, drive_id: string, item_id:...
@@ -369,6 +371,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`declagents.run_scenarios`](websocket-protocol/declagents.md#declagents) — Params { id: string }.
 - [`declagents.runs`](websocket-protocol/declagents.md#schedules) — Params { since?: string, id?: string, limit?:...
 - [`declagents.set_enabled`](websocket-protocol/declagents.md#declagents) — Params { id: string, enabled: bool }.
+- [`declagents.set_naming_rule`](websocket-protocol/declagents.md#declagents) — Params { id: string, naming_rule?: NamingRule | null }.
 - [`declagents.set_schedule`](websocket-protocol/declagents.md#schedules) — Params { id: string, phrase: string, timezone?:...
 
 ## discovery (3)
@@ -444,7 +447,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 - [`heal.detections`](websocket-protocol/heal.md#healdetections) — A recurring_tool_failure also has eligible: boolean.
 - [`heal.dismiss`](websocket-protocol/heal.md#healdismiss) — Appends a dismissal marker to the ledger; it never...
-- [`heal.run`](websocket-protocol/heal.md#healrun) — Without item: one heal tick now instead of waiting...
+- [`heal.run`](websocket-protocol/heal.md#healrun) — retry takes the KEY:ROUND from the current active...
 - [`heal.status`](websocket-protocol/heal.md#healstatus) — state is one of off, blocked, idle, working,...
 
 ## health (4)
@@ -499,7 +502,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 - [`keychain.status`](websocket-protocol/keychain.md#keychainstatus)
 
-## lattice (40)
+## lattice (42)
 
 - [`lattice.claim`](websocket-protocol/lattice.md#latticeclaim) — Exclusive: the holder check and the insert happen...
 - [`lattice.claims`](websocket-protocol/lattice.md#latticeclaims)
@@ -513,6 +516,8 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`lattice.directory`](websocket-protocol/lattice.md#latticedirectory) — Colleagues (this account excluded) and their CARs,...
 - [`lattice.disconnect`](websocket-protocol/lattice.md#latticedisconnect) — Ends a connection on this side immediately — the...
 - [`lattice.find`](websocket-protocol/lattice.md#latticefind) — Matching is lexical and deterministic — it needs no...
+- [`lattice.hosted.approvals`](websocket-protocol/lattice.md#latticehostedapprovals) — Authorization: Host only.
+- [`lattice.hosted.approve`](websocket-protocol/lattice.md#latticehostedapprove) — Authorization: The same host and administrator...
 - [`lattice.human.status`](websocket-protocol/lattice.md#latticehumanstatus) — Authorization: the operator's host client, or a...
 - [`lattice.inbox`](websocket-protocol/lattice.md#latticeinbox) — A bound session reads only the mail addressed to...
 - [`lattice.join`](websocket-protocol/lattice.md#latticejoin) — Calling again replaces the profile — that is how a...
@@ -562,6 +567,26 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`ledger.put`](websocket-protocol/ledger.md#ledgerput)
 - [`ledger.rung_changes.list`](websocket-protocol/ledger.md#ledgerrung_changeslist)
 - [`ledger.undo_report`](websocket-protocol/ledger.md#ledgerundo_report) — not an agent session: Undo report refused: only the...
+
+## lifecycle (17)
+
+- [`lifecycle.bulk_resume`](websocket-protocol/lifecycle.md#lifecyclebulk_resume)
+- [`lifecycle.drain`](websocket-protocol/lifecycle.md#lifecycledrain)
+- [`lifecycle.hosts.list`](websocket-protocol/lifecycle.md#lifecyclehostslist)
+- [`lifecycle.migrate.confirm`](websocket-protocol/lifecycle.md#lifecyclemigrateconfirm)
+- [`lifecycle.migrate.import`](websocket-protocol/lifecycle.md#lifecyclemigrateimport)
+- [`lifecycle.migrate.package`](websocket-protocol/lifecycle.md#lifecyclemigratepackage)
+- [`lifecycle.pause_all`](websocket-protocol/lifecycle.md#lifecyclepause_all)
+- [`lifecycle.reconcile`](websocket-protocol/lifecycle.md#lifecyclereconcile)
+- [`lifecycle.unit.archive`](websocket-protocol/lifecycle.md#lifecycleunitarchive)
+- [`lifecycle.unit.command`](websocket-protocol/lifecycle.md#lifecycleunitcommand)
+- [`lifecycle.unit.create`](websocket-protocol/lifecycle.md#lifecycleunitcreate)
+- [`lifecycle.unit.force_stop`](websocket-protocol/lifecycle.md#lifecycleunitforce_stop)
+- [`lifecycle.unit.get`](websocket-protocol/lifecycle.md#lifecycleunitget)
+- [`lifecycle.unit.list`](websocket-protocol/lifecycle.md#lifecycleunitlist)
+- [`lifecycle.unit.pause`](websocket-protocol/lifecycle.md#lifecycleunitpause)
+- [`lifecycle.unit.resume`](websocket-protocol/lifecycle.md#lifecycleunitresume)
+- [`lifecycle.unit.stop`](websocket-protocol/lifecycle.md#lifecycleunitstop)
 
 ## machine (14)
 
@@ -731,7 +756,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 ## notifications (1)
 
-- [`notifications.local`](websocket-protocol/notifications.md#notificationslocal) — Sends a user-visible local notification through the...
+- [`notifications.local`](websocket-protocol/notifications.md#notificationslocal) — Shows the person a notification.
 
 ## openai_codex (4)
 
@@ -862,6 +887,17 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`session.policy.close`](websocket-protocol/session.md#sessionpolicyclose) — Close a previously-opened policy session and drop...
 - [`session.policy.open`](websocket-protocol/session.md#sessionpolicyopen) — Open a new in-runtime policy-scoping session and...
 - [`session.prove`](websocket-protocol/session.md#sessionprove) — Errors: a bad nonce, key or port; a port this...
+
+## sessions (8)
+
+- [`sessions.answer`](websocket-protocol/sessions.md#sessionsanswer)
+- [`sessions.gates`](websocket-protocol/sessions.md#sessionsgates)
+- [`sessions.list`](websocket-protocol/sessions.md#sessionslist)
+- [`sessions.release`](websocket-protocol/sessions.md#sessionsrelease)
+- [`sessions.resume`](websocket-protocol/sessions.md#sessionsresume)
+- [`sessions.start`](websocket-protocol/sessions.md#sessionsstart)
+- [`sessions.transcript`](websocket-protocol/sessions.md#sessionstranscript)
+- [`sessions.turn`](websocket-protocol/sessions.md#sessionsturn)
 
 ## skill (11)
 

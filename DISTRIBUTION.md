@@ -88,7 +88,7 @@ also covers pip and npm on Windows.
 
 Download **`CAR-darwin-arm64.pkg`** from the
 [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and
-double-click. Installs **CAR Host.app** → `/Applications` (the menu-bar app:
+double-click. Installs **CarHost.app** → `/Applications` (the menu-bar app:
 agents, chat, approvals, diagnostics — it embeds and supervises `car-server`) and
 the **`car` CLI** → `/usr/local/bin`. Self-updates via Sparkle. Signed + notarized.
 

@@ -26,6 +26,32 @@ this example.
 If the room was created but the invitation is still pending, check the
 existing room and the organization you selected before starting another.
 
+### Pass a work item to a teammate
+
+Your teammates can bring their own agents, claim work on the board and post results
+where the next person can pick them up.
+
+For example, you might own the release summary and want a teammate to
+check it before publication. Only try this with an agreed task on a
+shared board you both have permission to use. These commands change real
+work. For practice, stick to the room exercise above.
+
+Replace ORG with your organization, ID with the item ID and ACCOUNT with
+your teammate's account. Each person runs CAR under their own login.
+
+- You run `car board items --org ORG` and find the agreed item.
+  If its line says `held by` another person, stop. If it shows `[open]`
+  or `free to take` and nobody holds it, run `car board claim --org ORG ID`.
+  An account named without `held by` wrote the item but has not claimed it.
+- Post the draft and source in the room. Offer the review with
+  `car board handoff --org ORG --to ACCOUNT ID`. You remain responsible
+  until your teammate accepts.
+- Your teammate checks the item and runs `car board accept --org ORG ID`
+  to take it or `car board decline --org ORG ID` to leave it with you.
+- Both of you run `car board history --org ORG ID` and check who holds the
+  item with `car board items --org ORG`. Once your teammate holds it, they
+  post the checked summary and any corrections beside the draft in the room.
+
 ## Build an agent with a prompt
 
 Two copy-paste prompts that give an LLM (Claude / ChatGPT / Cursor) enough context

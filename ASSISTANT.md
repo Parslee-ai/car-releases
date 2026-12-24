@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.80.0**. Check yours with `car --version`; if it
+> Describes CAR **0.82.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -137,7 +137,7 @@ so their artifact writes cross the sandbox boundary:
 |---|---|
 | `generate_image` | `prompt`, `output_path?`, `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` |
 | `generate_speech` | `text`, `output_path?`, `voice?` |
-| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `duration_seconds?` (default 5), `resolution?: "draft"\|"hd"` (default draft, 896x512), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` (must end in `.mp4`) — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 5 s with no provider named) and renders remotely, billed, when the request asks for `hd`, a longer clip or a named provider, or when no local model is installed. A remote clip goes to the Parslee gateway when the gateway publishes a price for exactly that clip (text-to-video, 16:9 or 9:16, at a length it lists), and to Parslee Studio otherwise. The gateway's charge comes back as `charge_usd`; it is null for Studio, which reports none. A failed local render is never re-sent to Studio by itself; the error says how to ask for Studio. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused; Studio's provider picks the exact size, and neither remote route takes `seed` (the result lists it under `dropped`). A 4-second local draft took 2 minutes with LTX 2.5 and 3 with LTX 2.3 on a busy M5 Max (896x512, 97 frames), using the model's distilled weights; the first draft fetches them when they are not installed, and without them a draft can take most of an hour; a Studio clip takes 1–4 minutes. The result names the `route` (`local`, `gateway` or `studio`), the `route_reason`, the model and the clip's `width`/`height` (for a remote clip, the size ffmpeg measured), plus `checks`: ffmpeg's verdict, from a strict decode pass (`-xerror`), that the clip decodes, its video runs as long as asked, has the asked size and is not mostly black (a clip that holds still is a warning). A clip that fails is not written to `output_path`. If it still plays, it is kept beside it as `<name>.rejected.mp4` and the error names it, so a billed or long render is not lost; a clip that does not decode is discarded. A failed local clip is reported with how to ask for Studio, and a failed remote clip is reported as billed. A Studio clip whose length differs from the request comes back with a `warnings` entry; a gateway clip of another length or shape than it was priced for fails the checks. Without ffmpeg the request is refused before anything renders or is billed. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
+| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `duration_seconds?` (default 5), `resolution?: "draft"\|"hd"` (draft is 896x512 and the default; hd is 1280x704 locally), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "local"\|"veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` (must end in `.mp4`) — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 20 s or an `hd` clip of at most 10 s, with no Studio provider named) and renders remotely, billed, when the request asks for a longer clip or a named Studio provider, or when no local model is installed. `provider: "local"` keeps the clip on this Mac: it renders on the local model or is refused with the reason, and is never sent anywhere or billed. A remote clip goes to the Parslee gateway when the gateway publishes a price for exactly that clip (text-to-video, 16:9 or 9:16, at a length it lists), and to Parslee Studio otherwise. The gateway's charge comes back as `charge_usd`; it is null for Studio, which reports none. A failed local render is never re-sent to Studio by itself; the error says how to ask for Studio. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused; Studio's provider picks the exact size, and neither remote route takes `seed` (the result lists it under `dropped`). A 4-second local draft took 2 minutes with LTX 2.5 and 3 with LTX 2.3 on a busy M5 Max (896x512, 97 frames), using the model's distilled weights; the first draft fetches them when they are not installed, and without them a draft can take most of an hour; a Studio clip takes 1–4 minutes. The result names the `route` (`local`, `gateway` or `studio`), the `route_reason`, the model and the clip's `width`/`height` (for a remote clip, the size ffmpeg measured), plus `checks`: ffmpeg's verdict, from a strict decode pass (`-xerror`), that the clip decodes, its video runs as long as asked, has the asked size and is not mostly black (a clip that holds still is a warning). A clip that fails is not written to `output_path`. If it still plays, it is kept beside it as `<name>.rejected.mp4` and the error names it, so a billed or long render is not lost; a clip that does not decode is discarded. A failed local clip is reported with how to ask for Studio, and a failed remote clip is reported as billed. A Studio clip whose length differs from the request comes back with a `warnings` entry; a gateway clip of another length or shape than it was priced for fails the checks. Without ffmpeg the request is refused before anything renders or is billed. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
 | `assemble_video` | `shots` (clip paths in playing order, 1–60), `voiceover_path?`, `music_path?`, `music_volume?` (0–1, default 0.25), `output_path?` (default `assets/film.mp4`, must end in `.mp4`) — advertised with `generate_video`. Cuts the shots into one MP4 on this Mac with ffmpeg at no charge: every shot is scaled and padded to the first shot's size (rounded down to even sides) at 24 fps and joined in order, the voiceover plays from the first frame, and the music loops under the whole film. The shots' own sound is not kept. Each shot is checked first (one that does not decode or is mostly black is refused) and the film is checked before it is written: a film that fails is not saved. The film is as long as its shots; a voiceover longer than that is cut, and `warnings` says by how much when more than 0.1 s goes. Needs ffmpeg |
 
 **hosted media tools (`full_access` tier), advertised only with a Parslee
@@ -302,8 +302,7 @@ explicit full-access flag was supplied.
 `recall` and `remember` are backed by CAR's graph memory engine
 (`car-memgine`) — not a bespoke store built for the assistant. It's the same
 durable note store `car-mcp` reads and writes (with a two-writer caveat if you
-run both at once — see [MCP.md's memory-durability
-section](./MCP.md#memory-durability--read-this-before-relying-on-it)).
+run both at once — see [MCP.md's memory-durability section](https://car.parslee.ai/MCP.html#memory-durability--read-this-before-relying-on-it)).
 
 - **What persists**: durable *facts*, written one at a time by `remember`
   (`subject`, `body`, `kind`), stored as flat JSON notes at
@@ -436,7 +435,9 @@ emitter that builds it:
       {"tool": "read_file", "ok": true, "brief": "summary.csv"},
       {"tool": "grep_files", "ok": true, "brief": "prices.csv"}
     ],
-    "sample_omitted": 3
+    "sample_omitted": 3,
+    "commands": [],
+    "commands_omitted": 0
   },
   "ungrounded_claims": [],
   "sandbox": {
@@ -456,10 +457,19 @@ emitter that builds it:
 how many tool calls the run actually made; `sample_omitted` says how many were
 left out of that cap so the array never silently reads as the complete list.
 
+`commands` lists each different command the run gave a tool, with `runs`,
+`failed` and `last_ok`, so a test or build command shows even when it is past
+the sample. A command that was refused or cancelled before it started is not a
+run and is not listed. An attempt with no record of whether it started, such as
+one from an older session, is counted in `unconfirmed` instead of `runs`, and
+`last_ok` is `null` when no run is confirmed. The list is capped at 4096 bytes,
+newest kept; `commands_omitted` counts the different commands left out.
+
 `ungrounded_claims` is the mechanism behind "receipts decide completion, not
 the prose": before the run is reported as finished, operational claims in the
-model's own summary ("I ran the tests", "the file is updated") are
-cross-checked against the actual tool receipts from *this* run. An unmatched
+model's own summary ("the file is updated") are cross-checked against the
+actual tool receipts from *this* run. Statements that tests, builds or checks
+passed are not judged; `receipts` shows which commands ran and how they ended. An unmatched
 claim is not silently trusted — a deterministic pass (e.g. `--until` goal
 mode) adds a `[claim check]` note to a plain reply, or emits it as a separate
 Text event beside unchanged formatted JSON. A model-judged completion is failed
@@ -486,7 +496,7 @@ of `summary`, which a failed run does not carry:
     "Re-run the goal; the run failed mid-loop rather than completing with an answer.",
     "Check `receipts` for what had already executed before the failure."
   ],
-  "receipts": {"total": 0, "failed": 0, "by_tool": {}, "sample": [], "sample_omitted": 0}
+  "receipts": {"total": 0, "failed": 0, "by_tool": {}, "sample": [], "sample_omitted": 0, "commands": [], "commands_omitted": 0}
 }
 ```
 

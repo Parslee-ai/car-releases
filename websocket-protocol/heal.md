@@ -168,7 +168,10 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
 - FFI: `healStatus()` (NAPI) / `heal_status()` (PyO3), returning JSON.
 
 #### `heal.run`
-- **Params**: `null` or `{ item?: string, chat_session_id?: string }`
+- **Params**: `null` or `{ item?: string, retry?: string, chat_session_id?: string }`
+- `retry` takes the `KEY:ROUND` from the current active escalation when issue
+  filing failed after the repair limit. It requests one extra attempt through
+  normal scheduling and review. It cannot be combined with `item`.
 - **Returns**: without `item`, the `heal.status` object after the tick. With
   `item`, the sweep report `{ outcomes: [[repo, outcome]], skipped_overlap }`,
   where each `outcome` is tagged: `{"outcome":"opened", repo, number, pr_url,
@@ -192,7 +195,8 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   coding CLI, so a connection bound to a supervised agent passes the
   `session_id` of the `agents.chat` turn a host started with that agent as
   `chat_session_id`, the rule `foreman.run` uses. The turn is checked once,
-  when the call arrives. Hosts and connections not bound to an agent omit it.
+  when the call arrives; without it the call is refused with `-32003`,
+  `data.reason: "outside_engine_needs_host_chat"`. Hosts and connections not bound to an agent omit it.
 - Exempt from the handler's request deadline, and the run is its own task, so
   a caller that drops the request never leaves a detached coder session: the
   caller may miss the answer, the daemon never loses the work.

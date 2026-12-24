@@ -1,7 +1,7 @@
 {% raw %}
 # CAR as an MCP server
 
-> Describes CAR **0.80.0**. Check yours with `car --version`; if it
+> Describes CAR **0.82.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 Wire CAR's graph memory, skill storage, static plan verification, and policy
@@ -44,8 +44,8 @@ non-loopback → `403`) and the `Host` header (any name but `localhost` →
 front it with a reverse proxy if you need to expose it beyond loopback.
 
 With auth on (the default), its memory, skill, resource and assistant
-surfaces also need the daemon's auth token: send `Authorization: Bearer
-<contents of the auth-token file>` — `~/Library/Application
+surfaces also need the daemon's auth token: send
+`Authorization: Bearer <contents of the auth-token file>` — `~/Library/Application
 Support/ai.parslee.car/auth-token` on macOS,
 `$XDG_RUNTIME_DIR/ai.parslee.car/auth-token` (else
 `~/.config/ai.parslee.car/auth-token`) on Linux, or
@@ -327,7 +327,7 @@ Install from the public release repository, not CAR's private source:
 /plugin install car@car
 ```
 
-See the [Claude Code installation guide](https://car.parslee.ai/CLAUDE-CODE.md)
+See the [Claude Code installation guide](https://car.parslee.ai/CLAUDE-CODE.html)
 for prerequisites, terminal commands, updates and troubleshooting. The plugin
 requires `car` and `car-mcp` on `PATH`; it does not install runtime binaries.
 The release publisher distributes the reviewed plugin components alongside

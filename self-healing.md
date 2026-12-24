@@ -134,6 +134,13 @@ cannot bound a model it cannot price. An unpriced remote model is refused.
   minimum of two. Each reviewer comes from a different vendor than the coder
   and the other reviewers.
 
+For a curated free OpenRouter route, the audit checks the catalog entry
+against its upstream name. Heal accepts that name at delivery when the
+matching eligible route has the same vendor. A conflicting family or unknown
+vendor blocks delivery. If a previously unknown author becomes identifiable,
+Heal can retry an unfiled vendor escalation once per occurrence. This starts
+a new repair with all verification and review requirements intact.
+
 If detection finds work but no free panel is ready, Heal refreshes the configured
 OpenRouter catalog and quota before selecting again. When a provider rate limit,
 an OpenRouter HTTP 400 rejection, or insufficient local memory prevents every response, Heal defers the attempt.
@@ -199,8 +206,20 @@ the named test to pass. No agent command or log text enters the check.
 The replay contract for a recurring builtin tool failure runs one local command.
 
 ```text
-cd car-rs && cargo run --locked -p car-cli -- tools call <tool> --params-file <private-params-path>
+cd car-rs && cargo run --locked -p car-engine --example heal_replay -- call <tool> --params-file <private-params-path>
 ```
+
+The engine example compiles the same tool command module as the CLI. It runs the same project policies and built-in checks without linking the daemon. The contract protects both the example and the CLI module from edits.
+
+For a single built-in replay, CAR runs the contract after a complete turn
+of successful edits that changed the source. It checks both the exit code
+and the JSON success flag. A failed replay goes back to the builder.
+Independent verification and panel review still apply.
+
+Heal writes each recovered input to its own owner-only temporary directory
+for the round. The builder and verifier replay the same file. The verifier
+keeps the daemon state directory private. Heal removes the temporary input
+when the round ends.
 
 A builtin repair session allows up to 90 minutes after the baseline, including one 45-minute allowance for verification. Batching several replays does not multiply that allowance. Other sessions retain their existing limit.
 
@@ -346,7 +365,11 @@ are in `car-server-core`.
    request and deletes its branch, and auto-merge is never armed). A run that
    never happened (the script's exit 2, "no run appeared", a `gh` or GitHub
    error, a cancelled run) is a wait: the pull request stays open and unarmed,
-   nothing fails, and the next tick runs CI again on the same pull request.
+   and Heal explains the delay. Before retrying CI, Heal checks the pull request.
+   A confirmed merge starts build verification even if the branch was deleted.
+   Closing without merging stops the repair. If GitHub cannot confirm the
+   state, Heal waits. Only an open pull request gets another CI attempt.
+   The trusted base script uses the same GitHub login as delivery.
    When the tests cannot run at all (no such script, or no touched crate can
    be named), auto-merge is refused with that reason and a person merges. The
    run's result goes in the pull request body. GitHub's required branch checks
@@ -526,8 +549,9 @@ are in `car-server-core`.
    time, written to a temporary file and hard-linked into place, so it appears
    whole or not at all; a lock whose process is gone, or whose pid now belongs
    to a process that started later, is taken over. A daemon that starts
-   observe-only (another car-server owns the supervisor) never starts heal's
-   cadence, and its `heal.status` says where heal runs. A daemon that does not
+   observe-only (another car-server owns the supervisor) does not start heal's
+   cadence, and its `heal.status` says where heal runs, until it takes the
+   supervisor over; then it starts heal (car#14569). A daemon that does not
    own the spend meter is blocked with that reason instead of reporting 0
    spent. With a worktree pool, the session works in a leased slot (`car
    worktree acquire`, owner `car-heal/<slot-branch>`, held by the daemon's
@@ -608,6 +632,15 @@ are in `car-server-core`.
    taking the lock some weaker way. *Test:*
    `heal::pipeline::tests::a_filesystem_without_hard_links_refuses_the_lock_with_its_reason`.
 
+When Heal assigns an independent auditor, the verifier uses the selected
+coder route instead of inheriting a separate model from the machine’s coder
+settings. If inference stops before a verdict after the checks pass, Heal
+retries the repair and all review gates. It prefers the same coder when the
+route remains available at no charge. If the verifier or auditor could
+not finish, Heal rotates the first seat when the previous auditor is on
+the next panel. Every reviewer still votes. An inference outage after
+passing checks does not count as a rejected repair.
+
 ## Healed, recurrence and escalation
 
 A merged fix is not yet healed. After the merge, heal waits for the daemon to
@@ -615,7 +648,9 @@ run a build whose commit contains the merge commit (`git merge-base
 --is-ancestor <merge_sha> <build_sha>`). From then on the defect is healed
 when it has not come back for three live ticks and 24 hours. The detector
 can still hold failures from its 24-hour window. Recurrence requires evidence
-newer than the confirmation of the fixed build.
+newer than the confirmation of the fixed build. Once verified, the repair stays
+in history while the active warning disappears from both the list and the
+counts. Replaying earlier failures does not reopen it or count as a dismissal.
 
 If the defect comes back on a build that contains its fix, heal reopens it as
 the next occurrence on branch `car/heal/<dedup-key>-o<n+1>` and counts a failed
@@ -624,6 +659,12 @@ panel does not approve, or the pull request cannot be opened. After three
 failed rounds on one key, heal escalates it: it files an issue titled `heal
 needs a person: <locator>` on `Parslee-ai/car`, and the state becomes
 `escalated`.
+
+If issue filing fails after the repair limit, `car heal status` shows
+`car heal run --retry KEY:ROUND`. This requests one more attempt, preserving
+the failure count. The request is specific to that round and cannot be reused.
+Dismissed detections and filed issues are excluded. Scheduling, budget,
+verification and independent review still apply.
 
 ## Issues a person hands in
 
@@ -689,7 +730,6 @@ Heal keeps its state under `<CAR_HOME>/heal/`. Every file is owner-private
 | `notifications.jsonl` | Give-up notification incidents and attempts |
 | `issues/<dedup-key>.md` | The local issue document for each active detection |
 | `issues/<dedup-key>.call.json` | The recovered call and eligibility for a recurring tool failure |
-| `attempts/<dedup-key>/` | Each repair round's private contract inputs |
 | `worktrees/` | Repair worktrees |
 | `heal-pull.json` | Pulled pull requests and their reviewers, held items, and the last pull sweep's status |
 
@@ -1275,5 +1315,39 @@ Provision that file independently. CAR receives only its path in the sender
 script; CAR neither reads nor supplies that credential. The default cadence is
 900 seconds; `CAR_HEAL_INTERVAL_SECS` shortens it for isolated development
 proofs.
+
+### Offline preflight on macOS
+
+The native macOS sandbox can block the verifier's process and open-file checks.
+If both the base and the patch fail there, use a locally built image for the
+preflight. Build it from a trusted checkout of main with a local Docker engine.
+
+```sh
+docker build -t car-heal-preflight:local - < scripts/heal-preflight.Dockerfile
+mkdir -p "${CAR_HOME:-$HOME/.car}/heal"
+docker image inspect --format '{{.Id}}' car-heal-preflight:local > "${CAR_HOME:-$HOME/.car}/heal/preflight-image"
+car heal run
+```
+
+The daemon reads this image ID on each delivery attempt. Remove the pin to
+return to native checks. Only the preflight uses this container. The daemon
+sends the base history, candidate tree and private Cargo registry cache over
+stdin to a non-root container with its own process table, no host mounts,
+no network and no image pulls. It checks the tree ID before running the
+repository's offline preflight. If the repair fails, CAR checks the original
+source in a fresh container. A failure on both keeps the approval for retry.
+If only the approved repair fails offline preflight, Heal gives it one more
+full check on a later tick. It reuses the panel decision and publishes only
+after the checks pass. A second failure counts against the repair limit.
+Dismissing the detection stops this automatic recheck.
+
+For a recurring builtin tool call, delivery adds a release note named for
+the reviewed commit when the patch lacks one. The merge check permits only
+the exact generated text and regular file mode at that path.
+
+A deferred delivery can use a newer main commit if it descends from the
+reviewed base, merges cleanly, and the old and new blob IDs, file modes and
+paths of every reviewed change still match. This lets fixes to the preflight
+itself reach waiting repairs. Initial delivery stays on the original base.
 
 {% endraw %}

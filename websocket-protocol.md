@@ -574,6 +574,22 @@ proposal, keeps exactly the generous default. The grace is deliberately smaller
 than the client's own 30-second transport grace, so the reap order stays
 innermost-first: the executor reaps an attempt, then the daemon abandons the
 handler with `-32004`, then the client read times out.
+An enrolled org fleet server refuses `auth.start`, `auth.complete`,
+`openai_codex.auth_start` and `openrouter.auth_start` before dispatch.
+An unreadable enrollment keeps these methods closed.
+
+On an org fleet server the host itself has no collaboration access. An
+attached standalone process uses its own agent ID and token with
+`session.auth`. The daemon checks the running process's wall and current
+registration before serving `collab.list`, `collab.read`, `collab.ack`,
+`collab.conversation` or a room post with `collab.message`. Direct messages,
+other organizations and personal contexts are unavailable. Each agent
+receives invitations under its own certificate and signs its own joins.
+A hosted agent may also call `infer` with a text `prompt` and optional
+`model_id`. Only exact Parslee IDs declared by its manifest are eligible.
+The daemon obtains an agent grant for the enrolled organization and keeps
+the bearer out of the child process.
+
 Credential-backed `auth.*` operations are daemon-owned rather than
 connection-owned: after host authorization, socket teardown drops only the
 response waiter and cannot cancel an in-flight coordinator/keychain mutation.
@@ -752,7 +768,8 @@ ask to verify a sign-in, and keep no copy of their own.
       "organizations": [
         { "org_id": "org_a", "name": "Parslee Inc.", "role": "Owner" },
         { "org_id": "org_b", "name": "Parslee Labs", "role": "Member" }
-      ]
+      ],
+      "api_base": "https://api.parslee.ai"
     }
   ]
 }
@@ -778,6 +795,10 @@ ask to verify a sign-in, and keep no copy of their own.
   `role` are kept in a non-secret directory beside the credential record, so
   they are shown offline and after a restart; each is absent only when never
   learned. `accounts[].name` and `email` likewise.
+- `accounts[].api_base` — the Parslee API authority base URL the login is bound
+  to (trailing slash stripped), absent when unset. Clients pass it as `api_base`
+  on account-scoped reads when disambiguating the same `(account_id, org_id)`
+  across authorities.
 - `default_context` — the stored default work context, or `null`. Distinct
   from `active_org_id`.
 - `local_only` — the durable "Continue locally" choice.
@@ -793,7 +814,9 @@ through the operating system, so a change made by `car auth` or any other
 process reaches connected clients at once. Where the operating system offers
 no directory watch, the daemon checks those files once a second instead. At startup it publishes
 the snapshot from that directory and then activates the stored login with one
-authoritative read.
+authoritative read. When `parslee-auth-authority.json` is lost and the
+directory still lists a login, the daemon first reads the credential record
+once to restore that file.
 
 **All of these require the host-management role** (`session.auth { host_token }`),
 the same trust root as `openrouter.*`, `permission.*`, and `messaging.*`
@@ -835,7 +858,7 @@ the daemon's own WebSocket token presented to `session.auth`.
 | Provider / row IDs | Credential | How to supply it | Notes |
 |--------------------|------------|------------------|-------|
 | `openai/*` API rows | OpenAI Platform API key | Set `OPENAI_API_KEY` or run `car keys set openai`. | These are the `RemoteApi` rows that call `api.openai.com`; this excludes the Codex CLI row below. |
-| `openai/gpt-5.6-sol:high` | The Codex CLI's own ChatGPT sign-in | Install the Codex CLI and run `codex login`. | CAR launches the CLI with `OPENAI_API_KEY` removed; the CLI owns its authentication. |
+| `openai/gpt-5.6-sol:high` | The Codex CLI's own ChatGPT sign-in | Install the Codex CLI and run `codex login`. | CAR launches the CLI with `OPENAI_API_KEY` removed; the CLI owns its authentication. On macOS and Linux, a sign-in kept in `auth.json` runs from a temporary `HOME` and `CODEX_HOME` that hold only a link to that file, so your skills, instructions and settings are not loaded. A sign-in kept in the system keychain runs from your ordinary home, where a message that names one of your skills can load it. Skills an administrator installs in `/etc/codex/skills` can load either way. |
 | `openai-codex/*` | ChatGPT subscription credential, not an API key: the stored `CAR_OPENAI_CODEX_OAUTH` record | Run `car auth login --provider openai-codex`. | Requests go to `https://chatgpt.com/backend-api/codex/responses`, never `api.openai.com`, and do not use `OPENAI_API_KEY`. A schema whose endpoint is anything other than `https://chatgpt.com/backend-api` (blank resolves to it) is refused before the credential is read, and a redirect off that origin fails the request. Only the `openai-codex` provider may use this credential gate. Usage is reported as `subscription`, never a dollar figure. |
 | `anthropic/*` | Anthropic API key | Set `ANTHROPIC_API_KEY` or run `car keys set anthropic`. | The catalog names `ANTHROPIC_API_KEY` for these remote API rows. |
 | `parslee/*` | Parslee OAuth2 PKCE sign-in | Run `car auth login`. | Only `parslee` rows may use this credential gate. |
@@ -1457,6 +1480,94 @@ definitions.
   config) at `output_file_path`. Synchronous: returns once the file is saved.
   Calls m365 `POST /api/v1/orgs/{orgId}/documents/word/generate`.
 
+#### `parslee.org.create`
+
+- **Auth**: operator-only (`refuse_for_bound_agent`; supervised agents are refused because creating an organization requires explicit person consent to Parslee's Terms of Service and Privacy Policy).
+- **Params**: `{ name: string, accepted_terms: boolean, confirmed_different_organization?: boolean, account_id?: string }`.
+- **Returns**: `{ organization_id, name, status, tenant_id?, recovered, reactivation_pending, message?, snapshot_refreshed }`.
+- Creates an organization via Parslee Core `POST /api/v1/organizations`, refreshes the stored account session and publishes an updated `auth.snapshot` without implicitly changing the default work context. `accepted_terms` must be `true`.
+
+#### `parslee.org.settings.get`
+
+- **Auth**: operator or bound work-context session (adopts pinned `WorkContext`; bound sessions cannot pass `account_id`, `org_id`, `organization_id`, or `api_base`).
+- **Params**: `{ account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, telemetry: { policy, updated_at, participation? }, knowledge: { knowledge_auto_approval_enabled, knowledge_sharing_disabled, default_transcript_sharing_scope } }`.
+- Reads the organization's telemetry policy (and participation summary when available) plus knowledge/transcript sharing defaults from Parslee Core.
+
+#### `parslee.org.settings.update`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval bound to the exact write and actor, and Core enforces `Admin` or `Owner` role.
+- **Params**: `{ telemetry_policy?: string | null, clear_telemetry_policy?: boolean, knowledge_auto_approval_enabled?: boolean, knowledge_sharing_disabled?: boolean, default_transcript_sharing_scope?: string, account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, telemetry, knowledge, receipt: { operation, actor_account_id, actor_agent_id, organization_id, updated_fields, approval_granted } }`.
+- Updates telemetry policy (`off | structure | conversation | repository | null`) and/or knowledge settings (`knowledge_auto_approval_enabled`, `knowledge_sharing_disabled`, `default_transcript_sharing_scope`) via Parslee Core.
+- Core stores the telemetry policy and the knowledge settings in separate writes, telemetry first. When the first is stored and the second fails, the error names `settings_partially_saved` and says which part was saved. When every write was stored and only the read back failed, it names `settings_saved_not_read`. Read `parslee.org.settings.get` before retrying either.
+
+#### `parslee.org.members.list`
+
+- **Auth**: operator or bound work-context session (bound sessions are pinned to their original organization).
+- **Params**: `{ account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, count, members: [{ membership_id, account_id, organization_id, display_name?, email?, role, status, created_at?, updated_at? }] }`.
+- Lists human organization members from Parslee Core `GET /api/v1/orgs/{orgId}/memberships`.
+
+#### `parslee.org.members.set_role`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval, and Core enforces `Admin` or `Owner` role and the last-owner guard.
+- **Params**: `{ membership_id: string, role: "Viewer" | "Member" | "Admin" | "Owner", account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, member, receipt: { operation, actor_account_id, actor_agent_id, organization_id, membership_id, role, approval_granted } }`.
+
+#### `parslee.org.members.remove`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval, and Core enforces `Admin` or `Owner` role and the last-owner guard.
+- **Params**: `{ membership_id: string, account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, removed: true, membership_id, receipt: { operation, actor_account_id, actor_agent_id, organization_id, membership_id, approval_granted } }`.
+
+#### `parslee.org.invitations.list`
+
+- **Auth**: operator or bound work-context session; Core enforces `MembersCanInvite` (Admins/Owners see all organization invitations; Members see their own when permitted).
+- **Params**: `{ account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, count, invitations: [{ id, organization_id, email, role, status, expires_at?, created_at?, updated_at?, created_by_account_id?, accepted_by_account_id?, accepted_at? }] }`. `role` is `"Unknown"` when Core names none.
+
+#### `parslee.org.invitations.create`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval, and Core enforces role hierarchy and domain allowlist policies.
+- **Params**: `{ email: string, role?: "Viewer" | "Member" | "Admin" | "Owner", expires_at?: string, account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, invitation, receipt: { operation, actor_account_id, actor_agent_id, organization_id, invitation_id, email, role, approval_granted } }`.
+- Strips raw acceptance tokens from returned invitation payloads and receipts.
+- The invitation Core reports must match the requested organization, email (ignoring case and surrounding spaces) and role. Otherwise, or when Core names no role, the call fails with `invitation_mismatch`. The invitation exists in that case, so read `parslee.org.invitations.list` before retrying.
+
+#### `parslee.org.invitations.resend`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval.
+- **Params**: `{ invitation_id: string, account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, invitation, receipt: { operation, actor_account_id, actor_agent_id, organization_id, invitation_id, approval_granted } }`.
+
+#### `parslee.org.invitations.revoke`
+
+- **Auth**: operator or bound work-context session; bound agents require explicit owner approval.
+- **Params**: `{ invitation_id: string, account_id?: string, org_id?: string }`.
+- **Returns**: `{ organization_id, account_id, invitation, receipt: { operation, actor_account_id, actor_agent_id, organization_id, invitation_id, approval_granted } }`.
+
+#### `parslee.org.invitations.pending`
+
+- **Auth**: operator-only (`refuse_for_bound_agent`; account-scoped so signed-in accounts with zero organizations can list pending invitations).
+- **Params**: `{ account_id?: string, include_dismissed?: boolean }`.
+- **Returns**: `{ account_id, email?, api_base, count, dismissed_count, invitations: [{ id, organization_id, organization_name, role, expires_at?, created_at?, dismissed_locally }] }`.
+- Calls Parslee Core `GET /api/v1/accounts/me/invitations` and strips raw acceptance tokens before returning. `organization_name` is `null` unless supplied by Core.
+
+#### `parslee.org.invitations.accept`
+
+- **Auth**: operator-only (`refuse_for_bound_agent`; accepting an organization invitation requires explicit person action).
+- **Params**: `{ invitation_id: string, account_id?: string }`.
+- **Returns**: `{ account_id, organization_id, membership_id, invitation_id, role, active_organization_preserved: true, refresh_needed: boolean, refresh_error?: string }`.
+- Re-fetches `GET /api/v1/accounts/me/invitations` inside the daemon to resolve the token without exposing it to callers (`invitation_unavailable` on refetch miss), posts `POST /api/v1/invitations/accept` (mapping confirmed Core codes `wrong_account`, `invitation_predates_removal`, `admin_required_for_removed_member`, `invitation_not_found`, `invitation_consumed`, `invitation_state_changed`, `invitation_expired`, `invitation_no_longer_active`), clears any local dismissal, and refreshes held memberships while preserving the active organization selection. If refresh fails after `200`, returns `refresh_needed: true` and `role: null` without re-posting.
+
+#### `parslee.org.invitations.dismiss`
+
+- **Auth**: operator-only (`refuse_for_bound_agent`; local-only device state).
+- **Params**: `{ invitation_id: string, account_id?: string, restore?: boolean }`.
+- **Returns**: `{ account_id, invitation_id, dismissed_locally: boolean, server_revoked: false, note: string }`.
+- Hides or restores a pending invitation on this device only (stored under `CAR_HOME`); never revokes or declines the invitation on Parslee.
+
 ---
 
 ## Method reference
@@ -1483,6 +1594,7 @@ behavior. This section is long — for a compact map of every method with deep l
 - [telemetry](websocket-protocol/telemetry.md#telemetry) <!-- ws-protocol:include -->
 - [host](websocket-protocol/host.md#host) <!-- ws-protocol:include -->
 - [harness](websocket-protocol/harness.md#harness) <!-- ws-protocol:include -->
+- [sessions](websocket-protocol/sessions.md#sessions) <!-- ws-protocol:include -->
 - [a2ui](websocket-protocol/a2ui.md#a2ui) <!-- ws-protocol:include -->
 - [audit](websocket-protocol/audit.md#audit) <!-- ws-protocol:include -->
 - [a2a (in-core dispatcher — releases#28)](websocket-protocol/a2a.md#a2a-in-core-dispatcher--releases28) <!-- ws-protocol:include -->
@@ -1543,6 +1655,7 @@ behavior. This section is long — for a compact map of every method with deep l
 - [channels](websocket-protocol/channels.md#channels) <!-- ws-protocol:include -->
 - [intake](websocket-protocol/intake.md#intake) <!-- ws-protocol:include -->
 - [scout](websocket-protocol/scout.md#scout) <!-- ws-protocol:include -->
+- [lifecycle](websocket-protocol/lifecycle.md#lifecycle) <!-- ws-protocol:include -->
 - [coder](websocket-protocol/coder.md#coder) <!-- ws-protocol:include -->
 - [declagents](websocket-protocol/declagents.md#declagents) <!-- ws-protocol:include -->
 - [voice](websocket-protocol/voice.md#voice) <!-- ws-protocol:include -->
@@ -1638,7 +1751,7 @@ Same pattern as `tools.execute`, but for delegating per-agent inference during `
 | `-32602` | Invalid params |
 | `-32603` | Internal error (most runtime errors land here) |
 | `-32001` | Transport auth required; send `session.auth` first (connection closes) |
-| `-32003` | Approval denied or timed out |
+| `-32003` | Refused: an approval denied or timed out, or a refusal whose `error.data.reason` names why, such as every refusal of a supervised agent (below) |
 | `-32004` | Handler deadline or coder session-liveness response bound exceeded. The operation may have committed, so consult the method's authoritative read before retrying. Coder liveness errors name the session id, already-terminal state, and recorded failure reason; `coder.get` is the authoritative coder read. `proposal.submit` derives its deadline from submitted action budgets rather than a flat cap |
 | `-32005` | Protocol handshake required; `host.subscribe` / `auth.*` did not dispatch |
 | `-32006` | Protocol version missing, malformed, or incompatible |
@@ -1653,6 +1766,8 @@ Same pattern as `tools.execute`, but for delegating per-agent inference during `
 | `-32020` | A call on a person's Lattice node refused — `lattice.requests`, `lattice.respond`, `lattice.human.status`, a delegate's forward with `agents.message { on_behalf_of }`, or an `agents.upsert` changing `delegate_for` from anything but the host client. `error.data.reason` is `processing_notice_pending` (with `data.connection`), `consent_is_host_only`, `approval_is_host_only`, `not_a_delegate`, `not_delegate_for_human`, `self_answer`, `forward_not_found` or `forward_not_a_question`. See [lattice](websocket-protocol/lattice.md#lattice) |
 
 A refusal can carry `error.data` with a stable `reason` that code can match; the `-32003` refusals of the worker gate do (`error.data.reason`, for example `not_on_worker_list`), and so do those of an outside credential's session (`not_on_credential_list`, `credential_session_bound`) `session.auth`'s refusal of an outside credential on this port (`outside_credential_on_private_port`), and its refusal of an agent whose registration changed while it authenticated (`registration_changed`). So do the host approval refusals: `host.resolve_approval` answers `already_resolved` or `owner_not_connected`, and `host.dismiss_approval` answers `approval_pending`, `not_your_approval`, `lattice_mirror` or `unknown_approval` (see [host](websocket-protocol/host.md#host)). A public-door socket CAR closes itself carries close code `4001` (credential revoked), `4002` (expired), `4003` (label ended, reserved) or `4004` (daemon shutting down); see [credentials](websocket-protocol/credentials.md#credentials). When the daemon stops (SIGTERM, SIGINT, or its parent exiting), every other connection receives close code `1001` with reason `CAR daemon shutting down`. Connections that are not bound to a running supervised agent get it first, before the daemon stops its agents and saves memory, so a daemon killed at its host's stop deadline has already said why it went away. A connection bound to a running supervised agent keeps working while that agent stops. It gets the same close once the agents have stopped, but only if the daemon is still running then: a daemon killed while its agents are stopping, for example at its host's stop deadline, ends that connection without a close frame.
+
+**Refusals of a supervised agent (car#14490).** When the daemon refuses a connection because it is bound to a supervised agent, the error is `-32003` with `error.data.reason` set to one of: `operator_required` (the method is only for the operator's own client: every `operator_only` method, and the agent refusals of `agents.register_basics`, `session.bindSandbox`, `a2a.peers.add`, `a2a.peers.remove`, `fleet.worker.set`, `multiplayer.*` and the operator secret reads), `walled_agent_default_deny` (the Linux walled-agent default-deny, before dispatch; see [session](websocket-protocol/session.md#session)), `outside_engine_needs_host_chat` (`foreman.run`, `heal.run`, or `coder.start` with an outside engine, outside a host-started chat turn) and `external_invoke_needs_host_chat` (`agents.invoke_external` outside a host-started chat turn). Recognise these by code and reason; the message explains the refusal to a person and its wording may change. Rust code can read them with `car_proto::AgentRefusal::from_error`. Before car#14490 only the `sessions.*` refusal carried a reason; the walled-agent refusal was `-32003` with no `data`, and the rest were `-32603`.
 
 The error `message` field contains a human-readable description.
 
@@ -2094,6 +2209,7 @@ headings added later are reachable from the namespace files and
 - <a id="agentslist_external"></a>[`agents.list_external`](websocket-protocol/agents.md#agentslist_external)
 - <a id="how-binary_path-is-resolved"></a>[How `binary_path` is resolved](websocket-protocol/agents.md#how-binary_path-is-resolved)
 - <a id="agentsdetect_external"></a>[`agents.detect_external`](websocket-protocol/agents.md#agentsdetect_external)
+- <a id="agentsexternal_chat_settings"></a>[`agents.external_chat_settings`](websocket-protocol/agents.md#agentsexternal_chat_settings)
 - <a id="agentshealth_external"></a>[`agents.health_external`](websocket-protocol/agents.md#agentshealth_external)
 - <a id="agentsinvoke_external"></a>[`agents.invoke_external`](websocket-protocol/agents.md#agentsinvoke_external)
 - <a id="assistants"></a>[assistants](websocket-protocol/assistants.md#assistants)
@@ -2215,6 +2331,8 @@ headings added later are reachable from the namespace files and
 - <a id="latticeknocksettings"></a>[`lattice.knock.settings`](websocket-protocol/lattice.md#latticeknocksettings)
 - <a id="latticeknockblock"></a>[`lattice.knock.block`](websocket-protocol/lattice.md#latticeknockblock)
 - <a id="latticedirectory"></a>[`lattice.directory`](websocket-protocol/lattice.md#latticedirectory)
+- <a id="latticehostedapprovals"></a>[`lattice.hosted.approvals`](websocket-protocol/lattice.md#latticehostedapprovals)
+- <a id="latticehostedapprove"></a>[`lattice.hosted.approve`](websocket-protocol/lattice.md#latticehostedapprove)
 - <a id="latticerelayprobe"></a>[`lattice.relay.probe`](websocket-protocol/lattice.md#latticerelayprobe)
 - <a id="latticeorgstatus"></a>[`lattice.org.status`](websocket-protocol/lattice.md#latticeorgstatus)
 - <a id="latticeorgattest"></a>[`lattice.org.attest`](websocket-protocol/lattice.md#latticeorgattest)

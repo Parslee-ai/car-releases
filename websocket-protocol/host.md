@@ -18,7 +18,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   - `pid` — daemon process id
   - `manifest_path` — absolute path to the agents manifest this daemon supervises or observes; `null` when no manifest is configured (HOME unset; embedder didn't install one)
   - `manifest_role` — exactly one of the lower-case strings `"owner"`, `"observer"`, or `"none"`. `"owner"` = this daemon holds the manifest's exclusive `<manifest>.lock`; `"observer"` = another `car-server` on the host owns it and this daemon runs in observe-only mode (Parslee-ai/car-releases#44); `"none"` = no manifest is configured
-- Snapshot once on subscribe — these fields are stable for the daemon's lifetime (a manifest-role change requires a daemon restart, which would close this WS anyway), so they're not republished as events.
+- The role can change once while the daemon runs: an observer whose manifest is in its own `CAR_HOME` takes over when the other daemon releases the lock (car#14569). The daemon then broadcasts `host.event { kind: "daemon.identity.changed", payload: <identity> }`, where the payload is this same `identity` object with `manifest_role: "owner"`. Replace the snapshot's `identity` with it. The event names no agent, so a connection bound to a supervised agent does not receive it unless it holds the watcher grant. An older daemon sends no such event; subscribe again to read the current role from one.
 
 #### `host.agents`
 - **Params**: `{}`

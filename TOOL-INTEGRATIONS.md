@@ -58,7 +58,7 @@ claude plugin install car@car
 ```
 
 Start a new session. `/plugin` lists `car@car`; `/mcp` shows CAR's servers only
-when runtime prerequisites are met. The [Claude guide](https://car.parslee.ai/CLAUDE-CODE.md)
+when runtime prerequisites are met. The [Claude guide](https://car.parslee.ai/CLAUDE-CODE.html)
 covers updates, removal and switching an existing local marketplace deliberately.
 
 With mods enabled in Claude Code, run `/car-fleet-job <job-id>` to see the

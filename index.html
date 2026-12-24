@@ -182,6 +182,7 @@ a{color:var(--emerald)}
 
 /* Sections */
 section{position:relative}
+main section[id]{scroll-margin-top:88px}
 .section-pad{padding:88px 0}
 .section-alt{background:var(--navy)}
 .eyebrow{
@@ -426,8 +427,9 @@ h2{
 <h1>Keep your tools. Share the work.</h1>
 <p class="subhead">Let Claude Code find the bug and Codex check the fix.</p>
 <p class="lede">Stop copying findings between chats. CAR gives you one place to see who owns the fix, which test passed and what still needs your decision.</p>
-<a class="btn btn-primary connect" href="https://car.parslee.ai/TOOL-INTEGRATIONS.html">Connect Claude Code or Codex</a>
+<a class="btn btn-primary connect" href="#install">Download CAR</a>
 <p class="setup">Install CAR alongside your tools. Add the plugin for each tool you use. For shared rooms, run CAR and sign in to your CAR organization.</p>
+<a class="evaluate-link" href="https://car.parslee.ai/TOOL-INTEGRATIONS.html">Connect Claude Code or Codex</a>
 <a class="evaluate-link" href="#pilot">Run a team pilot</a>
 <a class="evaluate-link" href="#build">Build an agent</a>
 
@@ -447,15 +449,15 @@ h2{
 </div><figcaption>Illustrative exchange. <a href="#pilot">Try it with your team</a></figcaption></figure>
 <input type="radio" name="tour" id="show-chat" aria-controls="shot-chat">
 <label for="show-chat">Ask</label>
-<figure id="shot-chat"><a href="img/car-chat.png"><img src="img/car-chat.png" alt="CAR Chat showing a summary of three notes"></a>
+<figure id="shot-chat"><a href="img/car-chat.png"><img src="img/car-chat.png" alt="CAR Chat showing a summary of three notes" width="1480" height="1040"></a>
 <figcaption>Find the deadline. Ask CAR to read three notes without editing them. The summary flags an inspection due Friday. <a href="img/car-chat.png">Full size</a></figcaption></figure>
 <input type="radio" name="tour" id="show-decisions" aria-controls="shot-decisions">
 <label for="show-decisions">Decide</label>
-<figure id="shot-decisions"><a href="img/car-decisions.png"><img src="img/car-decisions.png" alt="A flight request beside a draft reply in the CAR approval queue"></a>
+<figure id="shot-decisions"><a href="img/car-decisions.png"><img src="img/car-decisions.png" alt="A flight request beside a draft reply in the CAR approval queue" width="1880" height="1040"></a>
 <figcaption>Choose a flight. Compare departure times while you draft a reply asking the agent to keep the afternoon flight. <a href="img/car-decisions.png">Full size</a></figcaption></figure>
 <input type="radio" name="tour" id="show-compare" aria-controls="shot-compare">
 <label for="show-compare">Compare</label>
-<figure id="shot-compare"><a href="img/car-compare.png"><img src="img/car-compare.png" alt="CAR comparing delivery and speed across agent harnesses"></a>
+<figure id="shot-compare"><a href="img/car-compare.png"><img src="img/car-compare.png" alt="CAR comparing delivery and speed across agent harnesses" width="1150" height="870"></a>
 <figcaption>Pick a tool for the next job. Compare which agents finished similar tasks and how long they took. <a href="img/car-compare.png">Full size</a></figcaption></figure>
 <small>CAR for Mac · Sample data · Chat and approval layouts shown in preview</small>
 </fieldset>
@@ -587,6 +589,8 @@ h2{
 <p>Create a separate room for the joint task. Check the invite list and treat everything posted there as shared with those participants. For a delivery review, post the proposed dates and keep internal pricing in your own room. <a href="https://car.parslee.ai/GUIDE.html#explore-collaboration-on-mac">See how invitations work</a></p></details>
 <details><summary>What does it cost?</summary>
 <p>The CAR binaries are free for commercial use. Keep your existing subscriptions or use local models. Your providers may bill separately. If you choose paid Parslee models, your organization shares a prepaid balance. <a href="https://parslee.ai/#pricing">See optional model pricing</a></p></details>
+<details><summary>Does each teammate need a separate top-up?</summary>
+<p>No. Parslee allows unlimited seats. If you add a teammate, you both draw from the same organization balance when you use paid Parslee models. A one-time top-up adds credit that expires after one year. Subscriptions and automatic reloads cost extra if you enable them. <a href="https://parslee.ai/#pricing">Review top-up terms</a></p></details>
 </div>
 
 <!-- end evaluation -->

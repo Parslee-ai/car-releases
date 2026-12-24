@@ -28,6 +28,7 @@
       "rpc.declagents.route.params",
       "rpc.declagents.run_scenarios.params",
       "rpc.declagents.set_enabled.params",
+      "rpc.declagents.set_naming_rule.params",
       "rpc.declagents.set_schedule.params",
       "rpc.discovery.report.params",
       "rpc.discovery.resolve.params",
@@ -170,7 +171,7 @@
     "follow_up": "car-86cq.1",
     "journal_event_payloads": {
       "covered": [],
-      "total": 60,
+      "total": 61,
       "uncovered": [
         "action_deduplicated",
         "action_executing",
@@ -195,6 +196,7 @@
         "gate_accepted",
         "gate_rejected",
         "goal_evaluated",
+        "harness_journal",
         "inference_metered",
         "model_call_refused",
         "model_fallback",
@@ -278,6 +280,7 @@
         "declagents.route",
         "declagents.run_scenarios",
         "declagents.set_enabled",
+        "declagents.set_naming_rule",
         "declagents.set_schedule",
         "discovery.report",
         "discovery.resolve",
@@ -487,7 +490,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 777,
+      "total": 820,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -552,6 +555,7 @@
           "agents.chat.approve",
           "agents.chat.cancel",
           "agents.detect_external",
+          "agents.external_chat_settings",
           "agents.health_external",
           "agents.install",
           "agents.invoke_external",
@@ -656,6 +660,7 @@
           "coder.discuss.send",
           "coder.discuss.start",
           "coder.discuss.subscribe",
+          "coder.discuss.undo",
           "coder.discuss.unsubscribe",
           "coder.get",
           "coder.list",
@@ -808,6 +813,8 @@
           "lattice.directory",
           "lattice.disconnect",
           "lattice.find",
+          "lattice.hosted.approvals",
+          "lattice.hosted.approve",
           "lattice.human.status",
           "lattice.inbox",
           "lattice.join",
@@ -849,6 +856,23 @@
           "ledger.list",
           "ledger.put",
           "ledger.rung_changes.list",
+          "lifecycle.bulk_resume",
+          "lifecycle.drain",
+          "lifecycle.hosts.list",
+          "lifecycle.migrate.confirm",
+          "lifecycle.migrate.import",
+          "lifecycle.migrate.package",
+          "lifecycle.pause_all",
+          "lifecycle.reconcile",
+          "lifecycle.unit.archive",
+          "lifecycle.unit.command",
+          "lifecycle.unit.create",
+          "lifecycle.unit.force_stop",
+          "lifecycle.unit.get",
+          "lifecycle.unit.list",
+          "lifecycle.unit.pause",
+          "lifecycle.unit.resume",
+          "lifecycle.unit.stop",
           "machine.leftovers",
           "machine.leftovers.remove",
           "machine.process.stop",
@@ -924,6 +948,19 @@
           "openrouter.status",
           "parslee.inference_usage",
           "parslee.m365.generate_document",
+          "parslee.org.create",
+          "parslee.org.invitations.accept",
+          "parslee.org.invitations.create",
+          "parslee.org.invitations.dismiss",
+          "parslee.org.invitations.list",
+          "parslee.org.invitations.pending",
+          "parslee.org.invitations.resend",
+          "parslee.org.invitations.revoke",
+          "parslee.org.members.list",
+          "parslee.org.members.remove",
+          "parslee.org.members.set_role",
+          "parslee.org.settings.get",
+          "parslee.org.settings.update",
           "peers.cert_conflict_clear",
           "peers.cert_status",
           "permission.approve",
@@ -966,6 +1003,14 @@
           "session.consumer.issue",
           "session.consumer.revoke",
           "session.policy.close",
+          "sessions.answer",
+          "sessions.gates",
+          "sessions.list",
+          "sessions.release",
+          "sessions.resume",
+          "sessions.start",
+          "sessions.transcript",
+          "sessions.turn",
           "skill.adopt_pack",
           "skill.enforce_deployment",
           "skill.export",
@@ -1078,7 +1123,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 777,
+      "total": 820,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1134,6 +1179,7 @@
         "agents.chat.approve",
         "agents.chat.cancel",
         "agents.detect_external",
+        "agents.external_chat_settings",
         "agents.health",
         "agents.health_external",
         "agents.install",
@@ -1255,6 +1301,7 @@
         "coder.discuss.send",
         "coder.discuss.start",
         "coder.discuss.subscribe",
+        "coder.discuss.undo",
         "coder.discuss.unsubscribe",
         "coder.get",
         "coder.list",
@@ -1375,6 +1422,7 @@
         "declagents.run_scenarios",
         "declagents.runs",
         "declagents.set_enabled",
+        "declagents.set_naming_rule",
         "declagents.set_schedule",
         "detokenize",
         "diagnostics.secret_store_activity",
@@ -1469,6 +1517,8 @@
         "lattice.directory",
         "lattice.disconnect",
         "lattice.find",
+        "lattice.hosted.approvals",
+        "lattice.hosted.approve",
         "lattice.human.status",
         "lattice.inbox",
         "lattice.join",
@@ -1512,6 +1562,23 @@
         "ledger.put",
         "ledger.rung_changes.list",
         "ledger.undo_report",
+        "lifecycle.bulk_resume",
+        "lifecycle.drain",
+        "lifecycle.hosts.list",
+        "lifecycle.migrate.confirm",
+        "lifecycle.migrate.import",
+        "lifecycle.migrate.package",
+        "lifecycle.pause_all",
+        "lifecycle.reconcile",
+        "lifecycle.unit.archive",
+        "lifecycle.unit.command",
+        "lifecycle.unit.create",
+        "lifecycle.unit.force_stop",
+        "lifecycle.unit.get",
+        "lifecycle.unit.list",
+        "lifecycle.unit.pause",
+        "lifecycle.unit.resume",
+        "lifecycle.unit.stop",
         "machine.capacity",
         "machine.leftovers",
         "machine.leftovers.remove",
@@ -1644,6 +1711,19 @@
         "parslee.capabilities",
         "parslee.inference_usage",
         "parslee.m365.generate_document",
+        "parslee.org.create",
+        "parslee.org.invitations.accept",
+        "parslee.org.invitations.create",
+        "parslee.org.invitations.dismiss",
+        "parslee.org.invitations.list",
+        "parslee.org.invitations.pending",
+        "parslee.org.invitations.resend",
+        "parslee.org.invitations.revoke",
+        "parslee.org.members.list",
+        "parslee.org.members.remove",
+        "parslee.org.members.set_role",
+        "parslee.org.settings.get",
+        "parslee.org.settings.update",
         "peers.cert_conflict_clear",
         "peers.cert_status",
         "permission.approve",
@@ -1717,6 +1797,14 @@
         "session.init",
         "session.policy.close",
         "session.policy.open",
+        "sessions.answer",
+        "sessions.gates",
+        "sessions.list",
+        "sessions.release",
+        "sessions.resume",
+        "sessions.start",
+        "sessions.transcript",
+        "sessions.turn",
         "skill.adopt_pack",
         "skill.enforce_deployment",
         "skill.export",
@@ -2742,6 +2830,13 @@
                 "worker_starts_omitted"
               ],
               "type": "string"
+            },
+            {
+              "description": "One entry of a harness session journal (docs/proposals/session-journal.md). `data.entry` carries the typed entry; `run_id` is the session and `client_id` the writer.",
+              "enum": [
+                "harness_journal"
+              ],
+              "type": "string"
             }
           ]
         }
@@ -3613,6 +3708,95 @@
       "title": "DeclAgentEnableParams",
       "type": "object"
     },
+    "rpc.declagents.set_naming_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "definitions": {
+        "NamingDateFormat": {
+          "description": "A date format a file name may be required to carry in one of its parts.",
+          "oneOf": [
+            {
+              "description": "Eight digits, year first: `20231201`.",
+              "enum": [
+                "YYYYMMDD"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Year, month and day with dashes: `2023-12-01`.",
+              "enum": [
+                "YYYY-MM-DD"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "NamingRule": {
+          "description": "An agent's file-naming convention.",
+          "properties": {
+            "allow_spaces": {
+              "description": "Whether a name may contain spaces.",
+              "type": "boolean"
+            },
+            "banned_words": {
+              "description": "Words that may never be a part of a name, or a word inside a part, compared without regard to case, such as `LLC` or `Inc`. An entry holding anything but letters and digits, such as `(1)`, is refused wherever it appears in the name.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "date_format": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/NamingDateFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A date format one of the name's parts must be written in ([`NamingDateFormat::dates`])."
+            },
+            "guide": {
+              "description": "The convention in the person's own words, which the agent reads before it names a file. Usually the text of their naming guide.",
+              "type": "string"
+            },
+            "min_parts": {
+              "description": "The fewest parts a name has, counted between separators.",
+              "format": "uint8",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "separator": {
+              "description": "The text between a name's parts, such as `_`. Empty: the name is one part.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "naming_rule": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NamingRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DeclAgentSetNamingRuleParams",
+      "type": "object"
+    },
     "rpc.declagents.set_schedule.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -3756,6 +3940,9 @@
           ]
         },
         "include_diagnostics": {
+          "type": "boolean"
+        },
+        "include_logs": {
           "type": "boolean"
         },
         "include_screenshot": {
@@ -4459,7 +4646,7 @@
         },
         "HostIdentity": {
           "additionalProperties": false,
-          "description": "Daemon-identifying metadata returned inside [`HostSnapshot`]. Lets multi-daemon hosts (`car-server install` plus an ad-hoc eval daemon, etc.) tell which daemon they connected to and whether THIS one owns the supervisor lock or is observe-only. Closes the observability gap from Parslee-ai/car-releases#44.\n\nStable on the wire across the connection's lifetime — emitted once on subscribe rather than as a periodic event because the fields are immutable for the daemon's lifetime (the manifest role flips only on daemon restart, which would close this WS anyway).",
+          "description": "Daemon-identifying metadata returned inside [`HostSnapshot`]. Lets multi-daemon hosts (`car-server install` plus an ad-hoc eval daemon, etc.) tell which daemon they connected to and whether THIS one owns the supervisor lock or is observe-only. Closes the observability gap from Parslee-ai/car-releases#44.\n\nEmitted once on subscribe rather than as a periodic event. The manifest role can change once while the daemon runs: an observer whose manifest is in its own `CAR_HOME` becomes the owner when the other daemon releases the lock (car#14569); subscribe again to see it.",
           "properties": {
             "manifest_path": {
               "description": "Absolute path to the lifecycle-agent manifest this daemon supervises (or observes). `None` when no manifest is configured (`HOME` unset; embedder didn't install one). Lossy-encoded on non-UTF-8 paths — operators on path layouts that round-trip through this field should normalize upstream.",
@@ -5569,6 +5756,169 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "MailAccount": {
           "additionalProperties": false,
           "properties": {
@@ -5602,6 +5952,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "accounts": {
           "items": {
             "$ref": "#/definitions/MailAccount"
@@ -5657,8 +6018,184 @@
     "rpc.mail.categorize.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
+      "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        }
+      },
       "description": "The outcome of [`categorize_message`].",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -5713,8 +6250,184 @@
     "rpc.mail.delete_draft.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
+      "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        }
+      },
       "description": "The outcome of [`delete_draft`].",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -5762,6 +6475,150 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
         "InboxSummary": {
           "additionalProperties": false,
           "properties": {
@@ -5793,6 +6650,25 @@
           ],
           "type": "object"
         },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "UnresolvedInbox": {
           "additionalProperties": false,
           "description": "A selected account [`list_inbox`] could not summarize, and why.",
@@ -5813,6 +6689,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -5875,6 +6762,169 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "Mailbox": {
           "additionalProperties": false,
           "description": "A mailbox (folder) inside one mail account.\n\n`full_name` is the **selector**: pass it back verbatim as [`MessageQuery::mailbox`] to read that mailbox. On macOS it is the slash-joined path from the account root (`\"Travel\"`, `\"Travel/2026\"`); on Microsoft Graph it is the folder id. `name` is the leaf label for display.",
@@ -5911,6 +6961,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -5971,8 +7032,184 @@
     "rpc.mail.mark.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
+      "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        }
+      },
       "description": "The outcome of [`mark_message`].",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -6036,6 +7273,169 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "SenderAuth": {
           "additionalProperties": false,
           "description": "Sender authentication for one message, carried on every [`super::MessageSummary`] and [`super::MessageBodyResult`].",
@@ -6121,6 +7521,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -6372,6 +7783,150 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
         "AttachmentInfo": {
           "additionalProperties": false,
           "description": "One file attached to a message.",
@@ -6388,6 +7943,25 @@
           "required": [
             "id",
             "name"
+          ],
+          "type": "object"
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
           ],
           "type": "object"
         },
@@ -6643,6 +8217,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -6721,8 +8306,184 @@
     "rpc.mail.move.result": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
+      "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        }
+      },
       "description": "The outcome of [`move_message`].",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -6784,6 +8545,169 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "SavedAttachment": {
           "additionalProperties": false,
           "description": "One attachment written to disk.",
@@ -6842,6 +8766,17 @@
       },
       "description": "What [`super::save_attachments`] did with a message's attachments.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -7054,6 +8989,169 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
+        },
         "SendDelivery": {
           "description": "How far CAR could follow a send Mail accepted.",
           "oneOf": [
@@ -7083,6 +9181,17 @@
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"
@@ -7780,6 +9889,150 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "Access": {
+          "additionalProperties": false,
+          "description": "Why `source` could or could not be read, what showed it, and what the person can do.",
+          "properties": {
+            "basis": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessBasis"
+                }
+              ],
+              "description": "Who established the state; always `checked` except for a block the person reported."
+            },
+            "evidence": {
+              "description": "What showed the state, in CAR's own words.",
+              "type": "string"
+            },
+            "fix": {
+              "description": "What the person can do about it, when anything.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "it_request": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ItRequest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A request for the person's IT team; only on `admin_blocked`."
+            },
+            "source": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessSource"
+                }
+              ],
+              "description": "The source."
+            },
+            "state": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/AccessState"
+                }
+              ],
+              "description": "What reading the source came to."
+            }
+          },
+          "required": [
+            "basis",
+            "evidence",
+            "source",
+            "state"
+          ],
+          "type": "object"
+        },
+        "AccessBasis": {
+          "description": "Who established an [`AccessState::AdminBlocked`]: CAR, from the provider's answer, or the person, which CAR has not verified.",
+          "oneOf": [
+            {
+              "description": "CAR saw it.",
+              "enum": [
+                "checked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The person said so; CAR has not verified it.",
+              "enum": [
+                "person_reported"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessSource": {
+          "description": "The source an [`Access`] is about.",
+          "oneOf": [
+            {
+              "description": "Mail in the Mail app, whatever its provider.",
+              "enum": [
+                "mail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Workspace Mail, which CAR reads through the Mail app.",
+              "enum": [
+                "gmail"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Google Chat.",
+              "enum": [
+                "google_chat"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "AccessState": {
+          "description": "What reading a source came to.",
+          "oneOf": [
+            {
+              "description": "The person's organization does not allow CAR to read the source: the provider said so, or the person did ([`AccessBasis`]).",
+              "enum": [
+                "admin_blocked"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "No account is signed in for the source, the sign-in was revoked, or this Mac has not allowed CAR to use it yet.",
+              "enum": [
+                "disconnected"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "CAR has no reader for the source here.",
+              "enum": [
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Everything asked for was read, and nothing matched.",
+              "enum": [
+                "empty"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "The source was not read, and CAR cannot tell which of the other states it is.",
+              "enum": [
+                "unknown"
+              ],
+              "type": "string"
+            }
+          ]
+        },
         "ChatMessage": {
           "additionalProperties": false,
           "description": "One read-only row from Messages.app's chat database.",
@@ -7831,10 +10084,40 @@
             "text"
           ],
           "type": "object"
+        },
+        "ItRequest": {
+          "additionalProperties": false,
+          "description": "A request to the person's IT team, for them to edit and send themselves.",
+          "properties": {
+            "body": {
+              "description": "The email body, without a greeting name or signature name.",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The email subject.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "subject"
+          ],
+          "type": "object"
         }
       },
       "description": "Availability envelope — returned from every list-ish method so callers can branch on `available` instead of assuming a populated list.\n\n**Flatten caution.** This struct is `#[serde(flatten)]`ed into every listing payload (see `CalendarListing`, `ContactListing`, etc.). Do not add fields with names that collide with payload fields. `#[non_exhaustive]` to keep future additions additive.",
       "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the source could or could not be read, typed: an organization's block, a source not connected, one CAR does not support, a complete read that found nothing, or a reason CAR cannot tell apart from these. Absent where the backend has not said."
+        },
         "available": {
           "description": "True if the backend returned real data.",
           "type": "boolean"

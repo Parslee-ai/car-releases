@@ -48,6 +48,27 @@ of them, plus `peer-identity.key`, CAR's host configuration (`agents.json`,
 a new non-ASCII name in CAR's state, run, token or secrets folder. The user's
 own files are not protected by it.
 
+A tool call in `message/send` on this connection passes the same admission
+checks as [`proposal.submit`](proposal.md): static verification, information
+flow, the project policy rules under the state root, a connected supervisor,
+and this session's permission tier, agent tool rules and recorded approvals.
+A halted session is refused too. As in `proposal.submit`, when static
+verification, information flow, the supervisor or a permission check refuses
+one call, none of the message's tools run; a project policy rule refuses only
+the calls it matches. A call that needs approval fails with the fingerprint
+to approve; send it again once it is approved. The dispatcher is built on first
+use and keeps the policy rules it read then until the daemon restarts; if a
+rule file cannot be read, these methods fail instead of running without it. A
+runtime supplied by `with_a2a_runtime` keeps its own checks, with this
+session's permission check in front of it.
+
+These calls run on the dispatcher's runtime, never on the session's: a tool the
+session registered with `tools.register` isn't callable here, and an "always
+allow" rule for such a tool doesn't apply to a tool of the same name on this
+route. Rules that deny a tool or require approval for it do apply. To let a peer
+reach a session's own tools, use `share_session_runtime` on
+[`a2a.start`](#a2astart).
+
 ### a2a
 
 Lifecycle for the in-process Agent2Agent (A2A) v1.0 listener. Same `car-a2a` HTTP service `car-server --a2a-bind` exposes, but driven over JSON-RPC so embedders can spin it up from their own daemon without the CLI flag. Process-global state holds the bound listener and join handle so a later `a2a.stop` / `a2a.status` reaches the right server.

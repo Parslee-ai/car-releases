@@ -27,6 +27,11 @@
           "readme": true
         },
         {
+          "name": "car-lifecycle",
+          "description": "CAR Unified Lifecycle Control Plane — durable work units, 4-lane outbox, boot reconciliation, pause/resume, cages, and zero-trust migration",
+          "readme": true
+        },
+        {
           "name": "car-runtime",
           "description": "Umbrella entry point for external Rust consumers of Common Agent Runtime",
           "readme": true
@@ -197,6 +202,11 @@
         {
           "name": "car-fleet",
           "description": "Composite inventory of the CAR agents, capabilities and models reachable across a fleet of instances, and the wire contract for farming verified coding subtasks out to them.",
+          "readme": true
+        },
+        {
+          "name": "car-harness",
+          "description": "CAR's consolidated agent harness core: the durable session store and its LifecycleAdapter",
           "readme": true
         },
         {
@@ -1089,6 +1099,10 @@
       "description": "One item's history: each change, the session that made it, comments"
     },
     {
+      "path": "board intake",
+      "description": "Review and sign issuer-staged internal intake terms in a personal terminal"
+    },
+    {
       "path": "board items",
       "description": "List the shared work board: what is in flight, who is driving it, and what it waits on (the coder-session monitor is plain `car board`)"
     },
@@ -1159,6 +1173,10 @@
     {
       "path": "browse",
       "description": "Browser automation — drive Chromium through the CAR runtime"
+    },
+    {
+      "path": "browse list",
+      "description": "List the browsers CAR has open on this machine, and which agent or coding session opened each. Says so when a browser has no window, and when no agent or coding session was recorded for it. Not available on Windows"
     },
     {
       "path": "browse run",
@@ -1309,6 +1327,10 @@
       "description": "Resolve or withdraw your own asks, returning one send receipt per entry"
     },
     {
+      "path": "collab conversation",
+      "description": "Show recent room posts without marking them read"
+    },
+    {
       "path": "collab directory",
       "description": "List the rooms open to your organization, and whether you are in each"
     },
@@ -1353,6 +1375,10 @@
       "description": "Open a room you started to your organization, or make it invite-only"
     },
     {
+      "path": "collab who",
+      "description": "List people, agents and sessions you can invite by name"
+    },
+    {
       "path": "collab-goal-hook",
       "description": "Keep a coding-assistant session working on its collaborations' goals. Wired by the CAR plugin as a Claude Code and Codex hook: before a stop, while a goal is not achieved and something there waits on this session, it holds the stop with what to do (`collab.goal.next`), and holds again only when that work differs from the last list it held on or the empty list it last saw, however many prompts arrive, and at most a few times between prompts; at session start and on each prompt it adds a line saying what waits. At session start it also adds one line for each chartered championship swarm the session takes part in: counts from its onboarding packet and a pointer at `collab_swarm`. Prints nothing outside an enrolled session or without a daemon, and always exits 0"
     },
@@ -1375,6 +1401,30 @@
     {
       "path": "concierge rollback",
       "description": "Put a lane's default model back to what it was before the concierge's last change (e.g. an automatic upgrade)"
+    },
+    {
+      "path": "connectors",
+      "description": "Register local MCP servers as connectors and enable their tools"
+    },
+    {
+      "path": "connectors add-stdio",
+      "description": "Register a local MCP server that speaks over stdin/stdout"
+    },
+    {
+      "path": "connectors enable",
+      "description": "Enable tools of a connector so agents and sessions can call them"
+    },
+    {
+      "path": "connectors list",
+      "description": "List registered connectors and whether each is connected"
+    },
+    {
+      "path": "connectors remove",
+      "description": "Remove a connector: stop its server and forget it"
+    },
+    {
+      "path": "connectors tools",
+      "description": "List a connector's tools with their canonical names, descriptions and argument schemas"
     },
     {
       "path": "contacts",
@@ -1426,7 +1476,7 @@
     },
     {
       "path": "feedback",
-      "description": "Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, the `car doctor` report, bounded log tails, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first"
+      "description": "Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, health and model counts, OS, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first"
     },
     {
       "path": "files",
@@ -1526,7 +1576,43 @@
     },
     {
       "path": "fleet server",
-      "description": "Run this machine as a fleet server its Parslee organization owns, which every member of the org can send `car fleet test` jobs to"
+      "description": "Enroll and manage organization-owned fleet servers and their hosted agents"
+    },
+    {
+      "path": "fleet server agent",
+      "description": "Manage the organization's agents on one fleet server. Prints JSON"
+    },
+    {
+      "path": "fleet server agent approvals",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent approve",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent create",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent list",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent remove",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent remove-secret",
+      "description": "Remove a secret grant. Restart the agent to clear its environment"
+    },
+    {
+      "path": "fleet server agent set-rule",
+      "description": ""
+    },
+    {
+      "path": "fleet server agent set-secret",
+      "description": "Read a secret on stdin and seal it for the agent's host device"
     },
     {
       "path": "fleet server audit",
@@ -1555,6 +1641,10 @@
     {
       "path": "fleet server remove",
       "description": "Deactivate a fleet server so no machine enrolled as it signs in again, or with `--key` revoke one machine's key only. Needs an Owner or Admin of the org"
+    },
+    {
+      "path": "fleet server run-agent",
+      "description": "Reply to explicitly addressed room posts as a supervised agent"
     },
     {
       "path": "fleet server status",
@@ -1981,6 +2071,18 @@
       "description": "List decisions, optionally filtered by class, time, grade state, and actor"
     },
     {
+      "path": "lifecycle",
+      "description": "Units of the lifecycle control plane: their state, whether their earlier workers are known to be gone, and confirming that one is"
+    },
+    {
+      "path": "lifecycle confirm-cleanup",
+      "description": "Record that you checked an earlier worker of a unit is gone, so the unit may run again here and be moved to another machine. Only needed when CAR could not prove it: a process survived, CAR's tracking of the worker had a gap, or (on macOS) the worker ran without the sandbox that forbids detaching, as a service whose manifest sets `needs_host_jobs` does. A normal stop, pause or idle unload needs none. The record keeps saying CAR could not prove it; your name is added beside it"
+    },
+    {
+      "path": "lifecycle status",
+      "description": "List units with their state and whether their earlier workers are known to be gone"
+    },
+    {
       "path": "ls",
       "description": "List every installed contributed agent (Parslee-ai/car#182 phase 4). Calls the daemon's `agents.list` and renders the result. Long alias: `agents`"
     },
@@ -2253,12 +2355,84 @@
       "description": "Read one note's stored HTML body by the id `car notes find` prints. Read-only"
     },
     {
+      "path": "notify",
+      "description": "Show a notification on this computer, with a local page to open on click"
+    },
+    {
       "path": "onboard",
       "description": "Onboarding readiness — what's set up and what's still pending (the headless equivalent of the CarHost setup wizard)"
     },
     {
       "path": "optimize",
       "description": "Optimize a proposal (remove phantom dependencies)"
+    },
+    {
+      "path": "org",
+      "description": "Organization administration: create an organization, manage settings, members, roles, and invitations through CAR"
+    },
+    {
+      "path": "org create",
+      "description": "Create a new Parslee organization with explicit acceptance of the Terms of Service (https://parslee.ai/terms), End User Agreement (https://parslee.ai/eua), and Privacy Policy (https://parslee.ai/privacy)."
+    },
+    {
+      "path": "org invitations",
+      "description": "List, create, resend, or revoke organization invitations"
+    },
+    {
+      "path": "org invitations accept",
+      "description": "Accept a pending organization invitation for your signed-in account."
+    },
+    {
+      "path": "org invitations create",
+      "description": "Invite a teammate by email and role"
+    },
+    {
+      "path": "org invitations dismiss",
+      "description": "Hide or restore a pending invitation on this device only (does not revoke it on Parslee)."
+    },
+    {
+      "path": "org invitations list",
+      "description": "List invitations in the organization"
+    },
+    {
+      "path": "org invitations pending",
+      "description": "List pending organization invitations sent to your signed-in account."
+    },
+    {
+      "path": "org invitations resend",
+      "description": "Resend a pending invitation"
+    },
+    {
+      "path": "org invitations revoke",
+      "description": "Revoke a pending invitation"
+    },
+    {
+      "path": "org members",
+      "description": "List members, update roles, or remove members in an organization"
+    },
+    {
+      "path": "org members list",
+      "description": "List human members of the organization"
+    },
+    {
+      "path": "org members remove",
+      "description": "Remove a member from the organization"
+    },
+    {
+      "path": "org members set-role",
+      "description": "Change a member's organization role (Viewer | Member | Admin | Owner)"
+    },
+    {
+      "path": "org settings",
+      "description": "Read or update organization settings (telemetry policy and knowledge defaults)"
+    },
+    {
+      "path": "org settings get",
+      "description": "Read the organization's current settings"
+    },
+    {
+      "path": "org settings set",
+      "description": "Update one or more organization settings"
     },
     {
       "path": "paid-inference",
@@ -2853,7 +3027,7 @@
       },
       {
         "name": "browse_read_form",
-        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. Password values are always null."
+        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. A rich-text editor (contenteditable or role=textbox) comes back whole as type contenteditable, its value the full text, so you can check what was typed; a target inside an editor reads that editor. Password values are always null."
       },
       {
         "name": "browse_scroll",
@@ -2865,7 +3039,7 @@
       },
       {
         "name": "browse_set_files",
-        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path inside your working folder, with no symbolic link in it; a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
+        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path, with no symbolic link in it, inside your working folder (a supervised agent's own browser instead takes files under ~/Downloads, ~/Documents, ~/Desktop or the daemon's working directory); a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
       },
       {
         "name": "browse_type",
@@ -2945,7 +3119,7 @@
       },
       {
         "name": "generate_image",
-        "description": "Generate an image from a text prompt using CAR's local image model, write it as a PNG under the working directory, and return its path. Use this to create real visual assets — illustrations, art, backgrounds, icons, textures, logos — that you can then reference from HTML/CSS or place in a project. The result is a file path; read or embed it like any other file. Generation takes roughly a minute, so prefer a few well-chosen images over many."
+        "description": "Generate an image from a text prompt, write it as a PNG under the working directory, and return its path. Use this to create real visual assets — illustrations, art, backgrounds, icons, textures, logos — that you can then reference from HTML/CSS or place in a project. The result is a file path; read or embed it like any other file. CAR renders a draft on this Mac's local image model at no charge, which takes roughly a minute. A draft without a local model, and `quality` medium or high, render on the Parslee gateway and are billed to the signed-in account: usually under $0.01, $0.07 and $0.27 an image for draft, medium and high, plus a little for a long prompt. Start with a draft, ask for more only when the picture needs it (readable text, a final hero image), and tell the user what it cost (`charge_usd`). The result's `route` and `route_reason` say where it went."
       },
       {
         "name": "generate_jingle",
@@ -2969,7 +3143,7 @@
       },
       {
         "name": "generate_video",
-        "description": "Make a short video clip from text alone, or animate a STILL IMAGE (image-to-video). Writes an MP4 under the working directory and returns its path, plus `route` (local, gateway or studio), `route_reason` and the clip's size. CAR renders a draft on this Mac's local video model at no charge whenever the request fits it: resolution `draft` (896x512, the default), at most 5 seconds, no provider named. It renders remotely, billed to the signed-in account, when the request asks for `hd`, a longer clip or a named provider, or when no local model is installed. The Parslee gateway takes 16:9 or 9:16 text-to-video at the exact lengths it publishes (4, 8 or 12 seconds when this was written), at a price per second the result reports as `charge_usd`; prefer those lengths for a final from text. Parslee Studio takes the rest: a source image, a named provider or another length, 16:9 only, at a size its provider picks. A failed local render is never re-sent to Studio by itself: ask the user before paying for it. Draft and iterate locally; ask for `hd` only for the final. A local draft usually takes a few minutes, and can take an hour on a Mac whose video model has no fast pipeline; a remote clip takes minutes. Tell the user which route you are taking and how long it may take. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
+        "description": "Make a short video clip from text alone, or animate a STILL IMAGE (image-to-video). Writes an MP4 under the working directory and returns its path, plus `route` (local, gateway or studio), `route_reason` and the clip's size. CAR renders on this Mac's local video model at no charge whenever the request fits it: `draft` (896x512, the default) up to 20 seconds, or `hd` (1280x704) up to 10 seconds, with no Studio provider named. It renders remotely, billed to the signed-in account, when the request asks for a longer clip or a named Studio provider, or when no local model is installed. When the user wants the clip made on their own Mac, or does not want to pay, pass provider `local`: it then renders here or is refused, and is never billed. The Parslee gateway takes 16:9 or 9:16 text-to-video at the exact lengths it publishes, at a price per second the result reports as `charge_usd`. Parslee Studio takes the rest: a source image, a named provider or another length, 16:9 only, at a size its provider picks. A failed local render is never re-sent to Studio by itself: ask the user before paying for it. Iterate on short drafts; ask for `hd` only for the final. A 5-second local draft usually takes a few minutes, and the time grows with length and size: a 10-second `hd` clip can take most of an hour on a busy Mac. A remote clip takes minutes. Tell the user which route you are taking and how long it may take. IMPORTANT: this is a diffusion model that repaints every frame, so any fine TEXT, NUMBERS, TABLES, CHARTS, or UI in the source image WILL be warped into gibberish. Use it on pictorial, abstract, or title imagery. To add motion to a text-heavy slide or screenshot, do NOT use this — keep the image crisp and animate it with an ffmpeg pan/zoom (Ken Burns) via the shell instead."
       },
       {
         "name": "generate_voiceover",
@@ -3005,7 +3179,7 @@
       },
       {
         "name": "mail_inbox",
-        "description": "Read per-account unread counts and newest subjects from the current Mac user's local Mail.app. This on-device path does not use Parslee or require a Microsoft 365 connection. An account listed in `unresolved` could not be read: its counts are unknown, not zero, so say that rather than counting it as an empty inbox."
+        "description": "Read per-account unread counts and newest subjects from the current Mac user's local Mail.app. This on-device path does not use Parslee or require a Microsoft 365 connection. An account listed in `unresolved` could not be read: its counts are unknown, not zero, so say that rather than counting it as an empty inbox. When the result has access, tell the person what its evidence says and its fix."
       },
       {
         "name": "mail_message_body",
@@ -3013,7 +3187,7 @@
       },
       {
         "name": "mail_search",
-        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated draft with mail_draft, passing the message's id as reply_to_message."
+        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated draft with mail_draft, passing the message's id as reply_to_message. A row's open_url, present when Mail gives the message's Message-ID, opens that message in Mail: when you cite a message that has one, link it as [subject](open_url). When the result has access, tell the person what its evidence says and its fix. When unresolved, search_incomplete or incomplete is present, say your answer covers only what was read."
       },
       {
         "name": "mail_send",
@@ -3115,7 +3289,7 @@
       },
       {
         "name": "browse_read_form",
-        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. Password values are always null."
+        "description": "Read back the values of a form's controls (or every control on the page when no target is given): name, id, type, value, checked, selected_values and attached file names. A rich-text editor (contenteditable or role=textbox) comes back whole as type contenteditable, its value the full text, so you can check what was typed; a target inside an editor reads that editor. Password values are always null."
       },
       {
         "name": "browse_scroll",
@@ -3127,7 +3301,7 @@
       },
       {
         "name": "browse_set_files",
-        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path inside your working folder, with no symbolic link in it; a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
+        "description": "Attach local files to a file input on the current page, as a person choosing them in the file dialog would. Give the input as `element_id` (from browse_observe) or as a CSS `selector` (for an input hidden behind its label), never both. Each path must be the file's full absolute path, with no symbolic link in it, inside your working folder (a supervised agent's own browser instead takes files under ~/Downloads, ~/Documents, ~/Desktop or the daemon's working directory); a file elsewhere has to be copied in first. Each file is admitted exactly like a read_file of it, and the person approves the exact files and `page_host` before anything is attached. If the page is no longer on `page_host` when the files are attached, nothing is attached."
       },
       {
         "name": "browse_type",
@@ -3549,6 +3723,11 @@
           "method": "agents.detect_external",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "agents.external_chat_settings",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "agents.health",
@@ -4236,6 +4415,11 @@
           "role": "operator"
         },
         {
+          "method": "coder.discuss.undo",
+          "documented": true,
+          "role": "operator"
+        },
+        {
           "method": "coder.discuss.unsubscribe",
           "documented": true,
           "role": "operator"
@@ -4876,6 +5060,11 @@
           "role": "host"
         },
         {
+          "method": "declagents.set_naming_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "declagents.set_schedule",
           "documented": true,
           "role": "host"
@@ -5431,6 +5620,16 @@
           "role": "owner"
         },
         {
+          "method": "lattice.hosted.approvals",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lattice.hosted.approve",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "lattice.human.status",
           "documented": true,
           "role": "agent"
@@ -5654,6 +5853,96 @@
           "method": "ledger.undo_report",
           "documented": true,
           "role": "agent"
+        }
+      ]
+    },
+    {
+      "namespace": "lifecycle",
+      "methods": [
+        {
+          "method": "lifecycle.bulk_resume",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.drain",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.hosts.list",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.migrate.confirm",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.migrate.import",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.migrate.package",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.pause_all",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.reconcile",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.archive",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.command",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.create",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.force_stop",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.get",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.list",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.pause",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.resume",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.unit.stop",
+          "documented": true,
+          "role": "host"
         }
       ]
     },
@@ -6474,6 +6763,71 @@
           "method": "parslee.m365.generate_document",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "parslee.org.create",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "parslee.org.invitations.accept",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "parslee.org.invitations.create",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.invitations.dismiss",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "parslee.org.invitations.list",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.invitations.pending",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "parslee.org.invitations.resend",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.invitations.revoke",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.members.list",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.members.remove",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.members.set_role",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.settings.get",
+          "documented": true,
+          "role": "operator"
+        },
+        {
+          "method": "parslee.org.settings.update",
+          "documented": true,
+          "role": "operator"
         }
       ]
     },
@@ -7034,6 +7388,51 @@
           "method": "session.policy.open",
           "documented": true,
           "role": "operator"
+        }
+      ]
+    },
+    {
+      "namespace": "sessions",
+      "methods": [
+        {
+          "method": "sessions.answer",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.gates",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.list",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.release",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.resume",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.start",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.transcript",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.turn",
+          "documented": true,
+          "role": "operator_only"
         }
       ]
     },

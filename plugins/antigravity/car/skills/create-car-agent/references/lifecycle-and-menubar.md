@@ -108,6 +108,7 @@ on every daemon boot.
 
 - **Single-owner manifest lock** (#44): only one car-server may *write* the manifest. A
   second daemon is observe-only. If `agents.upsert` is refused, another daemon owns it.
+  A daemon started while the old one is still stopping takes over once the old one exits.
 - **Hand edits need a restart**; `agents.upsert` is live. Always register via the script.
 - **`car install` takes an `AgentManifest` (a bundle dir), not a bare `AgentSpec`.** For
   this skill's scaffolded agents, `agents.upsert` (via `car_register.py`) is the path;
