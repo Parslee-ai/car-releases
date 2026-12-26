@@ -11,6 +11,7 @@
 #### `skills.list`
 - **Params**: `{ domain?: string }`
 - **Returns**: `SkillMeta[]`
+- When the session has its own memory graph (bound agent or `memory_namespace`), returns skills from both the session's graph and the daemon's shared graph, with same-named skills in the session's graph shadowing the shared copy.
 
 ### skills (additional)
 
@@ -25,6 +26,11 @@
 #### `skills.evolve`
 - **Params**: `{ events: [TraceEvent...], domain: string }`
 - **Returns**: `[DistilledSkill...]` JSON
+- The model reads each current skill's latest revisions and the candidates
+  rejected for it. A returned skill may carry `addresses`: the failure it is
+  meant to fix, in the model's words. Pass it on unchanged to
+  `skills.ingest_provisional` and it is kept with the candidate's trial result.
+  It is left out when the model states none.
 
 #### `skills.domains_needing_evolution`
 - **Params**: `{ threshold?: number }` (default 0.6)
@@ -53,7 +59,10 @@
 - **Params**: `{ key }`
 - **Returns**: `SkillMeta` JSON, or `null` if no active skill node holds the key
 - Includes the lifecycle `status` (`active` / `provisional`), `incumbent` (base
-  name a candidate trials to replace), `version`, and `stats`.
+  name a candidate trials to replace), `version`, and `stats`. Checks the
+  session's own memory graph first when bound, then the daemon's shared graph.
+  `unpublished` appears only while a local edit has not been shared with your
+  other devices yet; CAR keeps that edit and shares it on a later sync.
 
 #### `skill.export`
 - **Params**: `{ key }`
@@ -61,9 +70,11 @@
   absent or not exportable
 - Exports a **validated** skill (the SkillOpt `best_skill.md` analog) — only
   `Active`, healthy (non-degraded) skills export; provisional candidates and
-  degraded skills don't. The document is TOML frontmatter (machine
-  source-of-truth, including a SHA-256 content digest) plus a human-rendered
-  body. See `docs/solutions/gated-skill-optimization.md`.
+  degraded skills don't. Checks the session's own memory graph first when
+  bound (shadowing a same-named shared skill even when the session's copy is
+  not exportable), then the daemon's shared graph. The document is TOML
+  frontmatter (machine source-of-truth, including a SHA-256 content digest)
+  plus a human-rendered body. See `docs/solutions/gated-skill-optimization.md`.
 
 #### `skill.import`
 - **Params**: `{ markdown }`

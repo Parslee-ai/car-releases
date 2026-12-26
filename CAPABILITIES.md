@@ -411,6 +411,8 @@ Hidden clap commands are excluded.
 | `car board claim` | Take an item on an organization's shared board, as the person. It becomes yours and leaves everyone else's Ready |
 | `car board comment` | Comment on any item on your boards, as the operator. The way to reach a session through its item when its session or org cannot be messaged, such as an item a host-run Codex thread wrote with no org binding. A comment never changes the item |
 | `car board decline` | Decline a handoff or assignment that names you |
+| `car board delete` | Delete a card from your personal board, or from an organization's board that CAR keeps on this computer. You can restore it for at least 90 days; after that CAR erases it from this computer. A card on an organization's shared board can't be deleted yet |
+| `car board deleted` | List the deleted cards you can still restore |
 | `car board handoff` | Offer an item you hold to another member; it stays yours until they accept |
 | `car board history` | One item's history: each change, the session that made it, comments |
 | `car board intake` | Review and sign issuer-staged internal intake terms in a personal terminal |
@@ -420,6 +422,7 @@ Hidden clap commands are excluded.
 | `car board reconcile list` | List watched projects |
 | `car board reconcile remove` | Stop watching a project |
 | `car board release` | Let go of an item you hold: it is open with no owner again |
+| `car board restore` | Put a deleted card back, with its history and comments |
 | `car board settle-pr` | Settle the work cards whose `refs.pr` names a GitHub pull request, as the person: `done` once it merged, `abandoned` once it closed without merging (not a card another card is blocked by, and none when the board lists only part of its cards). Asks GitHub once. Only a card you hold, or one you created that nobody holds, can change; the rest are listed with the reason. Policies and findings are never settled. `scripts/pr-land.sh` runs this after it merges a pull request |
 | `car board setup` | Set an organization's sealed shared board up on Parslee. It can't be undone: from then on every member's CAR uses the sealed board, and items on the current board are kept on this device but no longer shown; move what you still need. Only a person runs this, at a terminal: it asks them to type the organization. Exits with code 4 if delivery or reply times out so scripts can distinguish an uncertain outcome from confirmed success (0), failure (1), or usage error (2) |
 | `car board standards` | Your organization's standards document: show it, set it (an org Owner or Admin), or opt out of it on this CAR |
@@ -656,9 +659,26 @@ Hidden clap commands are excluded.
 | `car ledger` | Review and grade the owner's decision ledger |
 | `car ledger grade` | Grade the exact entry version shown by list. Reuse operation-id on retry |
 | `car ledger list` | List decisions, optionally filtered by class, time, grade state, and actor |
-| `car lifecycle` | Units of the lifecycle control plane: their state, whether their earlier workers are known to be gone, and confirming that one is |
+| `car lifecycle` | Manage lifecycle units and inspect live or cached hosts |
+| `car lifecycle adopt` | Adopt an imported unit after local review |
+| `car lifecycle answer` | Answer a question or explicitly approve or deny a gate |
+| `car lifecycle answer approve` |  |
+| `car lifecycle answer deny` |  |
+| `car lifecycle answer text` |  |
+| `car lifecycle archive` | End a unit and retain its history |
+| `car lifecycle bulk-resume` | Resume the host's bulk-paused units |
 | `car lifecycle confirm-cleanup` | Record that you checked an earlier worker of a unit is gone, so the unit may run again here and be moved to another machine. Only needed when CAR could not prove it: a process survived, CAR's tracking of the worker had a gap, or (on macOS) the worker ran without the sandbox that forbids detaching, as a service whose manifest sets `needs_host_jobs` does. A normal stop, pause or idle unload needs none. The record keeps saying CAR could not prove it; your name is added beside it |
+| `car lifecycle create` | Create a thread or service from a JSON CreateUnitSpec file |
+| `car lifecycle force-stop` | Force an unresponsive unit to exit after the stop grace period |
+| `car lifecycle hosts` | Show permanent environment IDs, reachability and cached units |
+| `car lifecycle move` | Move a local unit to a verified remote host |
+| `car lifecycle pause` | Pause at the next boundary and hold new work |
+| `car lifecycle pause-all` | Pause all active threads and services on this host |
+| `car lifecycle resume` | Resume a paused unit |
+| `car lifecycle send` | Submit a human prompt to a thread |
 | `car lifecycle status` | List units with their state and whether their earlier workers are known to be gone |
+| `car lifecycle stop` | Request a graceful stop |
+| `car lifecycle switch` | Change the harness, model and permission mode using the transition policy |
 | `car ls` | List every installed contributed agent (Parslee-ai/car#182 phase 4). Calls the daemon's `agents.list` and renders the result. Long alias: `agents` |
 | `car machine` | What coding sessions left on this machine: Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the session that made it or marked unattributed. Needs a running daemon (`car doctor` shows a summary without one) |
 | `car machine leftovers` | What ended coding sessions made that still exists, with sizes, and which of it would be offered for removal (stopped containers and anonymous volumes nothing uses). Running containers and named volumes are never offered. Also lists the folders of coder runs and CAR Link `incident-*` checkouts with each one's size, last write and whether it is safe to reclaim; folders are reported only here (use `car machine reclaim` to remove safe folders) |
@@ -1025,7 +1045,7 @@ Hidden clap commands are excluded.
 
 ## Daemon JSON-RPC dispatch methods
 
-819 string-literal dispatch methods across 106 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
+839 string-literal dispatch methods across 106 namespaces; 0 are not referenced by `docs/websocket-protocol.md`.
 
 Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCase aliases are grouped under `root`. Roles are freshly derived from the daemon handler's authorization call sites: `host` for host-management authority, `owner` for per-resource ownership, `agent` for a bound agent identity, `operator_only` for an operator or host but not a supervised agent, and `operator` for methods without a caller-role guard. They describe an auth-enabled deployment because host gates are conditional on a configured host token.
 
@@ -1203,12 +1223,15 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `board.claim` | `operator` | yes |
 | `board.comment` | `operator` | yes |
 | `board.decline` | `operator` | yes |
+| `board.delete` | `host` | yes |
+| `board.deleted` | `host` | yes |
 | `board.edge_add` | `operator` | yes |
 | `board.edge_remove` | `operator` | yes |
 | `board.handoff` | `operator` | yes |
 | `board.history` | `operator` | yes |
 | `board.list` | `operator` | yes |
 | `board.release` | `operator` | yes |
+| `board.restore` | `host` | yes |
 | `board.setup` | `host` | yes |
 | `board.transition` | `operator` | yes |
 | `board.upsert` | `operator` | yes |
@@ -1451,13 +1474,21 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 
 | Method | Caller role | Documented |
 |---|---|---|
+| `declagents.add_standing_rule` | `host` | yes |
+| `declagents.edit_standing_rule` | `host` | yes |
+| `declagents.export` | `host` | yes |
 | `declagents.get` | `operator` | yes |
 | `declagents.grant_drive_item` | `host` | yes |
+| `declagents.import` | `host` | yes |
 | `declagents.invoke` | `operator` | yes |
 | `declagents.list` | `operator` | yes |
 | `declagents.pause` | `host` | yes |
+| `declagents.propose_naming_rule` | `host` | yes |
+| `declagents.propose_standing_rule` | `host` | yes |
 | `declagents.remove` | `host` | yes |
+| `declagents.remove_standing_rule` | `host` | yes |
 | `declagents.revert` | `host` | yes |
+| `declagents.review_shared` | `host` | yes |
 | `declagents.revoke_drive_item` | `host` | yes |
 | `declagents.route` | `operator` | yes |
 | `declagents.route_split` | `operator` | yes |
@@ -1719,6 +1750,7 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | `lifecycle.migrate.confirm` | `host` | yes |
 | `lifecycle.migrate.import` | `host` | yes |
 | `lifecycle.migrate.package` | `host` | yes |
+| `lifecycle.migrate.status` | `host` | yes |
 | `lifecycle.pause_all` | `host` | yes |
 | `lifecycle.reconcile` | `host` | yes |
 | `lifecycle.unit.archive` | `host` | yes |
@@ -2169,13 +2201,21 @@ Namespaces are the prefix before the first `.` or `/`; unqualified and PascalCas
 | Method | Caller role | Documented |
 |---|---|---|
 | `sessions.answer` | `operator_only` | yes |
+| `sessions.fork` | `operator_only` | yes |
 | `sessions.gates` | `operator_only` | yes |
 | `sessions.list` | `operator_only` | yes |
+| `sessions.reconfigure` | `operator_only` | yes |
 | `sessions.release` | `operator_only` | yes |
 | `sessions.resume` | `operator_only` | yes |
+| `sessions.rollback` | `operator_only` | yes |
+| `sessions.run` | `operator_only` | yes |
 | `sessions.start` | `operator_only` | yes |
+| `sessions.steer` | `operator_only` | yes |
+| `sessions.subagents` | `operator_only` | yes |
+| `sessions.subscribe` | `operator_only` | yes |
 | `sessions.transcript` | `operator_only` | yes |
 | `sessions.turn` | `operator_only` | yes |
+| `sessions.unsubscribe` | `operator_only` | yes |
 
 ### `skill`
 

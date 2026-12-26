@@ -159,7 +159,9 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
 - `spend_meter` is the spend meter's health, the same object `spend.status`
   and `spend.costs` report: `{ healthy, last_error, clock, zone, zone_source }`,
   or `{ healthy: true, last_error: null, note }` when no supervisor is
-  installed. `healthy` is `false` with the error in `last_error` when the
+  installed. While this daemon waits to manage the agents it is
+  `{ healthy: false, last_error }`, and `last_error` says why the paid calls of
+  agents and workers are on hold. `healthy` is `false` with the error in `last_error` when the
   meter could not write its ledger; while it stays so, a capped agent's model
   calls made through CAR are refused `-32018` `spend_unrecordable` (see
   [spend](spend.md#spend)).

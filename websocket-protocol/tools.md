@@ -10,6 +10,8 @@
 
 `ToolDefinition`: `{ name: string, description?: string, parameters?: object }`. Tools registered here are dispatched via `tools.execute` callbacks during proposal execution.
 - A tool that would be refused refuses the whole call, before any tool in it is registered: one whose `parameters` or `returns` JSON Schema cannot compile (`tool '<name>' has a <parameters|returns> JSON Schema that cannot compile: <reason>`), or one named after a server-owned tool (`tool '<name>' is server-owned and cannot be shadowed by tools.register`). `session.init`'s `tools` are checked the same way. An empty `parameters` object (schemaless) passes.
+- **While a `proposal.submit` runs on this connection**, the call is still checked and answered at once, but its tools take effect from the next proposal. The running proposal keeps the tools it started with, including when it is replanned, and `tools.list` shows that set until it ends. If a tool is registered more than once in the meantime, the newest definition counts. A registration on one connection never affects another. `session.init` and `tools.unregister` still wait for the running proposal to end.
+- If the daemon takes a waiting tool's name for a server-owned tool before the proposal ends, the waiting registration is dropped and the daemon logs a warning. `tools.list` shows what is in force.
 
 #### `tools.list`
 - **Params**: none

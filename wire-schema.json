@@ -20,10 +20,18 @@
       "rpc.credentials.issue.params",
       "rpc.credentials.refusals.params",
       "rpc.credentials.revoke.params",
+      "rpc.declagents.add_standing_rule.params",
+      "rpc.declagents.edit_standing_rule.params",
+      "rpc.declagents.export.params",
       "rpc.declagents.grant_drive_item.params",
+      "rpc.declagents.import.params",
       "rpc.declagents.pause.params",
+      "rpc.declagents.propose_naming_rule.params",
+      "rpc.declagents.propose_standing_rule.params",
       "rpc.declagents.remove.params",
+      "rpc.declagents.remove_standing_rule.params",
       "rpc.declagents.revert.params",
+      "rpc.declagents.review_shared.params",
       "rpc.declagents.revoke_drive_item.params",
       "rpc.declagents.route.params",
       "rpc.declagents.run_scenarios.params",
@@ -171,7 +179,7 @@
     "follow_up": "car-86cq.1",
     "journal_event_payloads": {
       "covered": [],
-      "total": 61,
+      "total": 63,
       "uncovered": [
         "action_deduplicated",
         "action_executing",
@@ -189,6 +197,8 @@
         "candidate_promoted",
         "candidate_rejected",
         "collab_event_fanout",
+        "collab_posts_delivered",
+        "collab_posts_held",
         "collab_wake_outcome",
         "collab_wake_recorded",
         "consolidated",
@@ -272,10 +282,18 @@
         "credentials.issue",
         "credentials.refusals",
         "credentials.revoke",
+        "declagents.add_standing_rule",
+        "declagents.edit_standing_rule",
+        "declagents.export",
         "declagents.grant_drive_item",
+        "declagents.import",
         "declagents.pause",
+        "declagents.propose_naming_rule",
+        "declagents.propose_standing_rule",
         "declagents.remove",
+        "declagents.remove_standing_rule",
         "declagents.revert",
+        "declagents.review_shared",
         "declagents.revoke_drive_item",
         "declagents.route",
         "declagents.run_scenarios",
@@ -490,7 +508,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 820,
+      "total": 840,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -607,12 +625,15 @@
           "board.claim",
           "board.comment",
           "board.decline",
+          "board.delete",
+          "board.deleted",
           "board.edge_add",
           "board.edge_remove",
           "board.handoff",
           "board.history",
           "board.list",
           "board.release",
+          "board.restore",
           "board.setup",
           "board.transition",
           "board.upsert",
@@ -862,6 +883,7 @@
           "lifecycle.migrate.confirm",
           "lifecycle.migrate.import",
           "lifecycle.migrate.package",
+          "lifecycle.migrate.status",
           "lifecycle.pause_all",
           "lifecycle.reconcile",
           "lifecycle.unit.archive",
@@ -1004,13 +1026,21 @@
           "session.consumer.revoke",
           "session.policy.close",
           "sessions.answer",
+          "sessions.fork",
           "sessions.gates",
           "sessions.list",
+          "sessions.reconfigure",
           "sessions.release",
           "sessions.resume",
+          "sessions.rollback",
+          "sessions.run",
           "sessions.start",
+          "sessions.steer",
+          "sessions.subagents",
+          "sessions.subscribe",
           "sessions.transcript",
           "sessions.turn",
+          "sessions.unsubscribe",
           "skill.adopt_pack",
           "skill.enforce_deployment",
           "skill.export",
@@ -1123,7 +1153,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 820,
+      "total": 840,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1241,12 +1271,15 @@
         "board.claim",
         "board.comment",
         "board.decline",
+        "board.delete",
+        "board.deleted",
         "board.edge_add",
         "board.edge_remove",
         "board.handoff",
         "board.history",
         "board.list",
         "board.release",
+        "board.restore",
         "board.setup",
         "board.transition",
         "board.upsert",
@@ -1408,13 +1441,21 @@
         "credentials.list",
         "credentials.refusals",
         "credentials.revoke",
+        "declagents.add_standing_rule",
+        "declagents.edit_standing_rule",
+        "declagents.export",
         "declagents.get",
         "declagents.grant_drive_item",
+        "declagents.import",
         "declagents.invoke",
         "declagents.list",
         "declagents.pause",
+        "declagents.propose_naming_rule",
+        "declagents.propose_standing_rule",
         "declagents.remove",
+        "declagents.remove_standing_rule",
         "declagents.revert",
+        "declagents.review_shared",
         "declagents.revoke_drive_item",
         "declagents.route",
         "declagents.route_split",
@@ -1568,6 +1609,7 @@
         "lifecycle.migrate.confirm",
         "lifecycle.migrate.import",
         "lifecycle.migrate.package",
+        "lifecycle.migrate.status",
         "lifecycle.pause_all",
         "lifecycle.reconcile",
         "lifecycle.unit.archive",
@@ -1798,13 +1840,21 @@
         "session.policy.close",
         "session.policy.open",
         "sessions.answer",
+        "sessions.fork",
         "sessions.gates",
         "sessions.list",
+        "sessions.reconfigure",
         "sessions.release",
         "sessions.resume",
+        "sessions.rollback",
+        "sessions.run",
         "sessions.start",
+        "sessions.steer",
+        "sessions.subagents",
+        "sessions.subscribe",
         "sessions.transcript",
         "sessions.turn",
+        "sessions.unsubscribe",
         "skill.adopt_pack",
         "skill.enforce_deployment",
         "skill.export",
@@ -2757,6 +2807,8 @@
                 "collab_wake_recorded",
                 "collab_wake_outcome",
                 "collab_event_fanout",
+                "collab_posts_delivered",
+                "collab_posts_held",
                 "board_item_completed"
               ],
               "type": "string"
@@ -3557,6 +3609,81 @@
       "title": "CredentialIdParams",
       "type": "object"
     },
+    "rpc.declagents.add_standing_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule as the agent reads it: one line.",
+          "type": "string"
+        },
+        "said": {
+          "description": "What the person said, in their own words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "said"
+      ],
+      "title": "DeclAgentAddStandingRuleParams",
+      "type": "object"
+    },
+    "rpc.declagents.edit_standing_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule as the agent reads it: one line.",
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "said": {
+          "description": "What the person said, in their own words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "rule_id",
+        "said"
+      ],
+      "title": "DeclAgentEditStandingRuleParams",
+      "type": "object"
+    },
+    "rpc.declagents.export.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "org": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sender_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "DeclAgentExportParams",
+      "type": "object"
+    },
     "rpc.declagents.grant_drive_item.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -3582,6 +3709,35 @@
       "title": "DeclAgentGrantDriveItemParams",
       "type": "object"
     },
+    "rpc.declagents.import.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "allow_mail": {
+          "type": "boolean"
+        },
+        "allow_mail_drafts": {
+          "type": "boolean"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "digest",
+        "file"
+      ],
+      "title": "DeclAgentImportParams",
+      "type": "object"
+    },
     "rpc.declagents.pause.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -3599,6 +3755,41 @@
       "title": "PauseParams",
       "type": "object"
     },
+    "rpc.declagents.propose_naming_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "guide": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "guide",
+        "id"
+      ],
+      "title": "DeclAgentProposeNamingRuleParams",
+      "type": "object"
+    },
+    "rpc.declagents.propose_standing_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "words": {
+          "description": "What the person said, in their own words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "words"
+      ],
+      "title": "DeclAgentProposeStandingRuleParams",
+      "type": "object"
+    },
     "rpc.declagents.remove.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -3612,6 +3803,23 @@
       "title": "DeclAgentIdParams",
       "type": "object"
     },
+    "rpc.declagents.remove_standing_rule.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rule_id"
+      ],
+      "title": "DeclAgentRemoveStandingRuleParams",
+      "type": "object"
+    },
     "rpc.declagents.revert.params": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -3623,6 +3831,19 @@
         "id"
       ],
       "title": "DeclAgentIdParams",
+      "type": "object"
+    },
+    "rpc.declagents.review_shared.params": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "DeclAgentReviewSharedParams",
       "type": "object"
     },
     "rpc.declagents.revoke_drive_item.params": {
@@ -4813,6 +5034,10 @@
             "$ref": "#/definitions/BrowserSignInSnapshot"
           },
           "type": "array"
+        },
+        "pending_undos_loading": {
+          "description": "`events` does not name the open Undo requests yet, because CAR is still reading them from disk. They follow on this connection as `host.event`, or one `ledger.pending_undos_unreadable` event says that reading them failed. Absent when `events` names them all.",
+          "type": "boolean"
         },
         "subscribed": {
           "type": "boolean"

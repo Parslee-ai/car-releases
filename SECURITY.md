@@ -101,12 +101,23 @@ under separate terms — see the README's *License* section.
   approval ledger, and (opt-in) enrolled voiceprints. All on your machine.
 - Secrets go through the OS keystore where available (macOS Keychain) rather
   than plaintext files.
-- The runtime sends Parslee no analytics or usage telemetry. It does send
-  account-linked operational data when you use a Parslee feature: on sign-in,
-  the daemon's address, its auth token and its capabilities, to register it for
-  your linked devices (`POST /mobile/runtimes`); your account email as the
-  `userId` on hosted-model gateway calls; the traffic of any sync you opt into;
-  and feedback you submit.
+- CAR records data about its runs to help improve the models it uses. This is
+  on by default. It includes which models and tools ran, along with your
+  requests and CAR's replies. CAR removes secrets and personal details it
+  detects on your device before anything is sent. Records upload to Parslee
+  only while you are signed in to a Parslee account. Without a sign-in, they
+  wait on your device. If you sign in later, the waiting records upload too,
+  unless you run `car telemetry off` first. Files from private repositories are
+  left out unless the project or your organization's admin allows it, though a
+  request or reply can quote them. To turn this off on every device signed in
+  to your account, run `car telemetry off`. See exactly what is collected, and
+  how to view, export or delete it, on the [telemetry
+  page](https://car.parslee.ai/telemetry.html).
+- CAR also sends account-linked operational data when you use a Parslee
+  feature: on sign-in, the daemon's address, its auth token and its
+  capabilities, to register it for your linked devices
+  (`POST /mobile/runtimes`); your account email as the `userId` on hosted-model
+  gateway calls; the traffic of any sync you opt into; and feedback you submit.
 
 ## Roadmap
 

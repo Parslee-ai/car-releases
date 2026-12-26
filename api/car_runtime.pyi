@@ -510,6 +510,21 @@ CollabInviteNotSentNotice = TypedDict(
 in ``collab.start``'s ``members`` couldn't be invited, in ``collab.read``'s
 ``notices``. ``reason`` is Parslee's refusal as a sentence."""
 
+CollabStartFieldNotSetNotice = TypedDict(
+    "CollabStartFieldNotSetNotice",
+    {
+        "type": Literal["notice"],
+        "kind": Literal["title_not_set", "purpose_not_set"],
+        "collaboration": str,
+        "reason": Optional[str],
+        "sentence": str,
+        "at_ms": int,
+    },
+)
+"""Raised only to the person who started a collaboration when the ``title``
+or ``purpose`` given to ``collab.start`` couldn't be saved, in
+``collab.read``'s ``notices``."""
+
 CollabInviteStatus = Literal["invited", "already_invited", "already_member", "added", "failed", "unknown"]
 """What ``collab.invite`` decided happened to the invitee, decided once from
 who the collaboration's signed membership history says is in it after the
@@ -2018,11 +2033,17 @@ class CarRuntime:
     def sessions_answer(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.answer` (operator_only).
 
+    def sessions_fork(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.fork` (operator_only).
+
     def sessions_gates(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.gates` (operator_only).
 
     def sessions_list(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.list` (operator_only).
+
+    def sessions_reconfigure(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.reconfigure` (operator_only).
 
     def sessions_release(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.release` (operator_only).
@@ -2030,14 +2051,32 @@ class CarRuntime:
     def sessions_resume(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.resume` (operator_only).
 
+    def sessions_rollback(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.rollback` (operator_only).
+
+    def sessions_run(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.run` (operator_only).
+
     def sessions_start(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.start` (operator_only).
+
+    def sessions_steer(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.steer` (operator_only).
+
+    def sessions_subagents(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.subagents` (operator_only).
+
+    def sessions_subscribe(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.subscribe` (operator_only).
 
     def sessions_transcript(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.transcript` (operator_only).
 
     def sessions_turn(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.turn` (operator_only).
+
+    def sessions_unsubscribe(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.unsubscribe` (operator_only).
 
     def skill_adopt_pack(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `skill.adopt_pack` (operator).
@@ -2585,7 +2624,9 @@ class CarRuntime:
 
     def sync_status(self, request_json: str) -> str:
         """``sync.status`` (B6) — roster, this device's journal frontier, the
-        relay's stable frontier, and the divergence-invariant state hash."""
+        relay's stable frontier, and the divergence-invariant state hash.
+        ``relay_check`` says whether the roster and stable frontier are
+        current."""
 
     def sync_append(self, request_json: str) -> str:
         """``sync.append`` (B6) — record an op on any surface:
@@ -3326,7 +3367,9 @@ class CarRuntime:
         success/error rate, cost, latency, approvals, gate rejections, and the
         per-agent cost breakdown. ``cost_usd`` is the fold over the retained
         window; ``cumulative_cost_usd`` is the monotonic lifetime spend
-        (survives retention trims).
+        (survives retention trims). ``cognitive_congestion`` covers only the
+        connection that asked; the person's own host connection also gets
+        ``collaboration_reach``, counts for its account on this CAR.
         """
 
     def metrics_alerts(self, thresholds_json: Optional[str] = None) -> str:
@@ -4087,6 +4130,7 @@ class CarRuntime:
         discussion_id: str | None = None,
         base: str | None = None,
         trust_source_repo: str | None = None,
+        benchmark: bool | None = None,
         organization_id: str | None = None,
         personal: bool | None = None,
         chat_session_id: str | None = None,
@@ -4108,6 +4152,8 @@ class CarRuntime:
         ``contract_source`` is ``"supplied"`` by default; ``"derived"``
         preserves model-derived network and credential restrictions while the
         provided contract is evaluated on another tree.
+        ``benchmark=True`` marks the run as a benchmark: it is saved with the
+        session and only changes where clients show the run once finished.
         ``headless=True`` declares that nobody is attached to answer approval
         or ``ask_user`` prompts; approval-required actions fail closed
         immediately while policy-allowed actions remain allowed.
@@ -4257,9 +4303,15 @@ class CarRuntime:
         withheld from the current review and delivery staging pass.
         The response also carries ``outcomes_path``,
         the full ``outcomes {source,groups,not_verified,not_in_this_version,
-        dropped,missing_groups,critic_ran}`` record, where
+        dropped,missing_groups,critic_ran,main_behaviour?}`` record, where
         ``not_verified[].check`` is the full held ``ContractCheck`` object
-        rather than only its name, and
+        rather than only its name and
+        ``main_behaviour {request,tested_by,other_checks}`` names the checks
+        CAR's critic said test the main change (absent means it gave no usable
+        answer, or the task was continued with a new request; never that the
+        change is tested), an optional ``main_behaviour_warning`` sentence to
+        show beside the approve action while the contract is proposed (omitted
+        when there is nothing to say or by an older daemon), and
         ``contract_derivation {calls,prompt_tokens,completion_tokens,cost_usd,
         billing,models}`` where billing is ``"metered" | "subscription" |
         "unknown" | None``; derivation usage is separate from execution-loop usage.
@@ -5418,6 +5470,15 @@ class HostClient:
     def beads_unenroll(self, params_json: str) -> str: ...
     # Generated host wrapper for `beads.unenroll`.
 
+    def board_delete(self, params_json: str) -> str: ...
+    # Generated host wrapper for `board.delete`.
+
+    def board_deleted(self, params_json: str) -> str: ...
+    # Generated host wrapper for `board.deleted`.
+
+    def board_restore(self, params_json: str) -> str: ...
+    # Generated host wrapper for `board.restore`.
+
     def board_setup(self, params_json: str) -> str: ...
     # Generated host wrapper for `board.setup`.
 
@@ -5502,17 +5563,41 @@ class HostClient:
     def credentials_revoke(self, params_json: str) -> str: ...
     # Generated host wrapper for `credentials.revoke`.
 
+    def declagents_add_standing_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.add_standing_rule`.
+
+    def declagents_edit_standing_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.edit_standing_rule`.
+
+    def declagents_export(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.export`.
+
     def declagents_grant_drive_item(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.grant_drive_item`.
+
+    def declagents_import(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.import`.
 
     def declagents_pause(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.pause`.
 
+    def declagents_propose_naming_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.propose_naming_rule`.
+
+    def declagents_propose_standing_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.propose_standing_rule`.
+
     def declagents_remove(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.remove`.
 
+    def declagents_remove_standing_rule(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.remove_standing_rule`.
+
     def declagents_revert(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.revert`.
+
+    def declagents_review_shared(self, params_json: str) -> str: ...
+    # Generated host wrapper for `declagents.review_shared`.
 
     def declagents_revoke_drive_item(self, params_json: str) -> str: ...
     # Generated host wrapper for `declagents.revoke_drive_item`.
@@ -5702,6 +5787,9 @@ class HostClient:
 
     def lifecycle_migrate_package(self, params_json: str) -> str: ...
     # Generated host wrapper for `lifecycle.migrate.package`.
+
+    def lifecycle_migrate_status(self, params_json: str) -> str: ...
+    # Generated host wrapper for `lifecycle.migrate.status`.
 
     def lifecycle_pause_all(self, params_json: str) -> str: ...
     # Generated host wrapper for `lifecycle.pause_all`.

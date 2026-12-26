@@ -34,6 +34,9 @@ components): `Text`, `Row`, `Column`, `List`, `Card`, `Divider`, `Button`,
 - Applies one direct A2UI v0.9.1 (or v0.9) message (`createSurface`, `updateComponents`,
   `updateDataModel`, or `deleteSurface`) and broadcasts a `host.event` with
   kind `a2ui.surface_updated` or `a2ui.surface_deleted`.
+- `createSurface` may carry `components` and `dataModel`. They get the checks
+  and limits `updateComponents` and `updateDataModel` get, and if either is
+  refused no surface is created and an existing one is left as it was.
 
 #### `a2ui.ingest`
 - **Params**: `{ payload: object, owner?: A2uiSurfaceOwner, endpoint?: string, routeAuth?: A2aRouteAuth, allowUntrustedEndpoint?: boolean }` or a raw payload

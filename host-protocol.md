@@ -365,6 +365,17 @@ echoes it; the daemon forwards it unchanged.
   daemon mirrors it into the approval ledger so both views can show the
   destination. `scope.repository_root`
   continues to identify the action's governance root.
+  After reading outside content, the built-in assistant may send a plain
+  approval with the same explanation in `purpose` and `reason`.
+  `purpose_delimited: true` marks this wording as quoting tool inputs and
+  showing parsed web hosts first. Treat a missing marker as legacy wording.
+  The daemon strips the marker from other agents. It does not grant access.
+  Meeting and reply-draft cards may have their own `purpose` without the marker.
+  `approved_earlier: true` means the person approved this call before and it may
+  already have run, here or on another of their devices. `purpose` and
+  `reason` then say so, with the marker (a meeting card has none), whether or
+  not outside content was read. The card offers approve/deny only, and approving
+  lets this device run the call. The daemon strips this field from other agents.
   An answer can be remembered only for a web search (`web_search`) by the
   built-in assistant. An approval for one carries, all together,
   `permission_kind` (always `browse_web`), `purpose` (the fixed sentence
@@ -372,14 +383,13 @@ echoes it; the daemon forwards it unchanged.
   from the call) and `choices` (`allow_conversation`, `allow_agent`,
   `allow_all_agents`, `deny`, in that order, each with a `label`), but
   only when nothing forces a plain card. A web search approval carries
-  none of the three when an exact `require_approval` override is set on
+  no remembered choices when an exact `require_approval` override is set on
   `web_search`, when `agent-permissions.json` is damaged or has gone
   missing under the running agent, in a governed run, and in a turn
   another agent or an A2A caller started. A host that sees the three may
-  offer the four answers. Every other approval carries none of them, an
-  `http_request` and every other agent's approvals included (the daemon
-  removes them from any agent but the built-in assistant), and the host
-  shows plain approve/deny. A web search a saved answer covers runs
+  offer the four answers. For other approvals the host shows plain
+  approve/deny. The daemon removes these permission fields from any
+  agent but the built-in assistant. A web search a saved answer covers runs
   without any `approval_pending`.
   `scope.target` is built from `target`/`url`/`path`/`command` only, so
   it is the EMPTY string for a `web_search` gate; a host that shows the

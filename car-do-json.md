@@ -40,10 +40,11 @@ car do --resume <session-id>                   # finish an interrupted turn, or 
 car do --resume <session-id> "the next prompt" # a new turn in the same session
 car do --resume <session-id> --approve <gate>  # approve the call the turn waits on and finish the turn
 car do --resume <session-id> --deny <gate>     # deny it and finish the turn without that call
+car do --resume <session-id> --pull-request [title] # ask to publish the work in the session's worktree
 ```
 
 At a terminal, a call that needs approval is asked there. With nobody at a
-terminal (`--json`, or stdin not a terminal) the turn waits on a durable gate:
+terminal (`--json`, `-p`, or stdin not a terminal) the turn waits on a durable gate:
 the call does not run, a `gate` event on stderr names the gate and the two
 commands that answer it, and the process exits with code 4. The gate survives
 the process. stdout still carries the one document, a failure document with
@@ -64,6 +65,32 @@ object the event carries:
   }
 }
 ```
+
+`gate.summary` says what waits. For a tool that runs a command or script it is the
+whole text, up to 4,000 characters. For any other call it is the path or host and
+the names of the parameters, never their values. The reason, when there is one,
+follows on a second line.
+
+`--pull-request` runs the session's contract and, when it passes, waits the same way
+on a gate whose `tool` is `pull_request`. Its `summary` lists the files. No model
+runs. `--approve <gate>` then pushes the branch and opens the pull request, and the
+document carries it:
+
+```jsonc
+{
+  "schema": "car.do/1",
+  "status": "success",
+  "summary": "opened pull request #7: https://github.com/…/pull/7",
+  "run_id": "ses_…",
+  "pull_request": { "number": 7, "url": "https://…", "commit": "…", "updated": false }
+}
+```
+
+`updated` is true when the work was added to a pull request that was already open.
+`left_out` lists files that were not published, such as compiled output. `--deny
+<gate>` publishes nothing, and `pull_request` is null. If publishing fails, the
+error is `NotPublished`, the gate still waits, and approving it again finishes the
+same delivery.
 
 Every call gets a durable start before it runs and a durable result before the
 model sees it. A resumed turn never runs a finished call again: it gets the
@@ -111,7 +138,7 @@ failure as the run's answer.
   "sandbox": { … },
   "work_context": null,        // the bound org, or null for personal work (see below)
   "elapsed_seconds": 94.2,
-  "goal": { … }                // only for --until / --infer-until runs
+  "goal": { … }                // --until / --infer-until runs, and sessions with a contract
 }
 ```
 
@@ -434,12 +461,21 @@ What the run was actually bound to, not what was requested.
   "mode": "docker",            // or "local"
   "image": "python:3.11",      // null when local
   "network": "none",           // "host" when local
-  "tier": "SandboxEdit",       // permission tier
+  "tier": "SandboxEdit",       // the session's permission mode: ReadOnly, SandboxEdit or FullAccess
   "root": "/work",             // where the run stands
   "mount": null,               // non-null ⇒ the container can reach MORE than root
   "fallback_notice": null      // non-null ⇒ sandbox was requested and unavailable
 }
 ```
+
+`tier` is the mode the session runs at, set by `--mode`, the saved session or
+`[permissions]` in `config.toml`. In `ReadOnly` every edit and command is
+refused (`ceiling_exceeded` in the tool result) instead of waiting for approval.
+In `SandboxEdit` with `"mode": "local"`, each edit and command waits for
+approval. A `--mode` above a configured `ceiling` fails before the run starts
+with `"error": "CeilingExceeded"`, and settings that cannot be read fail with
+`"error": "PermissionSettingsUnreadable"`. ASSISTANT.md, "Permission mode",
+describes the settings.
 
 `fallback_notice` is the field to check. A run that *silently fell back* to the
 local host is materially different from one that chose it, and a caller
@@ -452,7 +488,7 @@ subdirectory the caller asked for. A caller reporting on what an autonomous run
 could *touch* must read `mount`, falling back to `root`; `root` alone answers
 only where the run stood.
 
-## `goal` — only for `--until` / `--infer-until`
+## `goal` — `--until`, `--infer-until` and sessions with a contract
 
 ```jsonc
 "goal": {
@@ -474,12 +510,20 @@ grounded: false` means completion was established by a model judge rather than
 the deterministic check. That is a weaker result, and a caller that collapses
 the two will report it as verified when it is not.
 
+A session that has a confirmed contract (see "Permission mode" in
+[ASSISTANT.md](../release-mirror/ASSISTANT.md)) reports it here too. `check` is
+the contract's command, `iterations` counts how often this run judged it (0 when
+no file changed, so the earlier verdict stands), and `halt` says why it did not
+pass. The run exits 1 while the contract does not pass. Each verdict is also a
+`contract` event on stderr.
+
 ## Event stream
 
 Each stderr line is `{"type", "phase", "message", "data"}`.
 
 | `type` | Meaning |
 |---|---|
+| `contract` | CAR ran the session's contract. `data.passed` is the verdict. |
 | `started` | Run began. `data` carries the goal, model, sandbox posture, and `work_context` (the bound org, or `null`). |
 | `inference_started` | A model call is about to begin, emitted before CAR awaits the generator. `data.model` is the requested model (or `(router)`), `data.attempt` is `1`, and `data.turn` is the assistant turn. It repeats every 60 s while the call is still awaited, with `data.waiting_ms` (how long it has waited, present only on a repeat) and `data.attempt` naming the attempt in flight. |
 | `paid_question` | The model call waits for a person to allow a charge, or stopped waiting. `data.model` is the model, `data.state` is `waiting`, `queued` (another message's question about the same model is open) or `settled`, and `data.approval_id` names the host approval while `waiting`. |

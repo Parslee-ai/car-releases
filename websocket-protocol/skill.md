@@ -13,16 +13,16 @@ Skills are learned procedures stored as graph nodes with trigger context. See `d
 #### `skill.find`
 - **Params**: `{ persona?: string, url?: string, task?: string, max_results?: number = 1 }`
 - **Returns**: `[ { name, code, platform, description, stats, match_score }, ... ]`
-- Spreading-activation match against trigger edges. Global and domain skills are scored the same way and ranked together, and at most `max_results` come back, whatever their scope. With the default of 1, a call that names no `max_results` gets the single best skill.
+- Spreading-activation match against trigger edges. Global and domain skills are scored the same way and ranked together, and at most `max_results` come back, whatever their scope. With the default of 1, a call that names no `max_results` gets the single best skill. When the session has its own memory graph (bound agent or `memory_namespace`), results from the session's graph and the daemon's shared graph are merged and ranked together by `match_score`, with same-named skills in the session's graph shadowing the shared copy (and winning score ties).
 
 #### `skill.report`
 - **Params**: `{ skill_name: string, outcome: "success" | string }`
-- **Returns**: updated stats. Skills auto-degrade when `fail_count > success_count + 2`.
+- **Returns**: updated stats. Skills auto-degrade when `fail_count > success_count + 2`. When the session has its own memory graph, updates the session's copy first and falls back to the daemon's shared graph only when the session's graph has no matching skill.
 
 #### `skill.gate_deployment`
 - **Params**: `{ skill_name: string, provenance?: SkillProvenance, requested_tier: "read_only" | "sandbox_edit" | "full_access" }`
 - **Returns**: `SkillDeploymentDecision` `{ trust, ceiling, granted, outcome: "allow" | "downgrade" | "deny", reason }`
-- Gates a skill's requested deployment capability against its provenance (arXiv 2602.12430 "Agent Skills"; `docs/proposals/skill-trust-governance.md`). The caller supplies the **static** provenance (signature/scan/source — typically built from a `car-bundle` manifest via `assess_signature_trust`); the daemon overrides the **lifecycle** counts (`success_count`/`fail_count`) with the named skill's real track record before gating, so a skill failing in the field is demoted to `untrusted` and denied despite an official signature. Live counterpart to the stateless `gate_skill_deployment` FFI helper. FFI: `gateSkillDeploymentLive` (NAPI) / `gate_skill_deployment_live` (PyO3).
+- Gates a skill's requested deployment capability against its provenance (arXiv 2602.12430 "Agent Skills"; `docs/proposals/skill-trust-governance.md`). The caller supplies the **static** provenance (signature/scan/source — typically built from a `car-bundle` manifest via `assess_signature_trust`); the daemon overrides the **lifecycle** counts (`success_count`/`fail_count`) with the named skill's real track record before gating (checking the session's own memory graph first when bound, then the daemon's shared graph), so a skill failing in the field is demoted to `untrusted` and denied despite an official signature. Live counterpart to the stateless `gate_skill_deployment` FFI helper. FFI: `gateSkillDeploymentLive` (NAPI) / `gate_skill_deployment_live` (PyO3).
 
 #### `skill.enforce_deployment`
 - **Params**: `{ skill_name: string, provenance?: SkillProvenance, requested_tier: "read_only" | "sandbox_edit" | "full_access" }`

@@ -216,7 +216,8 @@ existence/owner oracle on the write path either).
   after inference and before submitting its requested actions, so
   `runs.get_trace` returns model/action/model records in execution order.
 - Assistant text and nested tool-argument strings are redacted for literal
-  environment secrets and known credential shapes before persistence, then
+  environment secrets and known credential shapes before persistence, and an
+  argument whose name says it is a credential is hidden, then
   receive the same per-field and 256 KiB aggregate limits as action turns. The
   same owner-only authorization,
   terminal checks, 2000-record run ceiling, and durable fanout apply.
@@ -478,18 +479,23 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
   holds a credential-shaped value (a provider key or token shape), a value of
   a key-named variable in the daemon's environment, a value this daemon
   process resolved from the secret store since it started, or a daemon, host
-  or agent token. The redactor does not sweep the keychain: a stored key the
+  or agent token. The value of a field whose name says it is a credential
+  (`password`, `api_key`, `Authorization`) is hidden too, whatever it looks
+  like: text, a list holding text, and a number under a password's name.
+  Objects, flags, empty values, and fields named `session` or `signature`
+  are kept. The redactor does not sweep the keychain: a stored key the
   daemon has not resolved since its last start, and that has no credential
   shape, is not recognized.
 - **Write-side scrub.** The prompt, parameters and output of every action turn
   (`runs.record_turns` and the daemon's own proposal recorder) are redacted of
   known secrets before truncation and before they are stored, with the same
-  redactor, so the run file holds none of a value the daemon knows. A secret CAR never stored and whose shape it
-  does not recognise still passes through.
+  redactor, so the run file holds none of a value the daemon knows. The same rule for
+  named fields applies. A secret CAR never stored, whose shape it does not
+  recognise, and whose field name does not say what it is, still passes through.
 - **WS-only** — no FFI binding. The FFI parity table is unchanged.
 
-**Startup with a capped pending proposal trace.**
+**Startup with a pending proposal trace CAR cannot finish.**
 
-If a pending proposal result cannot fit beneath the durable per-run turn ceiling, startup preserves that run's trace, execution marker and finalization outbox as quarantined. It does not truncate earlier turns, lift the cap, invent completion or redispatch the proposal. Other runs can still start. A capped proposal's exact result remains pending until its durability can be reconciled; daemon startup alone is not proof that the proposal completed. Other trace durability errors retain their existing startup failure behavior.
+If a pending proposal result cannot fit beneath the durable per-run turn ceiling, or that run's own trace cannot be read or conflicts with the result, startup logs the run's ID and preserves that run's trace, execution marker and finalization outbox as quarantined. It does not truncate earlier turns, lift the cap, invent completion or redispatch the proposal. Other runs can still start. The proposal's exact result remains pending until its durability can be reconciled; daemon startup alone is not proof that the proposal completed. An unreadable pending result or retry rollback file is left in place the same way, and the others are still processed. A trace that already holds every row of the result is complete, even when later turns of the same run follow it, and startup finishes that proposal. A journal write that is not acknowledged in time still stops startup.
 
 {% endraw %}

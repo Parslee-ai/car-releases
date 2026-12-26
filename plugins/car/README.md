@@ -25,6 +25,7 @@ these setup instructions have not been verified on Windows.
 | Antigravity | Native local-directory plugin (agy plugin validate/install ./plugins/antigravity/car) | Full collaboration MCP plus SessionStart, PreInvocation, PostToolUse, and Stop hooks; PreToolUse policy check across run_command, file, edit, and search tools (SessionEnd: no) | No async idle wake hook or SessionEnd hook; inbox delivers on PreInvocation, or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with agy 1.5.30 (agy plugin validate --strict) and live PreInvocation inbox delivery (2026-12-13). |
 | Grok | Native marketplace or local plugin (grok plugin install car --trust) | Full collaboration MCP with SessionStart, PostToolUse, Stop, Notification, and SessionEnd hooks; PreToolUse policy check plus SessionEnd deregistration (SessionEnd: yes) | No auto-wake (idle_prompt runs peer-inbox-hook banner only; prompt required), or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with grok 1.0.112 (grok plugin validate); Notification idle_prompt prints banner only (2026-12-13). |
 | Muse | Native local-directory plugin (muse plugins install/approve ./plugins/muse/car) | Full collaboration MCP with 12 lifecycle hooks (SessionStart, prompt, tool, Stop, SessionEnd); PreToolUse policy check plus PermissionRequest and StopFailure signals (SessionEnd: yes) | No async idle wake hook; inbox arrives on UserPromptSubmit, PostToolUse, and Stop, or via the host wake bridge / car peer-inbox-wait --json | Verified — Validated with Muse Code 1.4.28 (muse plugins validate) and active live peer session (2026-12-13). |
+| Kimi Code | Native local-directory plugin (/plugins install /absolute/path/car-public/plugins/kimi/car, then /reload) | Full collaboration MCP with SessionStart, UserPromptSubmit, PostToolUse, Stop, and SessionEnd hooks; PreToolUse policy check plus PermissionRequest and StopFailure signals (SessionEnd: yes) | No asynchronous idle waiter; inbox arrives on UserPromptSubmit, PostToolUse, and Stop | Partial — Validated with Kimi Code 2.10.1: native installation loaded 3 skills, 3 MCP servers, 12 hooks, and 3 commands with state ok; observed MCP startup and SessionStart, UserPromptSubmit, and StopFailure payloads using isolated recording stubs (2026-12-18). Model-driven tool, Stop, and SessionEnd flows remain unexercised. |
 | Kiro | MCP and hook JSON snippets merged into Kiro settings and hooks directory | Full collaboration MCP servers load in kiro-cli; PostToolUse checks peer inbox; PreToolUse policy gate (exit 2 blocks); skills/ contains reference files only (SessionEnd: no) | No Stop, SessionEnd, or async wake hook; idle wake only when a host wires up the wake bridge or car peer-inbox-wait --json | Partial — Verified MCP server loading with kiro-cli 3.10.2 (kiro-cli mcp list, 2026-12-13); live hook firing not exercised. |
 | Codex in ChatGPT app | Shares local Codex configuration when configured with car-mcp on this Mac | Can call configured CAR MCP tools without CAR-managed PTY wake injection; No CLI-style stop holds (SessionEnd: no) | Off by default. On macOS the CAR plugin can queue a fixed mail notice for the current saved Desktop thread with explicit opt-in. | Documented — Observed with a loaded thread on macOS and Codex CLI 0.177.1. Closed threads remain unverified. |
 | Claude Desktop | Local stdio car-mcp (or daemon HTTP /mcp) configured in claude_desktop_config.json | Stateless CAR tools (memory, verify, simulate, skills, policy_check) only; --collaboration cannot self-enroll Claude.app; No plugin lifecycle hooks (SessionEnd: no) | No idle wake or CAR session identity | Documented — Checked in car-mcp-server and AssistantKind: Claude.app cannot self-enroll without an explicit agent identity (2026-12-13). |
@@ -155,6 +156,26 @@ to review: run `muse plugins approve car` again after updating. There is no
 asynchronous stop waiter, and no per-call identity: sessions prove their
 session only. Installation does not prove that MCP servers run or that a CAR
 session has enrolled.
+
+## Kimi Code
+
+From that public checkout, enter this in Kimi Code (with its absolute path
+substituted):
+
+```text
+/plugins install /absolute/path/car-public/plugins/kimi/car
+/reload
+/plugins info car
+```
+
+Kimi Code copies local installations to `$KIMI_CODE_HOME/plugins/managed/car/`
+and loads the copied manifest, agents, commands, skills, hooks, and three MCP
+servers. Reinstall the package and reload after pulling a new CAR release;
+Kimi's plugin commands run inside its terminal UI, so `car update` does not
+perform that reinstall. `PreToolUse` applies CAR policy through Kimi Code's
+structured permission response. Inbox checks run at prompt submission, after
+tools, and at turn completion; the package has no asynchronous idle waiter.
+Kimi subagents share the parent session's CAR identity.
 
 ## Configuration-only tools: preserve existing settings
 

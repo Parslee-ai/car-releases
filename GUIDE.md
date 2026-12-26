@@ -41,7 +41,12 @@ your teammate's account. Each person runs CAR under their own login.
 
 - You run `car board items --org ORG` and find the agreed item.
   If its line says `held by` another person, stop. If it shows `[open]`
-  or `free to take` and nobody holds it, run `car board claim --org ORG ID`.
+  or `free to take` and nobody holds it, check whether work can start.
+  An open item can still depend on unfinished work.
+  Run `car board history --org ORG --json ID` and find the `item` object.
+  Only run `car board claim --org ORG ID` if its `ready` field is `true`.
+  If the field is missing or false, stop and check the dependencies.
+  Check that `held by` names your account before starting the draft.
   An account named without `held by` wrote the item but has not claimed it.
 - Post the draft and source in the room. Offer the review with
   `car board handoff --org ORG --to ACCOUNT ID`. You remain responsible

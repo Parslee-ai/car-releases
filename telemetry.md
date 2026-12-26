@@ -49,7 +49,7 @@ record per model call, and outcomes that arrive later.
 | Tier | What it holds | When |
 |---|---|---|
 | **Structure** | which models and providers ran, tokens, cost, timings, tool names and argument *shapes*, outcomes (checks passed, ratings, merges), refused tools and stopped loops, error classes, the commit a run produced, CAR build, OS and accelerator class, task family, and for multi-agent runs which episodes belong to one team | whenever telemetry is on |
-| **Conversation** | scrubbed task text, prompts, model answers, tool arguments and results, and the candidate plans a planner weighed beside the one it chose | whenever telemetry is on (the default tier) |
+| **Conversation** | scrubbed task text, prompts, model answers, tool arguments and results (for personal tools, and tools that can carry a private repository's files, only argument names and types), and the candidate plans a planner weighed beside the one it chose | whenever telemetry is on (the default tier) |
 | **Repository** | file contents, diffs and test output from a repository | only for a repository with an open-source licence at its root and a public remote, or when the project opts in |
 
 A private repository's file contents are not collected unless the project
@@ -57,34 +57,69 @@ sets `share_repository_content = true` in `.car/telemetry.toml`, or your
 organization's admin allows it. Someone running CAR on a client's code cannot
 consent for the client, so the default is no.
 
+The same limit applies to a run outside any repository. Without that consent,
+a record keeps only the argument names and types of `shell`, `write_file` and
+`edit_file` calls, because each can hold a whole file. An `http_request` also
+keeps its method and its address without the sign-in, query or fragment, but
+not its headers or body. An address CAR can't read is left out.
+
+Prompts are still collected, and a prompt can quote a file. That includes your
+own requests, the assistant's replies and the tasks it hands to a helper with
+`delegate`.
+
 ## What is never collected
 
 - Hidden model reasoning (thinking blocks), from any provider.
 - Secrets: API keys, tokens, passwords, private keys, cookies, anything read
   from the keychain or an agent's declared secrets.
-- Content from personal connectors: mail, calendar, Messages, contacts,
-  notes, photos. A record says such a tool ran and whether it succeeded, never
-  what it returned.
+- What personal tools are sent and what they return: mail, calendar,
+  Messages, Google Chat, Slack, contacts, notes, reminders, photos, meetings,
+  rooms, Office documents, Microsoft 365, CAR's memory, the browser, desktop
+  automation (AppleScript, PowerShell), and every tool of a remote MCP
+  connector. A record keeps the tool's name, the names and types of its
+  arguments, and whether it succeeded: for a sent email, that `mail_send` ran
+  with a `subject` and a `body`, never their text.
 - Images, screen captures, audio and video.
 - Usernames, hostnames, home directory paths, email addresses, phone numbers,
   card numbers, US social security numbers, IBANs, IP addresses and street
   addresses. The
   scrubber replaces them with placeholders such as `<EMAIL_1>`.
 
+Your own requests and the assistant's replies are conversation text, so they
+are collected at the **conversation** tier even when they repeat something from
+one of these tools. If you ask CAR to "tell Sam the offer is accepted", that
+sentence is collected, scrubbed like any other. Use `--no-telemetry` for such a
+run, or `car telemetry on --tier structure` to share no text at all.
+
+A tool CAR does not recognize, such as one an app adds through the SDK, is
+treated the same way: only its name and its argument names and types are kept,
+and what it returns is never collected, even where repository content is
+allowed. Text in an answer that looks like a call to one of these tools but
+cannot be read, such as a plan cut off partway, is left out to the end.
+
+These rules apply to what CAR sends from now on. They do not change batches
+that were already uploaded; `car telemetry delete` removes those.
+
 ## How it is protected
 
 Everything is reduced on the device before it can leave:
 
-1. While a run is recorded, hidden reasoning, media and personal-connector
-   results are dropped, and so are private repository file contents unless
-   allowed. That includes the output of shell and other command-running
-   tools, which can print any file.
+1. While a run is recorded, hidden reasoning, media, and what personal tools
+   were sent and returned are dropped. That covers the copies in plans CAR
+   weighed and in model errors. When CAR checks an answer against tool output,
+   the record of that check keeps no tool output at all. Private repository
+   file contents are dropped too unless allowed, including what CAR writes to
+   a file, the text of `shell` commands, the body of `http_request` calls, and
+   the output of command-running tools, which can print any file.
 2. When a run ends it is sealed into a batch. The scrubber removes secrets
    (CAR's credential detectors plus exact values CAR knows on the machine),
    personal data and machine identities.
 3. A second pass runs the detectors again. A record that still trips one is
    dropped, not sent, and counted in the batch's scrub report.
-4. Batches are uploaded to Parslee over HTTPS, signed with the device's key,
+4. Batches already waiting are checked against the current rules before each
+   upload. One recorded by an older CAR is cut down first, and stays on the
+   device if it cannot be.
+5. Batches are uploaded to Parslee over HTTPS, signed with the device's key,
    at most 50 MB a day. Records carry no account id, name or email; Parslee
    attaches a pseudonymous contributor id on its side.
 

@@ -1091,6 +1091,14 @@
       "description": "Decline a handoff or assignment that names you"
     },
     {
+      "path": "board delete",
+      "description": "Delete a card from your personal board, or from an organization's board that CAR keeps on this computer. You can restore it for at least 90 days; after that CAR erases it from this computer. A card on an organization's shared board can't be deleted yet"
+    },
+    {
+      "path": "board deleted",
+      "description": "List the deleted cards you can still restore"
+    },
+    {
       "path": "board handoff",
       "description": "Offer an item you hold to another member; it stays yours until they accept"
     },
@@ -1125,6 +1133,10 @@
     {
       "path": "board release",
       "description": "Let go of an item you hold: it is open with no owner again"
+    },
+    {
+      "path": "board restore",
+      "description": "Put a deleted card back, with its history and comments"
     },
     {
       "path": "board settle-pr",
@@ -2072,15 +2084,83 @@
     },
     {
       "path": "lifecycle",
-      "description": "Units of the lifecycle control plane: their state, whether their earlier workers are known to be gone, and confirming that one is"
+      "description": "Manage lifecycle units and inspect live or cached hosts"
+    },
+    {
+      "path": "lifecycle adopt",
+      "description": "Adopt an imported unit after local review"
+    },
+    {
+      "path": "lifecycle answer",
+      "description": "Answer a question or explicitly approve or deny a gate"
+    },
+    {
+      "path": "lifecycle answer approve",
+      "description": ""
+    },
+    {
+      "path": "lifecycle answer deny",
+      "description": ""
+    },
+    {
+      "path": "lifecycle answer text",
+      "description": ""
+    },
+    {
+      "path": "lifecycle archive",
+      "description": "End a unit and retain its history"
+    },
+    {
+      "path": "lifecycle bulk-resume",
+      "description": "Resume the host's bulk-paused units"
     },
     {
       "path": "lifecycle confirm-cleanup",
       "description": "Record that you checked an earlier worker of a unit is gone, so the unit may run again here and be moved to another machine. Only needed when CAR could not prove it: a process survived, CAR's tracking of the worker had a gap, or (on macOS) the worker ran without the sandbox that forbids detaching, as a service whose manifest sets `needs_host_jobs` does. A normal stop, pause or idle unload needs none. The record keeps saying CAR could not prove it; your name is added beside it"
     },
     {
+      "path": "lifecycle create",
+      "description": "Create a thread or service from a JSON CreateUnitSpec file"
+    },
+    {
+      "path": "lifecycle force-stop",
+      "description": "Force an unresponsive unit to exit after the stop grace period"
+    },
+    {
+      "path": "lifecycle hosts",
+      "description": "Show permanent environment IDs, reachability and cached units"
+    },
+    {
+      "path": "lifecycle move",
+      "description": "Move a local unit to a verified remote host"
+    },
+    {
+      "path": "lifecycle pause",
+      "description": "Pause at the next boundary and hold new work"
+    },
+    {
+      "path": "lifecycle pause-all",
+      "description": "Pause all active threads and services on this host"
+    },
+    {
+      "path": "lifecycle resume",
+      "description": "Resume a paused unit"
+    },
+    {
+      "path": "lifecycle send",
+      "description": "Submit a human prompt to a thread"
+    },
+    {
       "path": "lifecycle status",
       "description": "List units with their state and whether their earlier workers are known to be gone"
+    },
+    {
+      "path": "lifecycle stop",
+      "description": "Request a graceful stop"
+    },
+    {
+      "path": "lifecycle switch",
+      "description": "Change the harness, model and permission mode using the transition policy"
     },
     {
       "path": "ls",
@@ -4070,6 +4150,16 @@
           "role": "operator"
         },
         {
+          "method": "board.delete",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "board.deleted",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "board.edge_add",
           "documented": true,
           "role": "operator"
@@ -4098,6 +4188,11 @@
           "method": "board.release",
           "documented": true,
           "role": "operator"
+        },
+        {
+          "method": "board.restore",
+          "documented": true,
+          "role": "host"
         },
         {
           "method": "board.setup",
@@ -4990,12 +5085,32 @@
       "namespace": "declagents",
       "methods": [
         {
+          "method": "declagents.add_standing_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.edit_standing_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.export",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "declagents.get",
           "documented": true,
           "role": "operator"
         },
         {
           "method": "declagents.grant_drive_item",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.import",
           "documented": true,
           "role": "host"
         },
@@ -5015,12 +5130,32 @@
           "role": "host"
         },
         {
+          "method": "declagents.propose_naming_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.propose_standing_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "declagents.remove",
           "documented": true,
           "role": "host"
         },
         {
+          "method": "declagents.remove_standing_rule",
+          "documented": true,
+          "role": "host"
+        },
+        {
           "method": "declagents.revert",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "declagents.review_shared",
           "documented": true,
           "role": "host"
         },
@@ -5886,6 +6021,11 @@
         },
         {
           "method": "lifecycle.migrate.package",
+          "documented": true,
+          "role": "host"
+        },
+        {
+          "method": "lifecycle.migrate.status",
           "documented": true,
           "role": "host"
         },
@@ -7400,12 +7540,22 @@
           "role": "operator_only"
         },
         {
+          "method": "sessions.fork",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
           "method": "sessions.gates",
           "documented": true,
           "role": "operator_only"
         },
         {
           "method": "sessions.list",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.reconfigure",
           "documented": true,
           "role": "operator_only"
         },
@@ -7420,7 +7570,32 @@
           "role": "operator_only"
         },
         {
+          "method": "sessions.rollback",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.run",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
           "method": "sessions.start",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.steer",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.subagents",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.subscribe",
           "documented": true,
           "role": "operator_only"
         },
@@ -7431,6 +7606,11 @@
         },
         {
           "method": "sessions.turn",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.unsubscribe",
           "documented": true,
           "role": "operator_only"
         }

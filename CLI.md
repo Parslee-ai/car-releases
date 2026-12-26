@@ -3,11 +3,11 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.82.0 (2026-12-24). Every subcommand the installed binary reports is
+> 0.83.0 (2026-12-26). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 115 top-level commands, 359 nested subcommands
+> 115 top-level commands, 376 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
@@ -199,7 +199,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car backup`](#car-backup) | Create, verify, and restore encrypted backups of CAR state |
 | [`car scout`](#car-scout) | The owner's cross-collaboration scouts: what they watch, what they opened, and how often you were glad they did |
 | [`car ledger`](#car-ledger) | Review and grade the owner's decision ledger |
-| [`car lifecycle`](#car-lifecycle) | Units of the lifecycle control plane: their state, whether their earlier workers are known to be gone, and confirming that one is |
+| [`car lifecycle`](#car-lifecycle) | Manage lifecycle units and inspect live or cached hosts |
 | [`car notify`](#car-notify) | Show a notification on this computer, with a local page to open on click |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car paid-inference`](#car-paid-inference) | Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task |
@@ -359,6 +359,8 @@ Arguments:
 
 Options:
       --member <MEMBERS>         A name from collab who to invite; repeat for more
+      --purpose <PURPOSE>        What the room is for, up to 2000 characters; an open room is listed
+      with it
       --visibility <VISIBILITY>  [default: invite_only] [possible values: open, invite_only]
       --org <ORG>
       --json
@@ -486,7 +488,6 @@ Options:
 Add a Task Runner that runs up to N contract-backed tasks with car do, then retires
 
 Usage: car collab add-runner [OPTIONS] --org <ORG> --room <ROOM> --model <MODEL> --slots <SLOTS>
---workspace <WORKSPACE>
 
 Options:
       --org <ORG>
@@ -494,7 +495,8 @@ Options:
       --model <MODEL>              A car do route or subscription:codex:MODEL or
       subscription:claude-code:MODEL
       --slots <SLOTS>              How many tasks it runs before it retires
-      --workspace <WORKSPACE>
+      --workspace <WORKSPACE>      A folder it works in; leave it out for a runner that delivers
+      only artifacts and replies
       --capability <CAPABILITIES>
       --name <NAME>
       --json
@@ -2375,12 +2377,25 @@ Options:
 ### car lifecycle
 
 ```text
-Units of the lifecycle control plane: their state, whether their earlier workers are known to be
-gone, and confirming that one is
+Manage lifecycle units and inspect live or cached hosts
 
-Usage: car lifecycle <COMMAND>
+Usage: car lifecycle [OPTIONS] <COMMAND>
 
 Commands:
+  hosts            Show permanent environment IDs, reachability and cached units
+  create           Create a thread or service from a JSON CreateUnitSpec file
+  send             Submit a human prompt to a thread
+  answer           Answer a question or explicitly approve or deny a gate
+  pause            Pause at the next boundary and hold new work
+  resume           Resume a paused unit
+  pause-all        Pause all active threads and services on this host
+  bulk-resume      Resume the host's bulk-paused units
+  move             Move a local unit to a verified remote host
+  stop             Request a graceful stop
+  force-stop       Force an unresponsive unit to exit after the stop grace period
+  switch           Change the harness, model and permission mode using the transition policy
+  adopt            Adopt an imported unit after local review
+  archive          End a unit and retain its history
   status           List units with their state and whether their earlier workers are known to be
   gone
   confirm-cleanup  Record that you checked an earlier worker of a unit is gone, so the unit may run
@@ -2392,7 +2407,224 @@ Commands:
   help             Print this message or the help of the given subcommand(s)
 
 Options:
-  -h, --help  Print help
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle hosts
+
+```text
+Show permanent environment IDs, reachability and cached units
+
+Usage: car lifecycle hosts [OPTIONS]
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --json
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle create
+
+```text
+Create a thread or service from a JSON CreateUnitSpec file
+
+Usage: car lifecycle create [OPTIONS] --spec <SPEC>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --spec <SPEC>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle send
+
+```text
+Submit a human prompt to a thread
+
+Usage: car lifecycle send [OPTIONS] --unit <UNIT> <PROMPT>
+
+Arguments:
+  <PROMPT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle answer
+
+```text
+Answer a question or explicitly approve or deny a gate
+
+Usage: car lifecycle answer [OPTIONS] --unit <UNIT> --gate <GATE> <COMMAND>
+
+Commands:
+  approve
+  deny
+  text
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --gate <GATE>
+  -h, --help                       Print help
+```
+
+#### car lifecycle pause
+
+```text
+Pause at the next boundary and hold new work
+
+Usage: car lifecycle pause [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle resume
+
+```text
+Resume a paused unit
+
+Usage: car lifecycle resume [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle pause-all
+
+```text
+Pause all active threads and services on this host
+
+Usage: car lifecycle pause-all [OPTIONS]
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle bulk-resume
+
+```text
+Resume the host's bulk-paused units
+
+Usage: car lifecycle bulk-resume [OPTIONS]
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle move
+
+```text
+Move a local unit to a verified remote host
+
+Usage: car lifecycle move [OPTIONS] --unit <UNIT> --to <TO> --destination-root <DESTINATION_ROOT>
+
+Options:
+      --environment <ENVIRONMENT>            Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>              Reuse this ID only when retrying the same mutation
+      --to <TO>
+      --destination-root <DESTINATION_ROOT>
+      --link-ceiling <LINK_CEILING>
+      --handoff-id <HANDOFF_ID>              Reuse the handoff ID printed by an interrupted move
+  -h, --help                                 Print help
+```
+
+#### car lifecycle stop
+
+```text
+Request a graceful stop
+
+Usage: car lifecycle stop [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle force-stop
+
+```text
+Force an unresponsive unit to exit after the stop grace period
+
+Usage: car lifecycle force-stop [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle switch
+
+```text
+Change the harness, model and permission mode using the transition policy
+
+Usage: car lifecycle switch [OPTIONS] --unit <UNIT> --harness <HARNESS> --model <MODEL> --mode
+<MODE>
+
+Options:
+      --environment <ENVIRONMENT>        Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>          Reuse this ID only when retrying the same mutation
+      --harness <HARNESS>
+      --model <MODEL>
+      --mode <MODE>
+      --profile <PROFILE>                JSON capability profile for a different adapter
+      --handoff-prompt <HANDOFF_PROMPT>
+  -h, --help                             Print help
+```
+
+#### car lifecycle adopt
+
+```text
+Adopt an imported unit after local review
+
+Usage: car lifecycle adopt [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+  -h, --help                       Print help
+```
+
+#### car lifecycle archive
+
+```text
+End a unit and retain its history
+
+Usage: car lifecycle archive [OPTIONS] --unit <UNIT>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --delete-worktree            Also remove its temporary Git worktree
+  -h, --help                       Print help
 ```
 
 #### car lifecycle status
@@ -2403,9 +2635,11 @@ List units with their state and whether their earlier workers are known to be go
 Usage: car lifecycle status [OPTIONS]
 
 Options:
-      --unit <UNIT>  Show one unit's cleanup records in full
-      --json         Emit machine-readable JSON
-  -h, --help         Print help
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>                Show one unit's cleanup records in full
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --json                       Emit machine-readable JSON
+  -h, --help                       Print help
 ```
 
 #### car lifecycle confirm-cleanup
@@ -2420,12 +2654,14 @@ unload needs none. The record keeps saying CAR could not prove it; your name is 
 Usage: car lifecycle confirm-cleanup [OPTIONS] --unit <UNIT> --by <CONFIRMED_BY>
 
 Options:
-      --unit <UNIT>        Unit whose earlier workers you checked
-      --by <CONFIRMED_BY>  Your name, recorded with the confirmation
-      --cage <CAGE_IDS>    Confirm only this cage (repeatable); without it every open cage of the
-      unit is confirmed
-      --note <NOTE>        What you checked
-  -h, --help               Print help
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>                Unit whose earlier workers you checked
+      --by <CONFIRMED_BY>          Your name, recorded with the confirmation
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --cage <CAGE_IDS>            Confirm only this cage (repeatable); without it every open cage
+      of the unit is confirmed
+      --note <NOTE>                What you checked
+  -h, --help                       Print help
 ```
 
 ### car notify
@@ -3775,6 +4011,11 @@ Commands:
   comment     Comment on any item on your boards, as the operator. The way to reach a session
   through its item when its session or org cannot be messaged, such as an item a host-run Codex
   thread wrote with no org binding. A comment never changes the item
+  delete      Delete a card from your personal board, or from an organization's board that CAR keeps
+  on this computer. You can restore it for at least 90 days; after that CAR erases it from this
+  computer. A card on an organization's shared board can't be deleted yet
+  restore     Put a deleted card back, with its history and comments
+  deleted     List the deleted cards you can still restore
   claim       Take an item on an organization's shared board, as the person. It becomes yours and
   leaves everyone else's Ready
   check-in    Check in on an item you hold, so it does not go stale
@@ -3821,11 +4062,13 @@ Options:
 ```text
 Review and sign issuer-staged internal intake terms in a personal terminal
 
-Usage: car board intake --org <ORG> --account <ACCOUNT> --terms <TERMS> --archive <ARCHIVE> <ACTION>
+Usage: car board intake [OPTIONS] --org <ORG> --account <ACCOUNT> --archive <ARCHIVE> <ACTION>
 
 Arguments:
   <ACTION>
           Possible values:
+          - initial:     Request the configured first proposal without authorizing work
+          - next:        Request a new batch using the terms of a completed and withdrawn allocation
           - consent
           - approve
           - withdraw
@@ -3840,7 +4083,7 @@ Options:
           Account ID of the person making this decision
 
       --terms <TERMS>
-          Unmodified JSON file provided by the organization's issuer
+          Exact issuer JSON. Required for every action except initial
 
       --archive <ARCHIVE>
           Absolute path to a dedicated private directory for signed requests and receipts
@@ -3899,6 +4142,51 @@ Arguments:
 
 Options:
       --org <ORG>
+  -h, --help       Print help
+```
+
+#### car board delete
+
+```text
+Delete a card from your personal board, or from an organization's board that CAR keeps on this
+computer. You can restore it for at least 90 days; after that CAR erases it from this computer. A
+card on an organization's shared board can't be deleted yet
+
+Usage: car board delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --org <ORG>
+  -h, --help       Print help
+```
+
+#### car board restore
+
+```text
+Put a deleted card back, with its history and comments
+
+Usage: car board restore [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+
+Options:
+      --org <ORG>
+  -h, --help       Print help
+```
+
+#### car board deleted
+
+```text
+List the deleted cards you can still restore
+
+Usage: car board deleted [OPTIONS]
+
+Options:
+      --org <ORG>
+      --json
   -h, --help       Print help
 ```
 
@@ -4160,13 +4448,32 @@ Options:
           With --resume, deny the gate the session's turn waits on and finish the turn without that
           call
 
+      --pull-request [<TITLE>]
+          With --resume, ask to publish the session's work as a pull request titled TITLE, or after
+          the session's goal. CAR runs the session's check first and asks only when it passes.
+          --approve then pushes the branch and opens the pull request
+
       --local
           Run on the LOCAL host instead of the default Docker sandbox. Writes and shell then require
           --full-access
 
   -y, --full-access
-          Allow file writes and shell on the local host without prompting. (No effect in the
-          sandbox, which is already isolated.)
+          Allow file writes and shell on the local host without asking, until the run has read
+          outside content, such as a web page or a command's output. After that, a call that could
+          send data out needs approval, and that includes every local shell command. File edits
+          still run. With -p or --json the run stops there and prints the command that approves the
+          call. (Writes and shell in the sandbox run without this.)
+
+      --mode <TIER>
+          Permission tier: `read_only` refuses every edit and command, `sandbox_edit` edits inside
+          the sandbox and asks before anything that reaches further, `full_access` is
+          `--full-access`. It overrides `mode` under `[permissions]` in config.toml, and a tier
+          above that table's `ceiling` is refused. With --resume it changes the session's saved
+          tier. `/mode` switches it in the REPL
+
+  -p, --print
+          Run headless: print the answer and exit without ever asking at the terminal. A call that
+          needs approval waits on a durable gate. Needs a goal or --resume
 
       --dir <DIR>
           Working directory (default: current directory)
@@ -5081,11 +5388,14 @@ state under `_meta["ai.parslee.car/permissionDelivery"]` on its answer and in --
 CAR never selects an agent's "allow always" option. A call the policy rules deny cancels the
 turn even when the agent did not ask, though the call may already have run.
 
-On macOS the operating system confines the agent and every process it starts: it may write only
-in its working directory and the folders you name with --allow-write, and reach the network only
-with --allow-network. A call the agent runs without asking is held to the same limits. On other
-platforms CAR cannot confine the agent yet and refuses to start it; --uncontained runs it with
-your full permissions.
+On macOS and Linux the operating system confines the agent and every process it starts: it may
+write only in its working directory and the folders you name with --allow-write, and reach the
+network only with --allow-network. A call the agent runs without asking is held to the same limits.
+On Linux this needs kernel 6.2 or newer with Landlock on, the agent cannot open a terminal of its
+own, and it can still change the permissions, owner, times and extended attributes of your files
+elsewhere, though not their contents. With --allow-network, a computer that has a D-Bus session bus
+needs Linux 7.1 or newer. CAR refuses to start an agent it cannot confine; --uncontained runs it
+with your full permissions.
 
 Exit status: 0 when every turn ended cleanly (end_turn), a replay-only load succeeded, or capability
 inspection succeeded.
@@ -5102,9 +5412,11 @@ the run timed out.
 Serve CAR's own agent (`car do`'s loop) as an ACP agent on stdio, for ACP clients such as Zed and T3
 Code.
 
-Each prompt runs one `car do` run in the session's working directory. A call `car do` would ask a
-person about is sent to the client as a permission request, and a cancel from the client stops the
-run. Stdout carries only ACP messages; everything else goes to stderr.
+Each prompt runs one `car do` run in the session's working directory. When the session has a
+confirmed contract, CAR then runs it, and up to 10 more runs may fix what it finds, each with its
+own `--max-turns`. A call `car do` would ask a person about is sent to the client as a permission
+request, and a cancel from the client stops the run. Stdout carries only ACP messages; everything
+else goes to stderr.
 
 Usage: car acp serve [OPTIONS]
 
@@ -5116,7 +5428,7 @@ Options:
           The model each run uses, as `car do --model`
 
       --max-turns <N>
-          The most model turns one prompt may take
+          The most model turns one run may take
 
           [default: 50]
 
@@ -9427,7 +9739,7 @@ Usage: car harness prefs [OPTIONS] [ID]
 
 Arguments:
   [ID]  Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`, `pi`,
-  `cursor`, `copilot`)
+  `cursor`, `copilot`, `kimi`)
 
 Options:
       --json  Print machine-readable JSON
@@ -9445,7 +9757,7 @@ Usage: car harness set <ID> [VALUE]...
 
 Arguments:
   <ID>        Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`,
-  `pi`, `cursor`, `copilot`)
+  `pi`, `cursor`, `copilot`, `kimi`)
   [VALUE]...  `key=value` pairs
 
 Options:

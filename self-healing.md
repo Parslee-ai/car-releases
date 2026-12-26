@@ -166,7 +166,10 @@ spend gate enforces the cap per dispatch against the `car:heal` meter.
 ## Redaction
 
 Anything heal sends off the machine must pass through CAR's store-aware
-redactor byte-unchanged. That covers a prompt to a remote model, the diff a
+redactor byte-unchanged. The redactor removes known secret values, provider key
+shapes (including PEM private keys) and values assigned to a credential name. It
+has no rule for long random text, so a diff that carries commit hashes or
+digests still goes out. The byte-unchanged rule covers a prompt to a remote model, the diff a
 remote review panel reads, a pull request body and an escalation issue. When
 the redactor would change the text that describes a defect (for example a
 secret stored after the defect was detected), that defect is repaired by local

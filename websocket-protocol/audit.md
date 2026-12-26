@@ -23,7 +23,7 @@ daemon down, and `audit.export`, which reads them through a running daemon.
   - When `format` is omitted or `"json"`: `{ generated_at, range: { since, until, agent, principal }, sources, journals: [{ path, work_context?, events_read, chain: { status } }], actions, denials, approvals, host_approvals, records, export_chain: { algorithm, record_count, head_hash }, principals, notes }`.
   - When `format` is `"jsonl"` or `"csv"`: `{ format, content, manifest }` where `content` holds the rendered JSONL lines or RFC 4180 CSV table and `manifest` is the companion export manifest (`schema_version`, `format`, `generated_at`, `artifact_file`, `artifact_sha256`, `artifact_bytes`, `range`, `counts`, `export_chain`, `sources`, `journals`, `principals`, `notes`).
   - `actions`: the proposals, action transitions and policy violations in the
-    per-client journals, with run content redacted and derived `principal` / `transport` / `work_context` fields. `denials`: the rejected
+    per-client journals, with run content redacted (including the value of a field named like a credential, such as `password`) and derived `principal` / `transport` / `work_context` fields. `denials`: the rejected
     actions and policy violations only, with the kind, the subject and the
     reason, and no parameters or output.
   - `approvals`: every `permission.*` decision in append order (the ledger keeps

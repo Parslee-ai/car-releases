@@ -884,7 +884,7 @@ car auth logout                      # revoke the refresh tokens at Parslee, the
 | `--callback-port` | `53682` |
 | `--provider` | omitted (shows Parslee's provider chooser); accepts `openai-codex` or any Parslee OAuth provider slug |
 
-`car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707).
+`car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707). The browser page is answered only after the sign-in is stored or has failed. On success it names the stored login by email, or by name when it has no email. On failure it gives a fixed plain reason and the next step, and never shows the code, the `state` value or server error text.
 
 > **Daemon-first consequence:** request-time readers such as `parslee.auth` and Parslee inference pick up the new V2 credentials on their next call; `access_token_refreshing` applies the shared `REFRESH_SKEW_SECS` refresh window. The daemon keeps one Parslee session per held login with an active pointer: a sign-in, `auth.switch_account`, `auth.switch_org` and `parslee.auth` move or refresh `ServerState.parslee_session` with no restart, and a sign-out or account removal clears it.
 
@@ -900,7 +900,7 @@ The **GUI/daemon** path uses parallel JSON-RPC methods. The trusted in-process G
 | `auth.snapshot` | → the `AuthSnapshot`: `{generation, store, active_account_id, default_context, local_only, accounts:[{account_id, name?, email?, health, active_org_id, organizations:[{org_id, name?, role?}], api_base?}]}`. No refresh, no network call and, when the auth directory is current, no secret-store read. The same value is pushed as the host-only `auth.snapshot.changed` notification on connect and after every change, and returned by every method below that changes sign-in state. |
 | `auth.switch_account` / `auth.switch_org` / `auth.remove_account` / `auth.default_context.set` / `auth.default_context.clear` / `auth.local_only.set` | → `AuthSnapshot` after the change. `switch_org` takes `{org_id, account_id?}`; `remove_account` and `switch_account` take `{account_id}`; `local_only.set` takes `{local_only}`. |
 | `auth.logout` | → `AuthSnapshot` (signed out). Revocation that Parslee could not be asked for is logged by the daemon. |
-| `auth.store.retry` | → `AuthSnapshot`. The one explicit retry after `store` reported `locked`, `denied` or `unreadable`: clears the read cooldown, performs one new physical read and activates the stored login. |
+| `auth.store.retry` | → `AuthSnapshot`. The one explicit retry after `store` reported `locked`, `denied` or `unreadable`: clears the read cooldown, performs one new physical read and activates the stored login. Also what a signed-out person's request to look for a saved login calls. |
 | `parslee.auth` | → `{authenticated:true, token_type:"Bearer", access_token, authorization_header:"Bearer …", identity}` (auto-refreshes if expiring within 60s; errors with *"run `car auth login`"* if unauthenticated) |
 
 #### Credential authority is demand-driven
@@ -1071,7 +1071,6 @@ car init            # scaffold .car/ in cwd (or `car init <dir>`); errors if .ca
     decisions.jsonl
   rubrics/             # quality standards (JSON)
   skills/              # created empty; nothing loads it yet (see below)
-  policies.json        # tool restrictions, defaults to []
   config.toml          # memgine/routing/speech overrides (all commented out)
   .gitignore           # *.local, embeddings/, profiles/
 ```
@@ -1080,15 +1079,36 @@ On the next runtime boot, `identity.md` becomes the agent's **Identity** context
 
 > Doc-vs-code drift: the cookbook doc (`docs/cookbook/10-car-project-directory.md`) describes `constraints.md`, a `facts/` directory, and `meetings/` — the **current `scaffold_project` code creates none of those**. Treat the code (`car-rs/crates/car-memgine/src/project.rs`) as ground truth for what `car init` produces today.
 
-**Restrict tools per project** — edit `.car/policies.json` to a JSON array of `PolicyRule` objects (`rule` ∈ `deny_tool` | `deny_tool_param` | `rate_limit`):
+**Restrict tools per project** — add a TOML file under `.car/policies/` (`car init` does not create the directory):
 
-```json
-[
-  {"rule": "deny_tool", "tool": "shell", "reason": "no shell in this repo"},
-  {"rule": "deny_tool_param", "tool": "http", "param": "url",
-   "denied_values": ["prod"], "reason": "no prod calls"}
-]
+```toml
+# .car/policies/security.toml
+
+# CAR's own shell tool, and Claude Code's.
+deny_tool = ["shell", "Bash"]
+
+# CAR's web tool.
+[[deny_tool_param]]
+tool = "http_request"
+param = "url"
+contains = "prod.example.com"
+
+# Claude Code's web tool.
+[[deny_tool_param]]
+tool = "WebFetch"
+param = "url"
+contains = "prod.example.com"
+
+# Counts calls in `car do` and the coder. The Claude Code hook never counts.
+[[rate_limit_tool]]
+tool = "http_request"
+max_calls = 10
+interval_secs = 60.0
 ```
+
+A rule matches the tool name exactly as the program calling it writes it, so a rule for CAR's `shell` does nothing to Claude Code's `Bash`. [Who enforces a rule file](cookbook/08-policies.md#who-enforces-a-rule-file) lists what each program reads and which rules work there.
+
+> **`.car/policies.json` is not enforced.** Older versions of `car init` created it and this guide used to recommend it, but no version applied its rules. An empty one (`[]`) is harmless. If it holds rules, CAR now refuses to load the project's policies until you move them to `.car/policies/*.toml` and delete it. [Moving rules out of `policies.json`](cookbook/08-policies.md#moving-rules-out-of-policiesjson) shows how each old field translates.
 
 **Add a skill** — `.car/skills/` is not loaded (above), so a skill reaches an agent through `skill.ingest` on its runtime. `name` and `code` are required; `platform`, `persona`, `url_pattern`, `description` and `task_keywords` are optional:
 
@@ -3791,7 +3811,7 @@ let resp = handler.parse_response(&body_str)?; // ApiResponse { text, tool_calls
 >
 > **Gotcha — local multimodal.** Video/audio `ContentBlock`s on local backends return `InferenceError::UnsupportedMode` (only `ImageBase64`/`ImageUrl` are wired on native Qwen2.5-VL). Remote multimodal providers accept them via the protocol handlers.
 >
-> **Gotcha — account errors are not model errors.** A remote 401/403 (key absent or rejected) or 402 (out of credits/quota) returns `InferenceError::ProviderAccount { provider, status, message }`, not `InferenceFailed`. The condition is account-wide, so it is deliberately excluded from the model's health EMA and its circuit breaker — otherwise a billing lapse benches healthy models and the penalty outlives the top-up that fixes it. The attempt still lands on the outcome ledger, with no success/quality verdict. The dispatch loop also drops that provider's remaining fallback candidates, since they share the account and would fail identically (Parslee-ai/car#650).
+> **Gotcha — account errors are not model errors.** A remote 401/403 (key absent or rejected) or 402 (out of credits/quota) returns `InferenceError::ProviderAccount { provider, status, message }`, not `InferenceFailed`. The condition is account-wide, so it is deliberately excluded from the model's health EMA and its circuit breaker — otherwise a billing lapse benches healthy models and the penalty outlives the top-up that fixes it. The attempt still lands on the outcome ledger, with no success/quality verdict. The dispatch loop also drops that provider's remaining fallback candidates, since they share the account and would fail identically (Parslee-ai/car#650). An OpenRouter 402 or 403 with a more specific cause returns `InferenceError::OpenRouterRefused { status, cause, message }`: a spent key limit or budget (with the reset time when OpenRouter gives one), a budget held by running requests, a refusal by the provider behind one model, or an unknown cause. Only the one-model refusal leaves that provider's other candidates in play.
 
 ### Request and message shapes
 
@@ -4289,7 +4309,7 @@ Each pattern decides *when/how* agents run and calls your `AgentRunner` per agen
 |---------|-------|---------|
 | **Swarm** | N agents on the **same** problem; `Parallel` / `Sequential` / `Debate` | `SwarmResult { task, outputs, final_summary }` |
 | **Pipeline** | Output-passing chain (a Sequential Swarm) | `PipelineResult { task, stages, final_answer }` |
-| **Supervisor** | Worker swarm + review loop until `APPROVED` | `SupervisorResult { task, rounds, supervisor_feedback, final_answer, approved }` |
+| **Supervisor** | Worker swarm + review loop until the reply opens with `APPROVED` | `SupervisorResult { task, rounds, supervisor_feedback, final_answer, approved }` |
 | **MapReduce** | Fan-out mapper per item, then reduce | `MapReduceResult { task, map_outputs, reduced_answer }` |
 | **Vote** | All answer; synthesizer or majority picks winner | `VoteResult { task, votes, winner, agreement_ratio }` |
 | **Delegator** | Main agent spawns specialists mid-run via a `delegate` tool | `DelegatorResult { task, final_answer, delegations }` |
@@ -4348,7 +4368,7 @@ await runPipeline(
 
 #### Supervisor
 
-`Supervisor::new(workers, supervisor_spec).with_max_rounds(n)` (default 3). Each round: workers run as a Parallel Swarm; the supervisor reviews a summary. If the reply (uppercased) contains `APPROVED`, it stops and strips the `APPROVED` prefix into `final_answer` (`approved = true`). Otherwise the supervisor's feedback is appended to the task for the next round. On max rounds: `final_answer = "[max supervision rounds reached] <last feedback>"`. Helper `total_rounds()`.
+`Supervisor::new(workers, supervisor_spec).with_max_rounds(n)` (default 3). Each round: workers run as a Parallel Swarm; the supervisor reviews a summary. If the reply opens with `APPROVED`, it stops and puts the text after the verdict in `final_answer` (`approved = true`). Otherwise the supervisor's feedback is appended to the task for the next round. On max rounds: `final_answer = "[max supervision rounds reached] <last feedback>"`. Helper `total_rounds()`.
 
 ```typescript
 await runSupervisor(
@@ -4359,7 +4379,7 @@ await runSupervisor(
 );
 ```
 
-> **Approval detection is an uppercased substring match for `APPROVED` anywhere in the reply**, then the prefix (`APPROVED:`/`.`/newline/space) is stripped. Phrase supervisor prompts so the literal word `APPROVED` only appears when it truly approves.
+> **Only a reply that opens with `APPROVED` counts as approval** (any case; leading spaces and Markdown marks such as `**` are ignored). `NOT APPROVED`, `unapproved`, `APPROVED: no` and a verdict placed later in the reply all count as feedback for the next round. If you override the supervisor's prompt, tell it to start with the verdict.
 
 #### MapReduce
 
@@ -4781,6 +4801,8 @@ Before dispatch, the approval gate creates an approval (via `host.create_approva
 ```
 
 `tools.register` does the same for tools alone — but it takes an **ARRAY of `ToolDefinition` directly**, not an object. (`session.init` wraps the array as `{tools:[...]}`; `tools.register` is the bare `[...]`.)
+
+You can call `tools.register` while a `proposal.submit` is running on the same connection. It returns at once, and the tools count from the next proposal: the running one keeps the set it started with.
 
 A `ToolDefinition` carries `{name, description?, parameters?, returns?, idempotent?, cache_ttl_secs?, rate_limit?:{max_calls, interval_secs}}` and is translated into a `car_ir::ToolSchema` on the session runtime.
 
@@ -5754,7 +5776,7 @@ supervisor.start_all().await;
 
 ### 6. Supervisor safety: lock, command validation, tokens, boot
 
-- **Single-owner cross-process lock (#44).** `with_paths` acquires an OS-level exclusive advisory lock on `<manifest_path>.lock` **before any state mutation**, held for the supervisor's lifetime. A second `car-server` that can't take it fails fast with `SupervisorError::AlreadyRunning(lock_path)` and falls back to **observe-only mode** — it answers `agents.list` / `agents.health` by reading the manifest directly via `list_from_manifest` / `health_from_manifest` (runtime fields at defaults, entries decorated `attached: false`, each with a `status_reason` saying the daemon is observe-only), and rejects mutations. If the manifest sits in that daemon's own `CAR_HOME`, it retries the lock (1 s, backing off to 15 s) and, once the holder exits, runs the full supervisor boot and `start_all` itself, so a restart whose new daemon came up while the old one was still stopping agents does not leave every agent stopped (car#14569). This prevents two daemons double-spawning every declared agent against shared external state (broker accounts, state dirs). Lock files are intentionally **not** unlinked on drop (that would race a new acquirer).
+- **Single-owner cross-process lock (#44).** `with_paths` acquires an OS-level exclusive advisory lock on `<manifest_path>.lock` **before any state mutation**, held for the supervisor's lifetime, or until `Supervisor::let_go()` gives it up. `let_go()` is final: after `stop_all`, it waits for changes under way, unlocks, and every later start, stop or save returns `SupervisorError::LetGo`, as does a write through `Supervisor::while_owner` (outside credentials, worker reports, refusal records). It keeps the lock when an agent is still running, except on Windows, where CAR can't tell. A stopping `car-server` calls it once its agents are stopped, so the next one takes over while the old process finishes a Cargo job (#12929). A second `car-server` that can't take it fails fast with `SupervisorError::AlreadyRunning(lock_path)` and falls back to **observe-only mode** — it answers `agents.list` / `agents.health` by reading the manifest directly via `list_from_manifest` / `health_from_manifest` (runtime fields at defaults, entries decorated `attached: false`, each with a `status_reason` saying the daemon is observe-only), and rejects mutations. If the manifest sits in that daemon's own `CAR_HOME`, it retries the lock (1 s, backing off to 15 s) and, once the holder exits, runs the full supervisor boot and `start_all` itself, so a restart whose new daemon came up while the old one was still stopping agents does not leave every agent stopped (car#14569). This prevents two daemons double-spawning every declared agent against shared external state (broker accounts, state dirs). Lock files are intentionally **not** unlinked on drop (that would race a new acquirer).
 
   To run a second daemon without contention, point it at a different manifest: `car-server --agents-manifest <path>` (or the `CAR_AGENTS_MANIFEST` env var).
 
@@ -6292,7 +6314,7 @@ An `A2uiEnvelope` has `version` (default `"v0.9"`; `"v0.9.1"` is also accepted �
 
 | Envelope | Shape |
 |---|---|
-| `createSurface` | `{surfaceId, catalogId=basic, theme, sendDataModel}` |
+| `createSurface` | `{surfaceId, catalogId=basic, theme, sendDataModel, components?, dataModel?}` — `components` and `dataModel` fill the new surface under the same checks as the two update envelopes |
 | `updateComponents` | `{surfaceId, components: [...]}` — replaces/inserts whole component objects by id |
 | `patchComponents` | `{surfaceId, patch=<RFC 6902 JSON-Patch over the id-keyed component map>, inResponseTo?}` |
 | `updateDataModel` | `{surfaceId, path?=<JSON-pointer>, value?}` |
@@ -6325,7 +6347,7 @@ Component props are literal values **or** references against `surface.data_model
 
 #### Emitting a surface and reacting to actions
 
-Send `a2ui.apply {envelope}` over WS. Typical sequence: `createSurface` (stable `surfaceId`) → `updateComponents` (Card/Column root + leaves) → `updateDataModel` (initial values) → `updateDataModel` with a JSON-pointer path for live patches. Multi-step flows reuse the same `surfaceId`.
+Send `a2ui.apply {envelope}` over WS. Typical sequence: `createSurface` (stable `surfaceId`) → `updateComponents` (Card/Column root + leaves) → `updateDataModel` (initial values) → `updateDataModel` with a JSON-pointer path for live patches. `createSurface` may carry the first `components` and `dataModel` itself, as below. Multi-step flows reuse the same `surfaceId`.
 
 A `createSurface` lifecycle (renderer-contract doc, `{path}` binding):
 
@@ -7138,7 +7160,7 @@ fn cmd_daemon(port: u16) {
 | `car sync approve` | `[code]`, `--device <id>` | With a code, gives this device's sync key to the device showing it (host-only `sync.approve_join`); with none, lists the devices asking to join. |
 | `car sync decline` | `<device>` | Drops a device's pending request to join without answering it (host-only `sync.decline_join`). |
 | `car sync devices` | — | Lists the devices that sync your account, as they announce themselves inside the encrypted stream (host-only `sync.devices`). |
-| `car sync remove` | `<device>` | Removes a device from this login’s sync (host-only `sync.remove_device`). Your remaining devices move to a new key. If another Parslee login on this Mac still lists the device, CAR names that login so you can remove it there too or sign that login out. If the check times out, CAR asks you to check your other logins. |
+| `car sync remove` | `<device>` | Removes a device from this login’s sync (host-only `sync.remove_device`). Your remaining devices move to a new key. If another Parslee login on this Mac still lists the device, CAR names that login so you can remove it there too or sign that login out. Until then this Mac still accepts the device through that login, except for Foreman work, sent directly or through the relay. If the check times out, CAR asks you to check your other logins. |
 
 ```rust
 // parslee_login: loopback OAuth+PKCE
@@ -7182,7 +7204,6 @@ Created <dir>/.car with:
   knowledge/        — facts, gotchas, anti-patterns, decisions (JSONL)
   rubrics/          — quality standards (JSON)
   skills/           — learned procedures
-  policies.json     — tool restrictions
   config.toml       — memgine/routing overrides
 ```
 

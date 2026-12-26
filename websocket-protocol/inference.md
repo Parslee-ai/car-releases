@@ -15,6 +15,13 @@ validated context. The private governed turn supplies its own context memory.
 The registry, connection binding, declared models and custom method scopes do
 not change; a missing/replaced context fails instead of falling back.
 
+When organization admission is temporarily unavailable before an `infer`
+dispatch, the daemon returns `-32603` with `error.data.reason` set to
+`infer_organization_admission_busy`, `dispatched: false`, and `retry_after_secs`
+set to the issuer's delay in seconds or null. A bound `car do` run waits up to
+two minutes for admission on that same connection. A missing marker, an
+unknown delivery outcome or a denial stops this retry.
+
 The CLI assistant preserves `error.data.parslee_sign_in` through both a
 supervised agent's scoped inference consumer and an organization-bound
 foreground run. `signed_out` and `expired` retain their distinct typed reasons;

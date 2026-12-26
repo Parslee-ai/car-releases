@@ -301,6 +301,22 @@ export interface CollabInviteNotSentNotice {
 }
 
 /**
+ * Raised only to the person who started a collaboration when the `title` or
+ * `purpose` given to `collab.start` couldn't be saved, in `collab.read`'s
+ * `notices`.
+ */
+export interface CollabStartFieldNotSetNotice {
+  type: 'notice';
+  kind: 'title_not_set' | 'purpose_not_set';
+  /** The collaboration's handle. */
+  collaboration: string;
+  /** Why it couldn't be saved, as a sentence. */
+  reason: string | null;
+  sentence: string;
+  at_ms: number;
+}
+
+/**
  * What `collab.invite` decided happened to the invitee, decided once from who
  * the collaboration's signed membership history says is in it after the
  * write. Exactly these six; decide from `status`, never from `sentence`.
@@ -457,6 +473,7 @@ export type CollabConversationEntry =
   | CollabSentEntry
   | CollabNotice
   | CollabInviteNotSentNotice
+  | CollabStartFieldNotSetNotice
   | CollabDeparture
   | CollabLostRangeEntry;
 
@@ -772,6 +789,11 @@ export interface CoderStartOptions {
   contractSource?: string | undefined | null;
   /** Operator-authored replay provenance; live sessions leave this unset. */
   trustSourceRepo?: string | undefined | null;
+  /**
+   * Mark the run as a benchmark. Saved with the session; it only changes
+   * where clients show the run once it has finished.
+   */
+  benchmark?: boolean | undefined | null;
   /**
    * Run in this organization (one a signed-in login holds). A repository that
    * declares `[organization] id` accepts only its own org. Omitted: the
@@ -2217,11 +2239,17 @@ export class CarRuntime {
   /** Generated daemon wrapper for `sessions.answer` (operator_only). */
   sessionsAnswer(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `sessions.fork` (operator_only). */
+  sessionsFork(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `sessions.gates` (operator_only). */
   sessionsGates(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `sessions.list` (operator_only). */
   sessionsList(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.reconfigure` (operator_only). */
+  sessionsReconfigure(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `sessions.release` (operator_only). */
   sessionsRelease(paramsJson: string): Promise<string>;
@@ -2229,14 +2257,32 @@ export class CarRuntime {
   /** Generated daemon wrapper for `sessions.resume` (operator_only). */
   sessionsResume(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `sessions.rollback` (operator_only). */
+  sessionsRollback(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.run` (operator_only). */
+  sessionsRun(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `sessions.start` (operator_only). */
   sessionsStart(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.steer` (operator_only). */
+  sessionsSteer(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.subagents` (operator_only). */
+  sessionsSubagents(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.subscribe` (operator_only). */
+  sessionsSubscribe(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `sessions.transcript` (operator_only). */
   sessionsTranscript(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `sessions.turn` (operator_only). */
   sessionsTurn(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `sessions.unsubscribe` (operator_only). */
+  sessionsUnsubscribe(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `skill.adopt_pack` (operator). */
   skillAdoptPack(paramsJson: string): Promise<string>;
@@ -3044,7 +3090,7 @@ export class CarRuntime {
   supervisionPending(requestJson: string): Promise<string>;
   /** `supervision.decide` — `{ intent_id, decision: { kind: "allow" | "deny" | "escalate", reason? } }`. */
   supervisionDecide(requestJson: string): Promise<string>;
-  /** `sync.status` — roster, journal frontier, stable frontier, state hash (B6). */
+  /** `sync.status` — roster, journal frontier, stable frontier, state hash (B6). `relay_check` says whether the roster and stable frontier are current. */
   syncStatus(requestJson: string): Promise<string>;
   /** `sync.append` — record an op on any surface: `{ surface, payload, scope? }` (B6). */
   syncAppend(requestJson: string): Promise<string>;
@@ -4087,8 +4133,14 @@ export class CarRuntime {
    * from the current review and delivery staging pass.
    * It also carries `outcomes_path`, the full
    * `outcomes:{source,groups,not_verified,not_in_this_version,dropped,
-   * missing_groups,critic_ran}` record; `not_verified[].check`, when present,
-   * is the full held `ContractCheck` object rather than only its name. It also carries
+   * missing_groups,critic_ran,main_behaviour?}` record; `not_verified[].check`, when present,
+   * is the full held `ContractCheck` object rather than only its name.
+   * `main_behaviour:{request,tested_by,other_checks}` names the checks CAR's
+   * critic said test the main change; absent means it gave no usable answer,
+   * or the task was continued with a new request; never that the change is
+   * tested. `main_behaviour_warning?: string` is the daemon's finished sentence
+   * to show beside the approve action while the contract is proposed; omitted
+   * when there is nothing to say or by an older daemon. It also carries
    * `contract_derivation:{calls,prompt_tokens,completion_tokens,cost_usd,
    * billing,models}` where billing is `"metered" | "subscription" |
    * "unknown" | null`; derivation usage is separate from execution-loop usage.
@@ -4580,7 +4632,9 @@ export class CarRuntime {
   /** Live operational metrics rollup (G1) — success/error rate, cost, latency,
    * approvals, gate rejections, per-agent cost. `cost_usd` is the fold over the
    * retained window; `cumulative_cost_usd` is the monotonic lifetime spend
-   * (survives retention trims). Returns JSON. */
+   * (survives retention trims). `cognitive_congestion` covers only the
+   * connection that asked; the person's own host connection also gets
+   * `collaboration_reach`, counts for its account on this CAR. Returns JSON. */
   metricsSummary(): Promise<string>;
 
   /** Evaluate live metrics against thresholds (G1). `thresholdsJson` is an
@@ -5630,6 +5684,15 @@ export class HostClient {
   /** Generated host wrapper for `beads.unenroll`. */
   beadsUnenroll(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `board.delete`. */
+  boardDelete(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `board.deleted`. */
+  boardDeleted(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `board.restore`. */
+  boardRestore(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `board.setup`. */
   boardSetup(paramsJson: string): Promise<string>;
 
@@ -5714,17 +5777,41 @@ export class HostClient {
   /** Generated host wrapper for `credentials.revoke`. */
   credentialsRevoke(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `declagents.add_standing_rule`. */
+  declagentsAddStandingRule(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.edit_standing_rule`. */
+  declagentsEditStandingRule(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.export`. */
+  declagentsExport(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `declagents.grant_drive_item`. */
   declagentsGrantDriveItem(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.import`. */
+  declagentsImport(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `declagents.pause`. */
   declagentsPause(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `declagents.propose_naming_rule`. */
+  declagentsProposeNamingRule(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.propose_standing_rule`. */
+  declagentsProposeStandingRule(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `declagents.remove`. */
   declagentsRemove(paramsJson: string): Promise<string>;
 
+  /** Generated host wrapper for `declagents.remove_standing_rule`. */
+  declagentsRemoveStandingRule(paramsJson: string): Promise<string>;
+
   /** Generated host wrapper for `declagents.revert`. */
   declagentsRevert(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `declagents.review_shared`. */
+  declagentsReviewShared(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `declagents.revoke_drive_item`. */
   declagentsRevokeDriveItem(paramsJson: string): Promise<string>;
@@ -5914,6 +6001,9 @@ export class HostClient {
 
   /** Generated host wrapper for `lifecycle.migrate.package`. */
   lifecycleMigratePackage(paramsJson: string): Promise<string>;
+
+  /** Generated host wrapper for `lifecycle.migrate.status`. */
+  lifecycleMigrateStatus(paramsJson: string): Promise<string>;
 
   /** Generated host wrapper for `lifecycle.pause_all`. */
   lifecyclePauseAll(paramsJson: string): Promise<string>;

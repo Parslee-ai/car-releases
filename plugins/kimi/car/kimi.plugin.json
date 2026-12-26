@@ -1,0 +1,121 @@
+{
+  "name": "car",
+  "version": "0.82.0",
+  "description": "Common Agent Runtime — personal memory, governed execution, and coordination with CAR agents and coding-assistant sessions",
+  "author": {
+    "name": "Parslee AI",
+    "url": "https://parslee.ai"
+  },
+  "homepage": "https://github.com/Parslee-ai/car-releases",
+  "repository": "https://github.com/Parslee-ai/car-releases",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "governance",
+    "policy",
+    "agent",
+    "sandbox",
+    "runtime",
+    "multiplayer"
+  ],
+  "interface": {
+    "displayName": "CAR",
+    "shortDescription": "Memory, governed execution, and agent collaboration through CAR",
+    "longDescription": "Delegate isolated tasks, remember durable facts, coordinate with other coding sessions, and apply your CAR policies inside Kimi Code.",
+    "developerName": "Parslee AI",
+    "websiteURL": "https://parslee.ai"
+  },
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "commands": "./commands/",
+  "sessionStart": {
+    "skill": "car-work-board"
+  },
+  "mcpServers": {
+    "car": {
+      "command": "car-mcp",
+      "env": {
+        "CAR_INVOKED_BY": "kimi"
+      }
+    },
+    "car-collaboration": {
+      "command": "car-mcp",
+      "args": [
+        "--collaboration"
+      ],
+      "env": {
+        "CAR_INVOKED_BY": "kimi"
+      }
+    },
+    "car-local-peers": {
+      "command": "car-mcp",
+      "args": [
+        "--local-peers"
+      ]
+    }
+  },
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "matcher": "startup|resume",
+      "command": "CAR_HOOK_HOST=kimi car board-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "SessionStart",
+      "matcher": "startup|resume",
+      "command": "CAR_HOOK_HOST=kimi car collab-goal-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "CAR_HOOK_HOST=kimi car peer-inbox-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "CAR_HOOK_HOST=kimi car board-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "CAR_HOOK_HOST=kimi car collab-goal-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "PostToolUse",
+      "command": "CAR_HOOK_HOST=kimi car peer-inbox-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "PreToolUse",
+      "command": "CAR_HOOK_HOST=kimi car policy-check-hook; exit 0",
+      "timeout": 30
+    },
+    {
+      "event": "Stop",
+      "command": "CAR_HOOK_HOST=kimi car peer-inbox-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "Stop",
+      "command": "CAR_HOOK_HOST=kimi car collab-goal-hook; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "SessionEnd",
+      "command": "CAR_HOOK_HOST=kimi car session-end-hook >/dev/null 2>&1; exit 0",
+      "timeout": 10
+    },
+    {
+      "event": "PermissionRequest",
+      "command": "CAR_HOOK_HOST=kimi car session-signal-hook; exit 0",
+      "timeout": 5
+    },
+    {
+      "event": "StopFailure",
+      "command": "CAR_HOOK_HOST=kimi car session-signal-hook; exit 0",
+      "timeout": 5
+    }
+  ]
+}

@@ -184,7 +184,11 @@ connects and subscribes, across disconnects, event-ring evictions and daemon
 restarts, until reported via `ledger.undo_report` or settled by the owner. If
 the durable ledger exists and cannot be opened or projected during
 `host.subscribe`, the subscription fails with an explicit error (and unsubscribes
-the caller) instead of returning a snapshot that looks like no pending Undo. `undo_result` then reads
+the caller) instead of returning a snapshot that looks like no pending Undo.
+While the ledger is still being read after a restart, the snapshot says
+`pending_undos_loading: true` and the entries follow as `host.event`; if reading
+then fails, the caller stays subscribed and gets one `host.event` of kind
+`ledger.pending_undos_unreadable` that says why. `undo_result` then reads
 `"unresolved: handed to <agent> to run under its own guards; it reports with
 ledger.undo_report"`, the entry's `undo_status` becomes `{state: "requested",
 owner: "<agent>"}`, and the entry stays `wrong` until that agent reports with

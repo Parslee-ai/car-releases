@@ -84,6 +84,34 @@ Field names must be exact. An unknown field is a load error that names the field
 
 A missing `policies/` directory is fine — most setups have none. A **malformed** file fails the session: the daemon refuses the connection, `car do` exits 2, and the error names the file. That is deliberate. A security rule that silently fails to parse is a control you believe you have and do not.
 
+### Who enforces a rule file
+
+A rule names a tool exactly as the program calling it does. CAR's shell is `shell` and its web tool is `http_request`; Claude Code's are `Bash` and `WebFetch`. To cover both, write a rule for each name.
+
+| Program | Rule files it reads | Tool names | `rate_limit_tool` |
+|---------|---------------------|------------|-------------------|
+| `car do` and the coder | the project's and `~/.car/policies/` | CAR's: `shell`, `http_request`, `write_file` | counts calls over one run |
+| Daemon sessions | `~/.car/policies/` only | the names the client uses in its proposals | counts calls over one connection |
+| The Claude Code hook (`car policy-check-hook`) and the `policy_check` MCP tool | the project's and `~/.car/policies/` | the host's: `Bash`, `WebFetch`, `Write` | **does not count.** Each check starts afresh, so a cap never fills. Only `max_calls = 0` denies |
+| `car tools call` | the project's only | CAR's | does not count: each command is one call |
+
+The other rule kinds judge one call at a time and work in every row.
+
+### Moving rules out of `policies.json`
+
+Older versions of `car init` wrote `.car/policies.json`, and no version of CAR enforced it. An empty one (`[]`) is ignored. In a project, one that holds rules is refused until you move them to a `.toml` file here and delete it. In `~/.car` it stops nothing: the daemon's log and `car do` warn about it, its rules stay unenforced, and the `~/.car/policies/*.toml` rules still apply. The hook and the coder read the same folder but do not repeat the warning.
+
+| In `policies.json` | In a `.toml` file |
+|--------------------|-------------------|
+| `{"rule": "deny_tool", "tool": "shell"}` | `deny_tool = ["shell"]` |
+| `{"rule": "deny_tool_param", …, "denied_values": ["a", "b"]}` | one `[[deny_tool_param]]` block per value, with the same `tool` and `param`. Use `equals = "a"` to deny exactly that value, or `contains = "a"` to deny any value with it inside |
+| `{"rule": "rate_limit", "tool": "x"}` | `[[rate_limit_tool]]` with `tool`, `max_calls` and `interval_secs`. The old format had no numbers, so choose them |
+| `"reason": "…"` | a `#` comment. Only `deny_tool_param_matching` and `allow_only_shapes` take a `reason` that callers see; on `deny_tool_param` it is an unknown field and the file fails to load |
+
+Check each tool name against the table above while you move it.
+
+### Rule kinds
+
 Seven rule kinds. Three of them (`deny_tool`, `deny_keyword`, `deny_tool_param`) are the file-authored form of prohibitions you already know; four (`allow_tool_param`, `deny_tool_param_matching`, `deny_stale_write`, `rate_limit_tool`) exist only here. A worked file:
 
 ```toml

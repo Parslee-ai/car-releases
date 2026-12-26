@@ -106,7 +106,7 @@ For tools CAR controls, set per-agent permissions to allow, ask or deny. In car 
 
 **What leaves our machines?**
 
-CAR stores configuration and the approval ledger locally. For linked-device discovery, CAR can register its address, daemon authentication token and capabilities with Parslee at sign-in. Room participants can read shared posts. Hosted models receive your requests. Optional sync relays encrypted records such as conversation turns and saved knowledge through Parslee to enrolled devices. Review provider terms and the data sent by each integration before using sensitive files. [Review storage and network activity](https://car.parslee.ai/SECURITY.html#what-car-stores-locally)
+CAR stores configuration and the approval ledger locally. For linked-device discovery, CAR can register its address, daemon authentication token and capabilities with Parslee at sign-in. Room participants can read shared posts. Hosted models receive your requests. Optional sync relays encrypted records such as conversation turns and saved knowledge through Parslee to enrolled devices. If you're signed in to Parslee, CAR also sends scrubbed records of its runs, including your requests and CAR's replies, to help improve the models it uses. This is on by default. Run car telemetry off to stop it on every signed-in device. Review provider terms and the data sent by each integration before using sensitive files. [Review storage and network activity](https://car.parslee.ai/SECURITY.html#what-car-stores-locally)
 
 **How do we involve a partner?**
 
@@ -262,7 +262,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 # macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
 # inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
-# pin a version with CAR_VERSION=v0.82.0
+# pin a version with CAR_VERSION=v0.83.0
 ```
 
 macOS is Apple Silicon only (15+). Linux x86_64/aarch64 and Windows x86_64 are

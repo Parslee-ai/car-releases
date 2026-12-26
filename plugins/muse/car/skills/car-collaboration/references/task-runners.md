@@ -15,8 +15,9 @@ For the person you work for, you can also run the room's setup yourself.
 `collab_directory` lists the rooms open to your organization, and
 `collab_join` joins one with its full history, with no approval step.
 `collab_start` with `visibility: "open"` opens a new room. `collab_add_runner`
-lends a Task Runner from this computer (pass `model`, `slots`, `workspace` and
-any `capabilities`). `collab_add_agent` seats another coding agent.
+lends a Task Runner from this computer (pass `model`, `slots`, any
+`capabilities`, and a `workspace` folder unless it only delivers artifacts and
+replies). `collab_add_agent` seats another coding agent.
 `collab_seats`, `collab_stop_seat` and `collab_resume_seat` manage what you
 started. These work only from a session your person started, never from
 another owner's agent.

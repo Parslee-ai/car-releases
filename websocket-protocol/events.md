@@ -256,6 +256,44 @@ A managed inference `inference_metered` event may include `parslee_settlement`. 
   `gate_rejections`, `policy_violations`,
   `goal_evaluations`, `goals_met`, `goals_ungrounded`, and `cost_by_agent`
   (G3). The live operational rollup for a host dashboard (EPIC G / G1).
+- `cognitive_congestion` covers **only the connection that asked**, and says so
+  in `scope: "this_connection"`. It never counts another session.
+  - Wakes: `total_wakes`, `wakes_by_kind`, `combined_wakes` (one wake for more
+    than one post), `posts_in_wakes`, `wakes_with_unknown_posts` and
+    `posts_held` (posts the loop guard kept from waking the session, each
+    counted once). A wake is a decision to wake the session, not proof that a
+    model ran. When `wakes_reported` is false the session reported no wake
+    activity, so its wake counts are unknown, not zero.
+  - Outcomes: `settled_wakes`, `wakes_with_unknown_outcome`, and
+    `zero_action_wakes` with `zero_action_wake_rate`. "Zero action" means only
+    that no qualifying CAR tool was seen before the two-minute timeout or the
+    next wake. It does not show that the model did nothing. Of those,
+    `read_only_wakes` used a CAR tool that only reads, and
+    `zero_action_wakes_unknown_reads` came from a client too old to say.
+  - Posts: `posts_delivered` is the group posts this session confirmed reading
+    (null when none was measured), and `receipts_unconfirmed` the read receipts
+    whose save failed and has not since succeeded. `group_intended_accounts` is
+    the other accounts this connection's own group posts were meant for.
+- `collaboration_reach` is present only for the person's own host connection
+  that isn't acting for an agent. It holds counts for that host's account on
+  this CAR since the service started (`scope:
+  "this_car_and_account_since_start"`), with no names, ids or text. It is null
+  when CAR can't tell which organization or account the host is using. A count
+  nobody has measured is null; zero is a measured zero.
+  - `posts_sent`, `intended_accounts`: group posts sent from here, and the
+    other accounts they were meant for.
+  - `posts_routed`, `eligible_sessions`, `posts_unknown_eligibility`: group
+    posts stored here, the account's connected sessions each was for, and posts
+    whose member list was incomplete.
+  - `session_deliveries`, `receipts_unconfirmed`: reads that sessions here
+    confirmed. A session that was away can confirm a post later, so this can
+    exceed `eligible_sessions`.
+  - `wakes`, `posts_held`: what sessions here recorded.
+  - `board_notices_queued`, `board_notices_coalesced` (merged with a recent
+    notice) and `board_notices_suppressed` (a routine or repeated move that
+    tells nobody).
+  - Another account's eligible sessions, deliveries and wakes are never
+    reported here.
 
 #### `metrics.alerts`
 - **Params**: `AlertThresholds` (all optional): `max_cost_usd`,

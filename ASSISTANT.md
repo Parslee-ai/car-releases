@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.82.0**. Check yours with `car --version`; if it
+> Describes CAR **0.83.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -58,7 +58,10 @@ running anything:
   human approval (see below), and tells the model why in the environment
   description.
 - `--local` skips the sandbox and runs directly against your filesystem.
-  `-y` / `--full-access` lifts the local-host approval gate.
+  `-y` / `--full-access` lifts the local-host approval gate, with
+  [one exception](#approvals-what-it-may-do-without-asking).
+- `--mode read_only` starts a session that can read, search and plan and
+  changes nothing (see [Permission mode](#permission-mode)).
 
 Either way, execution goes through the runtime's admission gates before
 anything runs: a **static verification gate** (tool exists, parameters are
@@ -95,7 +98,8 @@ than no tool.
 | `todo_write` | `items: [{text, status?: "open"\|"done"\|"dropped"}]` — replaces the whole checklist each call; it's live state that survives history compaction, not a transcript entry |
 | `events_query` | `kinds?`, `action_id?`, `limit?` — queries this run's own append-only event log: what you already tried, what failed. Advertised whenever a run has a bound event log (every `car do` invocation) |
 
-`write_file`, `edit_file`, and `shell` auto-run inside the sandbox or under
+`write_file`, `edit_file`, and `shell` auto-run inside the sandbox or, with
+[one exception](#approvals-what-it-may-do-without-asking) for `shell`, under
 `--full-access`; on the local host without `--full-access` they need approval
 (see [Approvals](#approvals-what-it-may-do-without-asking)).
 
@@ -228,29 +232,155 @@ the cheaper mistake. See [Identity](#identity-1) below.
 
 ## Approvals: what it may do without asking
 
-Two independent axes decide whether a tool call runs immediately or stops for
-a human:
+Two independent axes decide whether a tool call runs immediately, stops for a
+human, or is refused:
 
-**1. The environment tier**, set once per run:
+**1. The session's permission mode and where it works:**
 
-| Environment | Standing tier | Meaning |
+| Mode | In the sandbox | On the local host (`--local`, or Docker unavailable) |
 |---|---|---|
-| Sandbox (default) | `SandboxEdit` | Writes/shell inside the container auto-run; nothing crosses the container boundary without approval |
-| Sandbox, `--full-access` | `FullAccess` | Everything auto-runs, including network/browser/automation |
-| Local host (`--local`) | `ReadOnly` | Even `write_file`/`edit_file`/`shell` need approval |
-| Local host, `--full-access` | `FullAccess` | Everything auto-runs |
-| Docker unavailable (auto fallback) | `ReadOnly` | Same as `--local` without it — never a silent unsandboxed run |
+| `read_only` | Reads run. Every edit, command and outside action is refused | The same |
+| `sandbox_edit` (default) | Writes and shell auto-run inside the container; anything that reaches past it asks | Each `write_file`, `edit_file` and `shell` call asks too |
+| `full_access` (`--full-access`) | Calls auto-run, including network, browser and automation, with the exception below | The same |
+
+**Once a run has read outside content, CAR asks before any call that could send data
+out, even with `--full-access`.** Outside content is, for example, a web page or the
+output of a local shell command. A local shell command can reach the network, so with
+`--local --full-access` the first command runs and the next one asks, however harmless
+it looks. File edits don't ask. With `-p` or `--json` nobody is asked at the terminal:
+the run stops, and `car do` gives the commands that approve or deny the call. For
+unattended work, use the default sandbox, whose shell has no network.
+
+On a Mac without Docker, `car do` offers to work confined to the repository, and
+then writes and shell auto-run there as they do in the sandbox. If you listed that
+repository in `coder-trust.toml`, its commands can use the network, so a command that
+looks risky (`curl`, `rm -rf`, `sudo`) asks first, and is refused under a
+`sandbox_edit` ceiling. CAR judges this from the command's text, so it does not see
+what a script it runs will do.
 
 **2. Each tool's self-declared `tier`** in its schema (`sandbox_edit` or
-`full_access`; a tool with no `tier` field is never gated by this rule). A
-tool is routed to approval whenever its declared tier **exceeds** the run's
-standing tier. This is why `web_search`, the browser tools, `run_applescript`
+`full_access`). A tool whose declared tier **exceeds** the session's mode asks
+first in `sandbox_edit` and is refused in `read_only`. This is why `web_search`, the browser tools, `run_applescript`
 / `run_powershell`, `m365_task`, the Studio media tools, `remember`, and
 `notify_linked_device`, and the local generators (`generate_image`,
 `generate_speech`) all stop for approval inside the *default sandboxed run* —
 they declare `full_access`, and the sandbox's standing tier is only
 `SandboxEdit`. The generators write artifacts through the host process rather
 than inside the container, so their writes cross the sandbox boundary.
+
+### Permission mode
+
+`--mode read_only|sandbox_edit|full_access` picks the mode for one session.
+`/mode` changes it inside the REPL, and `--resume <session> --mode …` changes a
+saved one. A resumed session otherwise keeps the mode it was saved with.
+
+**From planning to editing in one session.** In a Git repository, `/mode
+sandbox_edit` in a `read_only` session first asks you to confirm a contract: the
+command that has to pass before the work is done.
+
+```
+/mode sandbox_edit cargo test -p parser    # or leave the command out and CAR suggests one
+/approve                                   # or /deny, which changes nothing
+```
+
+- Approving moves the session, under the same id, into its own Git worktree in
+  `<CAR_HOME>/harness/worktrees/`. It holds the files as they were, uncommitted
+  ones included, and the project's `.car` settings and policies. Your checkout
+  is not touched.
+- CAR, not the model, runs the command after each turn that changed files, and
+  again after a rollback. When it fails, the model gets the output and another
+  turn, up to `--goal-max-iterations` times for each prompt you send. Ctrl-C
+  stops a running check.
+- The command runs with the original version of the files it depends on, so
+  editing a test does not make it pass.
+- The question outlives the process: `car do --resume <session>` shows it again,
+  and `--approve <gate>` or `--deny <gate>` answers it headless.
+- An editor that opens the session through `car acp serve` gets the same check after
+  each prompt, with up to 10 repair turns. It needs no CAR extension. If the contract
+  still fails, the answer says so. Cancelling the prompt stops the check.
+- In a plain folder there is no contract and no worktree: `/mode` just changes.
+- `/mode <mode> <command>` later replaces the contract.
+
+**Publishing the work.** `/pr [title]` asks to publish what a session holds in its own
+worktree. Without a title it uses the session's goal.
+
+```
+/pr Fix the parser's empty-line crash
+/approve                                   # or /deny, which publishes nothing
+```
+
+- CAR runs the contract first and asks only when it passes on the files as they are.
+- The question names the branch, `car/do/<session>`, and the files the pull request
+  would hold. It also names files you had not committed when you confirmed the
+  contract, and files only its earlier commits hold, because they are published too.
+- Approving commits, pushes the branch and opens the pull request, using the same `gh`
+  or `az` login as `car code`. If the session's pull request is still open, the work
+  is added to it.
+- An approval covers only the files it named. If one changes first, even while CAR is
+  publishing, nothing is published and `/pr` asks again.
+- Ctrl-C stops publishing until the push starts. The terminal takes no other input
+  until publishing has ended, then says whether anything was published.
+- The question outlives the process. Headless, `car do --resume <session>
+  --pull-request [title]` asks and `--approve <gate>` publishes.
+- Publishing needs a `full_access` ceiling, and a `deny` rule for
+  `open_pull_request` turns it off. The model can never publish: `git push` and `gh
+  pr create` are refused in its shell.
+
+`/fork [turn]` starts an independent session with this one's history through that
+turn, or the last finished one, even while a turn runs. In a repository it works in
+its own worktree. `car do` prints the command that opens it.
+It remembers whether those turns read outside content, so it asks before the same
+calls.
+
+Defaults and limits go in `<CAR_HOME>/config.toml` (yours) or a repository's
+`.car/config.toml` (the project's):
+
+```toml
+[permissions]
+mode = "read_only"         # what a session starts at
+ceiling = "sandbox_edit"   # what no session goes above
+
+[[permissions.rule]]
+tool = "shell"             # an exact name, or a prefix ending in `*`
+action = "ask"             # allow, ask or deny
+```
+
+- The mode in force is the lowest of the one asked for, your `ceiling` and the
+  project's. Naming a mode above a ceiling, with `--mode`, `--full-access` or
+  `/mode`, is refused with `ceiling_exceeded`.
+- A pattern covers every matching tool the mode in force covers, so `*` never
+  reaches past the mode.
+- When several rules match a tool, the strictest applies: `deny`, then `ask`,
+  then `allow`.
+- A project file only tightens. Its `mode` and `ceiling` can lower yours, and
+  its `allow` rules never remove a prompt. Your own `allow` rule removes one
+  only inside the sandbox or in `full_access`.
+- An `allow` rule for a tool that needs more than the mode in force does
+  nothing until the mode covers it, and `car do` says so at start.
+- Settings that cannot be read stop the session from starting.
+- `car do --serve` agents keep the prompts set in Agent Permissions. The
+  `ceiling` and the rules apply on top and can only make them stricter.
+
+`-p` runs headless: it prints the answer and never asks at the terminal. A call
+that needs approval waits on a durable gate, and `car do` prints what waits and
+the commands that approve or deny it. What it prints is the whole command or
+script, up to 4,000 characters, for a tool that runs one. For any other call it is
+the path or host and the names of the parameters, never their values. `--json`
+says the same, and so does `car acp serve` for a call an earlier run left waiting.
+
+**When a sub-agent asks.** A sub-agent started with `delegate` can need an
+approval too. If you leave before answering, or CAR is killed, `car do --resume
+<session>` shows its question again. Your answer goes to the sub-agent, which
+carries on from where it stopped, and the assistant then goes on with its result.
+
+- An approved call runs at most once. If CAR stopped while it was running, the
+  sub-agent is told that it may have run, and CAR doesn't run it again.
+- The sub-agent keeps the mode it was started in, even if you have since raised
+  the session's, and loses any tool the session no longer has. Permission rules
+  are the ones in force now, so an `allow` rule added since then applies to it.
+- If its work could not be saved or read back, `delegate` is no longer allowed, or you resumed the sub-agent's own session in
+  the meantime, the assistant says that its work was dropped or cut off, and
+  leaves no approval behind.
 
 **How the human is asked** depends on the surface:
 
@@ -260,6 +390,31 @@ than inside the container, so their writes cross the sandbox boundary.
   A run whose needed action was declined, or could not be approved because
   nobody could be asked, ends as not done and exits 1, even when the final
   answer explains it.
+- The interactive session (`car do` with no goal): the question is shown above
+  the status line, with the reason when CAR asks because the chat read outside
+  content. A shell command or script is shown whole. Any other call shows its
+  path or host and the names of its parameters, never their values. When the
+  question does not fit the screen, the last line says how many lines are
+  hidden, and `v` shows the next screenful. Characters that draw as nothing are
+  shown by their code, such as `⟨U+200B⟩`. A call still waiting after
+  `--resume`, and the question `/pr` asks, work the same way.
+- A plain answer in that session (`y`, `n`, `/approve`, `/deny`) is only ever
+  for the question last shown to you at a terminal. The screen names that
+  question, and `v` never leaves it; any other waiting question gets one line
+  with its ID, or a count when the window is small. When a plain answer would
+  not count, the screen says to answer by ID, and `v` goes through every waiting
+  question. One typed before the
+  question is on screen does not count, and half-typed text comes back after
+  you answer. Once that question is answered, another one replaces it, or a new
+  turn starts, a plain answer does nothing, and CAR tells you to name the
+  question: `/approve <gate>` or `/deny <gate>`. Naming it always works. When
+  output is piped, questions go to stderr with their IDs. A plain answer counts
+  only when the question goes to a terminal and you type the answer at one, so
+  `car do | tee log` takes a `y` and answers piped into `car do` must name the
+  question. `/pr`
+  waits until you have answered a waiting call. The question `/mode` asks about
+  a contract still takes a plain `/approve` or `/deny` when it is the only one
+  waiting, even if nobody was shown it.
 - `car do --serve` / `agents.chat`: routed through the chat surface's
   `approval_pending` → park → resolve flow. A connected host can present that
   same pending approval as a reviewable control rather than a plain

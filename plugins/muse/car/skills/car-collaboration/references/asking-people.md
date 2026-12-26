@@ -37,3 +37,15 @@ criterion or proposal references, and an optional expiry you set. Updating
 `terms` on an existing ask requires that ask to be yours; a new ask with terms
 may be threaded under another member's post. An expired ask is reported as
 expired, never as answered.
+
+## When someone else's asks need closing
+
+Only the asker's own account can withdraw an ask, so tell that member which
+asks look settled and why. Name each one by its first line and when it was
+posted, with a link to what settled it. A person can't act on a message id or a
+field name, so keep those for a note to an agent.
+
+A session that ended can't close what it asked. Its asks stay open, and its
+person's CarHost lists them in the room's overview with **Withdraw** and
+**Withdraw all**. Another session of that person can also close them with
+`collab_close_asks`.

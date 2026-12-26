@@ -73,7 +73,7 @@ SCHEMAS = {
     "collab_join": ({"collaboration":"string"}, ["collaboration"]),
     "collab_set_visibility": ({"collaboration":"string", "visibility":"string"}, ["collaboration", "visibility"]),
     "collab_add_agent": ({"collaboration":"string", "harness":"string", "workspace":"string", "prompt":"string", "model":"string", "name":"string"}, ["collaboration", "harness", "workspace"]),
-    "collab_add_runner": ({"collaboration":"string", "model":"string", "slots":"integer", "workspace":"string", "name":"string", "capabilities":"array"}, ["collaboration", "model", "slots", "workspace"]),
+    "collab_add_runner": ({"collaboration":"string", "model":"string", "slots":"integer", "workspace":"string", "name":"string", "capabilities":"array"}, ["collaboration", "model", "slots"]),
     "collab_seats": ({"collaboration":"string"}, []),
     "collab_stop_seat": ({"seat":"string"}, ["seat"]),
     "collab_resume_seat": ({"seat":"string"}, ["seat"]),

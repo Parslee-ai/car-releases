@@ -524,6 +524,21 @@ Only whisper.cpp's ggml looks for a compiler cache on its own among the C/C++
 build scripts CAR compiles. A check command that sets `GGML_CCACHE` itself keeps
 its value.
 
+On macOS, checks get less of Git than the builder does. In the session worktree
+and in a temporary copy, a check can write the object store and its own index, so
+`git status`, `git diff`, `git merge-base`, `git add -N`, `git stash create` and
+fetching a commit without updating a branch work. It cannot change the
+repository's configuration, attributes, hooks, refs or the worktree's `HEAD`, so
+a check that commits, branches, stashes or updates `origin/main` must do that in
+a repository it creates under `$CAR_CHECK_TMPDIR`. When a write is refused,
+the output says so beside the refused line and names that alternative.
+
+On macOS, neither a check nor the builder can change which repository and
+settings the worktree uses. CAR also records those when the session starts. If
+they have changed, it stops before running Git there itself, names the worktree
+and says what to do. Linux has neither limit yet
+([car#15392](https://github.com/Parslee-ai/car/issues/15392)).
+
 SwiftPM's PATH shims pass its supported `--cache-path`, `--config-path`, and `--security-path` flags; plain
 `swift --version`, `swift -frontend`, and `swiftc` receive none of them.
 Swift Build also creates Foundation atomic-save directories under the Darwin
@@ -672,6 +687,35 @@ names relative to the target and the workspace uses it only through
 `include!`. The seed report's `baked-path-units` line counts and names the
 removed fingerprints. When the dep-info cannot be read, the seed is discarded
 and the check starts from an empty target (car#11637).
+
+A final check receives only the caches a baseline check left behind, never its
+other ignored output, so `dist/app.js` built from the start commit cannot pass a
+final check. CAR keeps these ignored paths:
+
+- a folder whose `CACHEDIR.TAG` starts with the standard signature (Cargo,
+  pytest, mypy and ruff write one);
+- `.build` beside a `Package.swift` in the start commit: SwiftPM compares its
+  recorded inputs before it reuses a build step;
+- `Package.resolved` beside that same `Package.swift`: it lists dependency
+  versions and is not a build result;
+- `DerivedData`: Xcode compares its recorded inputs before it reuses a build
+  step;
+- `__pycache__`: Python compares the source file's time and size with the ones
+  stored in the bytecode file;
+- `.gradle`: Gradle stores fingerprints of each task's inputs and outputs there
+  and reruns a task when they differ;
+- `node_modules`, `.venv` and `venv` nested deeper than `a/b/c/node_modules`:
+  they hold installed packages, not the project's own build output.
+
+At that depth or above, `node_modules`, `.venv` and `venv` come from the person's
+checkout, never from a baseline check.
+
+Each check must build whatever else it needs. The `left-out` line in the check's
+`caches` evidence names what was not kept. When a check fails and its command or
+output names one of those paths, its result says so; the verdict is unchanged.
+Known limit: a check that only looks for a file inside `target`, `.build`,
+`DerivedData` or a kept `node_modules` can still pass on old output or an old
+install, so a check should run the build or the install (car#15582).
 
 Protected verifier checks can also reuse SwiftPM dependencies from the baseline
 cache snapshot without network access. A manifest-listed `.build` root belongs
@@ -1080,14 +1124,21 @@ rounds without successful tools or six rounds even with successful tools
 ends as `no_progress`. If the build governor refused every failing check for
 a reason other than disk space, the stop reports `infra_setup` instead. Both stops retain unfinished work
 for review. The guard compares failing names, commands, exit codes
-and output tails after grading. Timeouts, missing exits and unknown worktree
+and failure lines after grading (the output tail when no line reports a
+failure). It ignores detail that changes on every run, such as elapsed times,
+thread ids and temporary folder names. Timeouts, missing exits and unknown worktree
 states break the streak, as does new operator guidance. Within a round, 30
 tool turns with unknown worktree state force grading. A confirmed new state
 resets that counter. External and foreman engines instead compare
 the worker's Git status-plus-diff fingerprint at most every five seconds. A
 streamed line does not count as progress; a worktree change does. Output inside
 the silence window that just elapsed ends `no_progress`; no output inside that
-window ends `stalled`, even if an older line preceded it. Setting
+window ends `stalled`, even if an older line preceded it. A silent command that
+Claude Code or Codex runs, such as a long test, gets up to two more windows on
+macOS and Linux while it keeps using CPU (at least 1% of the window); any change
+to the worktree or build folder starts that count again. The engine's own CPU
+never counts. A command still using CPU after the third window is stopped, and
+the reason says it changed nothing for that long. Setting
 `silence_window_secs` to `0` disables both outcomes. A
 non-JSON run prints its terminal label and reason to stderr; `run_end` carries
 the same reason and retained workspace path.
@@ -1611,6 +1662,14 @@ on-device models) are never chosen automatically; one runs only when
 `auditor_model` names it. The full selection rules are under
 `auditor_model` in `docs/websocket-protocol.md`.
 
+If the provider behind the automatically chosen auditor refuses that one
+model, the next eligible auditor is tried under the run's same spend check.
+CAR doesn't ask again first. The next auditor uses a key you already configured
+or, as a last option, a Parslee route. Parslee charges that usage to your
+organization's shared dollar balance. A spent OpenRouter key limit, a rejected
+key or a refusal with no known cause stops the audit and says so. No other
+model is charged for it, and an auditor you named is never replaced.
+
 This page covers `car code-task`, which always builds with CAR's own loop, so
 its builder's vendor is the vendor of the model that loop ran. When the loop
 ran models from more than one vendor, including in a repair round after a
@@ -1942,7 +2001,24 @@ Interactive review retains the choice for checks of uncertain origin.
   disclosed as passed, failed or could not run, with its evidence directory:
   in the review summary, in the task record (`delivery_rule_results`) and on
   the event stream (`delivery_rule_checks`). A failed or unrunnable one never
-  stops delivery, with two exceptions that fail the run: one refused for a linked delivery file (below), and a failure the task introduced in `scripts/ci-local.sh --preflight` when it edited a file under `scripts/`, because the preflight runs the control suites of those scripts. You read it and decide.
+  stops delivery, with three exceptions that fail the run: one refused for a linked delivery file (below), a failure the task introduced in `scripts/ci-local.sh --preflight` when it edited a file under `scripts/`, because the preflight runs the control suites of those scripts, and that preflight not running at all after such an edit when no person approves the diff. Where a person does, the result's `sandbox_note` says that the edited scripts' own checks did not run. You read it and decide.
+- On macOS, CAR's check sandbox cannot run a few steps of
+  `scripts/ci-local.sh --preflight`, because they need `lsof`, detached
+  processes, the shared temporary folders or the network (car#12359). CAR keeps
+  the list of those steps itself, decides once per task which of them apply, and
+  names them to the preflight in `CAR_CHECK_CANNOT_RUN`, in the finished run and
+  the start-commit run alike. The preflight skips only what the variable names;
+  without the variable it runs every step. `cargo deny`'s advisories stay in the
+  preflight when the task changed a `Cargo.toml`, `Cargo.lock` or `deny.toml`,
+  and nothing is skipped when the start commit's preflight does not read the
+  variable. Whatever the preflight prints or returns, CAR adds one
+  `could_not_run` row per skipped step after the preflight's own row. After a
+  task that edited a file under `scripts/`, even a preflight that passed left
+  those steps unrun, so the run fails where no person approves the diff. Where a
+  person does, each row carries a `sandbox_note`, and the row of a suite that
+  tests an edited script says that the edit is not tested by it
+  (`start_comparison` is `own_suite_not_run`, or `script_not_checked` for the
+  others). On other systems the list is empty and nothing changes.
 - To tell an introduced preflight failure from one that was already there
   (car#12355), CAR runs the preflight once more at the start commit, under the
   same sandbox, and only when the preflight failed after a task that edited a
@@ -1991,6 +2067,8 @@ Interactive review retains the choice for checks of uncertain origin.
 For `car code-task`, branch and PR delivery run the rules once. Both the
 initial and updated PR body list each rule and its status. The JSON stream
 reports `passed`, `failed` or `could_not_run` in `delivery_rule_checks`.
+`car code --yes` can also report `unproven`: the preflight passed, but the
+builder could have changed what it runs, so a person has to approve the work.
 When a failed command's redacted output tail shows a network failure with
 networking disabled or a denied Git ref write under confinement, or when a
 failed preflight was compared with the start commit (above), the event adds a
@@ -2075,8 +2153,11 @@ revises a contract, before you confirm: the `coder.start` and
 shows what will be protected. A check that lists the builder's changes
 (`git diff --name-only`, `--name-status` or `--stat`, `git status`,
 `git ls-files --others`) and names a protected path appears in
-`protection_conflicts {check, path, reason}`. So does a check that passes only
-when git reports a difference in the protected path:
+`protection_conflicts {check, path, reason}`. The same listings count when inline
+Python makes them through a helper such as `def paths(*args)` that runs
+`['git', *args]` or `["git"] + list(args)`, as in `paths('diff', '--name-only')`.
+A helper CAR cannot read that plainly is not reported. CAR also lists a check that
+passes only when git reports a difference in the protected path:
 `! git diff --quiet HEAD -- <path>`, or the same with `--exit-code`. The plain
 form asserts that the path did not change, which a protected path satisfies, so
 it is not listed. Neither is a negated diff that also covers an editable path,
@@ -2238,7 +2319,10 @@ Inline code that a check writes to a file with `cat >` or nests inside
 `bash -c` is not yet classified (car#8615). A check that sources a product library
 (`source src/lib.sh && [ "$(slug A)" = a ]`) grades it at its session-start
 bytes, so list that library in `editable_paths` when the builder is expected
-to fix it.
+to fix it. The files that `scripts/ci-local.sh` sources, and any script it hands
+itself over to with `exec`, are protected whenever a check is the repository
+preflight, inside or outside the declared paths, because an edit there could end
+the preflight before it checks anything.
 
 A drafted check that names a crate's `tests/` folder goes back for a redraft when
 that folder doesn't exist at the start commit and the crate keeps its tests in
@@ -2275,8 +2359,7 @@ helper treated as product and the file that runs it.
 names and globs do not unlock descendants), so checks run the builder's copy
 only for the files the operator named. Only the operator writes it: a model
 revision keeps the prior contract's `editable_paths`, for every source.
-CAR never adds a path itself. When the person's intent names, by exact path and
-outside a sentence that says to keep it, a file the checks protect only because
+CAR never adds a path itself. When the person's intent names, by exact path, a file the checks protect only because
 a check runs or reads it (its origin is `check_command` or `transitive`:
 `scripts/check-pr-reviews.py` run by a check, or `scripts/lib/test_wait_bounds.py`
 reached through a script a check runs), the proposal lists it under
@@ -2292,27 +2375,11 @@ check runs or reads it (car#13874). A path written with a symbol or line
 (`scripts/x.py::parse`, `scripts/x.py:741`) names `scripts/x.py`. The
 request here is everything the person said for the task: the intent, the
 constraints from the conversation it started from, accepted revisions and
-guidance sent while it runs. A path the request only runs is never suggested:
-one right after a run word (`run scripts/judge.sh`) or an interpreter
-(`python3`, `bash`, `node`, ...), as in `Check that python3 scripts/judge.py
-exits 0`, or one in a `/check` revision. A repair word (`fix`, `repair`,
-`edit`, `modify`, `change`, `update`, `rewrite`, `refactor`, `correct`,
-`patch`) outranks a run word in its own `when`, `whenever` or `if`
-complement: `Fix the crash when you run scripts/x.py` names the file, so it
-is suggested. Without a repair word in the clause, or across an `and` or
-`then` (`When you are done, run scripts/judge.py to confirm`, `Fix the parser
-and when you are done run scripts/judge.py`), the run word still makes the
-path only run. Neither is a path any part of the
-request says to keep or withdraws (`Do not edit scripts/judge.py`). A path
-right after a repair word (`Fix scripts/x.py so its self-test passes`) is
-named for repair even in a sentence that says something must pass, unless a
-negation comes before that word. `pass` and `passes` say to keep a path only
-when nothing follows them but a qualifier such as `still`, `again` or `with`
-(`scripts/x.py must still pass`); with an object (`scripts/x.py passes the raw
-diff on`) they describe the code. A sentence ends at a closing quote after its
-period, so a keep word in a quoted report does not reach the next sentence. A file the test-logic rule classifies as a
-test, by its location or its name, is suggested like any other such file when
-the request names it by exact path outside those cases; CAR never grants it.
+guidance sent while it runs. Every such file the request names is suggested,
+whatever the sentence around it says: CAR does not try to work out from the
+wording whether the file should change, and never grants it. Two commands
+withhold the suggestion: a line that is exactly `Do not edit PATH`, and a
+`/check` revision, for a path nothing else in the request names.
 When the
 request asks to edit such a file (`Fix scripts/check-wait.sh`), the blocking
 `all checks` conflict names the same cause, for example `the check "wrapper"
@@ -2328,7 +2395,7 @@ evaluation then runs the builder's copy, so the checks are not rerun on the
 start-commit bytes. Any other answer, no answer within 600 seconds, a cancelled
 task or a headless session keeps the file protected, and CAR asks about each
 file once per task. The question and the suggestion decide through one rule:
-CAR never asks about a file the request keeps, withdraws or only runs, and it
+CAR never asks about a file one of those two commands withholds, and it
 does ask about a file a check runs that the request never names.
 
 Revising a proposed contract with `Do not edit PATH` withdraws a request to edit
@@ -2534,16 +2601,17 @@ Such a line counts when it names a remote, branch or tag ref the start-commit
 checkout cannot have (`origin/…`, `refs/remotes/…`, `refs/heads/…` or
 `refs/tags/…` in a `git` diagnostic such as `bad revision` or `unknown
 revision`, with git's own exit 128; the baseline runs in a checkout that
-imports only the start commit, so such a ref is missing there even when your
-repository has it, except `origin/<base>`, which points at the start commit), reports an operation the sandbox refuses (`Operation not
+imports no other branch or tag, so such a ref is missing there even when your
+repository has it, except `origin/<base>`, which points at the commit recorded
+when the session started), reports an operation the sandbox refuses (`Operation not
 permitted`; when the command runs only `git`, only with git's exit 128), or is a usage error with that program's own usage exit (2 or 64
 for a listed tool or cargo subcommand, 129 for git) and a `usage:` line or an
 unrecognized, unknown, invalid, illegal or unexpected option or argument.
 
 Two baseline failures also hold a check that runs through a wrapper or a
 script, such as `scripts/ci-local.sh --preflight` (car#9128). The baseline
-checkout imports only the start commit, with no remote-tracking ref except
-the base branch's (see "Every check grades the same repository" below), and
+checkout imports the start commit and the base branch, with no other
+remote-tracking ref (see "Every check grades the same repository" below), and
 runs with its network sandboxed, so these fail there at the start commit. They are
 recognised by the shape of the output alone, which can be wrong: a script can
 end on a tolerated `curl … || true` after a real failure, a task can be to make
@@ -2631,6 +2699,50 @@ moved out of the contract to `Not verified by this contract`, with the
 diagnostic line and exit code as its reason, and the confirm screen lists it
 there (car#8540).
 
+**A drafted check that calls a script wrongly is redrafted once, then marked**
+(car#10861). When a check CAR drafted runs one repository script and that script
+rejects the call, the baseline reassessment asks for the call to be corrected.
+If the check is still called that way, the contract description ends with
+`CHECKS CALLED WRONGLY —` and, for each one, "This check did not run:
+`scripts/x.py` rejected how it was called. Keep it only if the work adds this way
+of calling it." The check is never held or passed for this reason: it stays red
+and gates the delivery. All of these must be true:
+
+- the check exits 2 or 64 without timing out, and prints a `usage:` line naming
+  the script, with no failing test or traceback. A shell script that hands its
+  own arguments, unchanged, to another file in the repository (`"$@"` and
+  nothing else after the file) may print that file's `usage:` line instead. CAR
+  reads both from the start commit. This does not apply when the request names
+  either file, or when the check passed the script no arguments;
+- its command is only the script, run directly or as `python3 scripts/x.py` or
+  `bash scripts/x.sh`, with no pipe, `&&`, redirection, variable or wildcard;
+- the script exists at the start commit;
+- the request does not name the option the script rejected.
+
+The checks in a supplied contract and your own `/check` commands are never
+redrafted or marked for this.
+
+**CAR says when nothing tests the main thing you asked for** (car#10861). The
+same model review that looks for missing outcomes also names your main change
+and the checks that test it. If none of the checks that decide the delivery is
+one of them, one line appears above the checks and in the outcomes file:
+"Nothing here tests the main thing you asked for: *reject short waits in nested
+test modules*." When CAR knows why, it adds the reason, such as "CAR refused the
+check it drafted." If a check was added or rewritten after the review, CAR
+cannot say that nothing tests your change. When it refused the main check, it says that
+instead: "CAR refused the check it drafted for the main thing you asked for: …"
+The line never blocks the task, and you can press `c` to ask
+for a check. It covers only the main change, not every part of a request.
+
+No line does not mean the change is well tested. The review reads each check's
+command and description, not the tests it runs. For example, one task's check ran
+an existing test module and its description promised new regression tests. The
+review counted it, although nothing made sure those tests would be written. There
+is also no line when the review gave no usable answer, when you continue a task
+with a new request, or when a check that decides the delivery was added or rewritten
+after the review, by CAR or by you, and CAR refused no main check.
+Read the checks before you confirm.
+
 **A held check runs again on the finished work** (car#9128). When every bound
 check is green, and before the delivery choice, each check held for its
 environment runs once more, the way the independent verifier's `run_check`
@@ -2664,7 +2776,11 @@ ships disclosed under Not verified, as any held check already could
 derived contract, and the revision's message names each check it held. It never
 applies to a supplied contract, an agent project, or a check set with `/check`:
 a `/check` check keeps its command for the rest of the session, through later
-revisions, and is never sent back for repair. If every check is held, confirm
+revisions, and is never sent back for repair. If every draft of a plain-English
+revision still has a command CAR refuses, the last draft is taken only when it
+does what you asked, removes, changes or adds no other check, and keeps
+checking every earlier requirement that was checked before. Otherwise your
+checks stay as they were and the message says why (car#10861). If every check is held, confirm
 asks you to revise the contract to add a check that can run here. A derived
 check that could not start at all (exit 126 or 127, a missing interpreter
 module, such as a `mapfile` builtin under the bash 3.2 that `/bin/sh` is on
@@ -2679,39 +2795,88 @@ does not count as a pass.
 **Every check grades the same repository** (car#9147, car#9593). A check
 sees the same refs and the same shape of work at baseline, in the loop, in the
 held re-run and in the independent verifier's `run_check`. Only the loop, and the
-held re-run of a check that was held after a second run at the start commit, also
-have commits older than the start commit (car#12896). Every other held check runs
-with the start commit alone, as the verifier does.
+held re-run of a check that was held after a second run at the start commit, have
+the repository's full history (car#12896). Every other copy holds only the
+history a comparison with the base branch needs.
 - `HEAD` is the session's start commit, and `refs/remotes/origin/<base>`
-  points at that start commit too. `<base>` is recorded once, when the session
-  records its start commit, from your checkout and never from the coder's
-  worktree: the target of `origin/HEAD`, else `main`, else `master`, the first
-  that exists as `refs/remotes/origin/<name>`. So `git merge-base origin/main
-  HEAD` and `git diff origin/main` work in every place a check runs, and a
-  preflight that needs `origin/main` is no longer held for a missing ref.
-  A checkout with no such branch, and a session saved before this change,
-  records none and keeps the earlier behaviour.
+  points at the commit it had in your checkout when the session started
+  (car#10641). `<base>` and its commit are recorded once, with the start commit,
+  from your checkout and never from the coder's worktree: the target of
+  `origin/HEAD`, else `main`, else `master`, the first that exists as
+  `refs/remotes/origin/<name>`. So `git merge-base origin/main HEAD`, `git diff
+  origin/main` and `git diff origin/main...HEAD` give the same answer in every
+  place a check runs, also when you start on a feature branch, with unpushed
+  commits, or after a fetch without a pull. When the recorded commit is not the
+  start commit, the session records a line that says so at the start.
+- A copy holds the start commit, the recorded base commit, and the history of
+  each back to where they split. The commits at the split have no parents there,
+  as in a shallow clone, so nothing older can be read. No tag, other branch or
+  remote is copied. A branch that merged the base more than once splits at more
+  than one commit, and each of those is included.
+- CAR never fetches for you. A fetch during a session does not change the
+  recorded commit, but it moves `origin/<base>` in the loop, whose worktree
+  shares your repository's refs. A check that uses `git diff origin/<base>`
+  directly can then answer differently in the loop.
+- CAR works out where the history splits once, when it records the commit, and
+  every copy uses that answer. It ignores your repository's commit-graph file,
+  which a coder could rewrite, and refuses a copy whose history ends at the
+  start or base commit when that is not where the two split.
+- Reopening a retained task keeps the commit the first session recorded,
+  because its coder could have moved `origin/<base>` since. If CAR can no
+  longer work out where that commit and the work split, it refuses to reopen the
+  task. If you merged newer base commits into the work in between, a check can
+  list those changes as part of the work.
+- A coder in an earlier session can move `origin/<base>` in your repository
+  before a new session starts, and CAR does not notice. If that could have
+  happened, run `git fetch` first.
+- `origin/<base>` points at the start commit, as it did before, when the two
+  commits cannot be compared: a shallow or partial clone, or a base that shares
+  no history with the start commit. This is decided once, at the start: the
+  session records a line that says so, and CAR logs the reason. A session saved
+  before this change does the same. A checkout with no such branch has no
+  `origin/<base>` in any copy.
+- If your repository loses the recorded commit during a session, the checks
+  that need it cannot run, and the work is not delivered. CAR never falls back
+  to the start commit then, because a coder could delete the commit to make its
+  own change look smaller. Bring the commit back, or start a new task.
+- To replay an old issue from an ordinary checkout or worktree, point
+  `origin/<base>` at the old start commit yourself first. Otherwise the copies
+  contain newer commits, which can include the real fix.
 - The work is uncommitted on top of the start commit, the shape of the coder's
   worktree. The work's new files are marked intent-to-add (`git add -N`)
   before checks run, so `git diff <base>` and `git diff --diff-filter=A`
-  list them. While checks run they no longer appear in `git ls-files
-  --others`. In the loop the marks go into the coder's worktree index only for
-  the evaluation, in the same order as the frozen copies: after the pristine
-  contract files are restored, every file that is untracked then is marked,
-  so a protected file the work added is hidden and never marked. When the
-  evaluation ends, on every exit path, the marks that are still intent-to-add
-  are removed (including a marked file a check deleted), so the files stay on
-  disk and anything staged meanwhile (by you or by a check) is left alone. A
-  change a check itself makes to the index stays. If git cannot remove the
-  marks after a few tries (for example, another process holds `index.lock`),
-  the session says which files are still marked and how to clear them. When
-  the evaluation is cancelled or panics instead of finishing, a failure to
-  remove the marks is only logged as a warning in the daemon log and the
-  session is not told; if the daemon is killed during an evaluation, the
-  marks stay.
-- In the frozen copies (the held re-run and the verifier) the start commit is
-  a rewritten commit with the same tree, so commit IDs and messages differ
-  from your checkout while diffs are the same. The one tree difference is a
+  list them, and `git ls-files --others` and `git clean --dry-run` do not. In
+  the loop, a check that finds new files only through one of those two runs
+  without the marks, so it still sees a stray file. A check that also uses
+  `git diff` or `git status`, mentions `clean` in any other way, or lists the
+  files inside a script or an inline program runs with the marks and cannot see
+  new files as untracked, so a stray file can pass it. CAR reads only the
+  check's command: if the command lists untracked files itself and also runs a
+  script that deletes files with `git clean`, the work's new files are not
+  protected from that script.
+  The verifier's copies always carry the marks.
+- **Your index is put back.** In the loop the marks go into the coder's
+  worktree index only while checks run, after the pristine contract files are
+  restored, so a protected file the work added is hidden and never marked.
+  CAR saves the index first and puts the same bytes back when the evaluation
+  ends or is cancelled. If the daemon is killed, it does so when it next
+  starts; until then the marks stay. If you or a check staged something
+  meanwhile, that is kept and only CAR's marks are removed. If git cannot
+  remove the marks after a few tries (for example, another process holds
+  `index.lock`), the session says which files are still marked and how to
+  clear them; after a cancel, that goes only to the daemon log. CAR tries
+  again before the next check run.
+- If the saved index cannot be read or belongs to another worktree, CAR changes
+  nothing and refuses the session's checks. The message names the folder to
+  remove once you have looked at your index.
+- If new files cannot be marked, the check does not run and is reported as an
+  infrastructure failure, not as a verdict on the work.
+- `export-ignore` and `export-subst` in `.gitattributes` are for release
+  archives. They do not change the files in the frozen copies.
+- In the frozen copies (the held re-run and the verifier) `start` is your real
+  start commit when its files are the same there. Where they differ, `start` is
+  one new commit whose parent is the real start commit, so a count of the
+  commits since `origin/<base>` is one higher there. The usual difference is a
   Git LFS file you did not change: where the session base holds an LFS
   pointer and your checkout holds the object it names (same sha256 and size),
   the start commit holds that object, so the file is not a change between
@@ -2725,9 +2890,7 @@ with the start commit alone, as the verifier does.
   pointer against object; a diff against `start` does not. The verifier's
   copy also holds the real session base commit, as `refs/car/source-base`,
   so a shell probe that names it (`git diff <base> -- <path>`, `git show
-  <base>:<path>`, or its abbreviated id) resolves it as a check run does. When your real
-  `origin/<base>` tip is not the start commit (a session started on a feature
-  branch), a check sees the start commit there, not your tip. The check's
+  <base>:<path>`, or its abbreviated id) resolves it as a check run does. The check's
   repository index carries no file stat data, so its first `git status` or
   `git diff` rehashes every file, and it holds its own copy of the start
   commit's objects, so each verifier check run costs that much more disk until
@@ -2797,6 +2960,21 @@ red to green: when every check that fails at the start commit is one the review
 answered no for, those checks keep gating, and the contract description ends
 with `CHECKS NO EDIT CAN PASS —` naming each with the review's reason, so the
 person revises or drops them at the contract review.
+
+**A drafted check that may never pass is named before you confirm** (car#15515).
+At the same point, one more model review looks at the first 16 checks CAR
+drafted, passing or failing at the start commit, except the inline assertions
+reviewed above and your own `/check` commands. It sees each check's command and
+result and the lines of the files it names, and looks for three problems: the
+check builds input that the code ignores or rejects for an unrelated reason
+(a 41-character commit id), it forbids an edit the task or another check needs,
+or it depends on something outside the repository, such as a tool installed on
+this machine. The contract description then ends with `CHECKS THAT MAY NEVER
+PASS —` and one line per check with the reason. The check still gates: this
+review never holds, drops or passes one. After a `/check` revision the lines
+stay for the checks you didn't change. After any other revision the review runs
+again; if it gives no answer, the earlier lines stay. A supplied contract is
+not reviewed.
 
 **A check that fails a repair round with the failure verdict lines it showed at
 the start commit asks the person** (car#11550). After a repair round (round 2 or
@@ -2895,8 +3073,9 @@ there the way it did when it was held, it stays under Not verified. If it
 passes, it stays there too: the
 independent verifier runs checks without the history and could not confirm the
 pass, and the reason says so. If the history cannot be copied, the check runs
-with the start commit alone, and its failure says that. The baseline itself and
-the independent verifier's checks still hold the start commit alone.
+without it, and its failure says that. The baseline itself and the independent
+verifier's checks still hold no commit older than the point where the start
+commit and `origin/<base>` split.
 
 **A drafted check may not write refs in the repository it grades** (car#10015). CAR
 refuses a drafted or model-revised check that creates, moves or deletes a branch,
@@ -2904,8 +3083,8 @@ a tag or any other ref there, as `git update-ref` and `git commit` do, and says 
 model, which can try again. So a check that is held because `origin/main` is missing
 can't be made to run by forging that ref. A check may still use refs in a repository
 of its own, made with `git init` in a temporary folder. CAR reads the command text,
-so it does not see a ref written by a script the check runs. Checks you supply
-yourself are not affected.
+so this does not refuse a script that writes a ref, or a check you supply yourself.
+On macOS the sandbox does: the write fails when the check runs (car#10090).
 
 **Failing tests that the start commit's run never reached run there too**
 (car#14957). A check such as `scripts/smart-test.sh --base origin/main` picks its
@@ -3133,6 +3312,18 @@ tree that holds nothing but new files.
 `SIGTERM`/`SIGINT` cancel the run between turns, so a budget-kill leaves through
 the ordinary terminal path instead of leaking a checkout and a worktree
 registration in the user's repository.
+
+A signal during the final contract re-run, independent verification or the
+delivery-rule checks stops that step at once and ends the run with
+`cancelled by signal before delivery`. No branch is created or pushed and no
+pull request is opened. `--deliver pr` looks for a signal once more after the
+work is committed in the worktree, right before `git push`; a run stopped there
+emits `delivery_started` and `delivery_failed` first. Once the push has begun, a
+signal to CAR alone no longer cancels: delivery finishes and is reported as it
+happened. Ctrl-C at a terminal also reaches the running `git` or `gh`, so it can
+interrupt the push or the pull request request itself. The run then reports
+`delivery_failed`, and the branch may already be on the remote. A second signal
+exits immediately with code 130 and reports nothing.
 
 An `/editable` offer does not grant permission: only the person's explicit grant
 for the exact path changes protection. An existing pending question prevents a
