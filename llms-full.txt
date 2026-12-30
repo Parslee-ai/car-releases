@@ -47880,8 +47880,9 @@ as native binaries.
 - **Homebrew**: **not supported.** Removed in May 2026 (`bec680d90`) when the
   signed `.pkg` + Sparkle became the macOS path; the tap
   `Parslee-ai/homebrew-car` is gone. Use the install script or a tarball below.
-- **Scoop and winget** (Windows): **paused**, like the installer above. Please don't
-  install or upgrade CAR through them for now.
+- **Scoop and winget** (Windows): **paused**, like the installer above. Scoop is back on
+  0.83.0. winget still lists 0.84.0 until Microsoft removes it; its download no longer
+  works. Please don't install or upgrade CAR through either for now.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,
@@ -47897,7 +47898,8 @@ curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-linux-x64-gnu.tar.gz | tar -xz
 ```
 
-The Windows zip is paused too: it contains the flagged program.
+The Windows zip is paused too. The 0.84.0 zip and `CAR-setup-x64.exe` contained the flagged
+program, so we removed both from that release.
 
 Each tarball / zip also contains the Node.js native module
 (`car-runtime.<platform>.node`) for users who prefer not to use npm.
@@ -47905,7 +47907,11 @@ Each tarball / zip also contains the Node.js native module
 ## Release-asset naming contract
 
 Stable, version-independent — `…/releases/latest/download/<name>` always resolves
-to the newest:
+to the newest.
+
+**Except on Windows while the pause lasts:** `CAR-setup-x64.exe` and
+`car-win32-x64-msvc.zip` are missing from the latest release, so their links return
+"not found".
 
 | Asset | Contents |
 |-------|----------|

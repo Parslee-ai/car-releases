@@ -632,7 +632,7 @@ Full reference: `docs/websocket-protocol.md`.
 | Python | `pip install car-runtime` (import `car_runtime`) | does **not** bundle `car-server` (start the daemon via npm, the tarball, or CAR Host.app); **Linux arm64 has no wheel** — use the tarball; **Intel Macs have no wheel at all** |
 | Rust | add `car-*` crates | starter set above |
 | macOS GUI | `CAR-darwin-arm64.pkg` | installs `CAR Host.app` to `/Applications` + `car` CLI to `/usr/local/bin`; **Homebrew path removed in v0.16.0** |
-| CLI archives | `car-darwin-arm64.tar.gz` / `car-linux-x64-gnu.tar.gz` / `car-win32-x64-msvc.zip` | each contains `car-server`, `car`, `car-memgine-eval`, the NAPI `.node` module; no installer |
+| CLI archives | `car-darwin-arm64.tar.gz` / `car-linux-x64-gnu.tar.gz` | Windows is paused (see below); each contains `car-server`, `car`, `car-memgine-eval`, the NAPI `.node` module; no installer |
 
 Distribution platforms: **darwin-arm64, linux-x64-gnu, linux-arm64-gnu, win32-x64-msvc**. macOS is **Apple Silicon only** (Intel/x86_64 dropped in v0.12).
 
@@ -680,7 +680,7 @@ Pick exactly one route based on what you intend to do. The README ships an insta
 | Run agents on a Mac, **no terminal**, no code | CAR Host.app menu-bar app | Double-click `CAR-darwin-arm64.pkg` |
 | **Build** agents in Python | PyPI binding | `pip install car-runtime` (import name `car_runtime`) |
 | **Build** agents in Node/TS | npm binding | `npm install car-runtime` |
-| Run the **CLI + server** on Linux/Windows or in scripts | Homebrew / Scoop / Winget / `install.sh` | see below |
+| Run the **CLI + server** on Linux or in scripts | `install.sh` or a tarball (Windows is paused, see below) | see below |
 | Pin exact assets / air-gapped | Direct GitHub release assets | `.whl`, `.node`, `.tar.gz`, `.zip` |
 
 Across **every** binding the programming model is identical: instantiate `CarRuntime()`, `register_tool`, `register_policy`, build a JSON proposal (a DAG of actions), `verify_proposal` it, then `execute_proposal` with a tool-dispatch callback you own. (Rust source is `snake_case`; NAPI auto-converts to `camelCase` for JS/TS — `state_get` → `stateGet`; Python keeps `snake_case`.)

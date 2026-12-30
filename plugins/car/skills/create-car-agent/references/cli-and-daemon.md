@@ -24,7 +24,9 @@ car-server --help
 If either binary is missing, install or update CAR from the public
 [release downloads](https://github.com/Parslee-ai/car-releases/releases/latest).
 The [installation guide](https://car.parslee.ai/README.md) covers each platform;
-no private source checkout or Rust build is required.
+no private source checkout or Rust build is required. CAR for
+Windows is [paused](https://car.parslee.ai/DISTRIBUTION.html) while we check a
+security alert on 0.84.0, so please don't install it there for now.
 
 On macOS, **CarHost.app supervises `car-server` itself** and passes it a per-launch
 auth token. If the user runs CarHost, the daemon is already up — don't start a second one

@@ -9,6 +9,8 @@ and Grok packages are not plugins to install inside Claude Code.
 
 Install your coding tool and Git separately. Install or update CAR from
 [public release downloads](https://github.com/Parslee-ai/car-releases/releases/latest).
+On Windows, please wait: CAR for Windows is [paused](https://car.parslee.ai/DISTRIBUTION.html) while we
+check a security alert on 0.84.0.
 Both `car` and `car-mcp` must be on the PATH your coding tool inherits.
 Plugin installation does not install CAR, start its daemon, sign in, or prove
 runtime functionality. Collaboration needs a running compatible CAR and your
