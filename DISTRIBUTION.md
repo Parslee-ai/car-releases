@@ -100,9 +100,11 @@ macOS install.
 
 ### Windows app + CLI — `.exe` installer (no terminal)
 
-> **Paused since December 30, 2026.** Please don't install or update to CAR 0.84.0 on
-> Windows for now, by any route. Microsoft Defender flags `car-tray.exe` in it, and we're
-> checking whether that's a false alarm. Please leave your antivirus on.
+> **On Windows, install 0.83.0 for now:** [download `CAR-setup-x64.exe`](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/CAR-setup-x64.exe).
+> We withdrew 0.84.0 for Windows on December 30, 2026, because Microsoft Defender flags
+> `car-tray.exe` in it. We're checking whether that's a false alarm. Please leave your
+> antivirus on. If you already have 0.84.0, don't restore anything Defender removed. We
+> haven't tested installing 0.83.0 over it.
 
 `CAR-setup-x64.exe` is the Windows counterpart to the macOS `.pkg`. It installs
 **CarHost** (`car-tray.exe` — the system-tray host: daemon supervision, a native
@@ -113,13 +115,12 @@ optional), and registers an uninstaller that also clears the run-at-login entry.
 Requires admin rights.
 
 It is not yet Authenticode-signed. **Check for Updates…** in the tray and **Settings → General → Updates**
-show the installed version and channel. While the pause lasts, please don't install 0.84.0
-if it is offered. **Receive nightly builds** is off
+show the installed version and channel. **Receive nightly builds** is off
 by default and persists across launches. Turn it on to check nightly releases;
 turn it off to check stable releases newer than the installed build. Turning
 it off does not downgrade a nightly installation.
 
-**Download and Install…** works like this once the pause is over: CAR downloads
+**Download and Install…** works like this: CAR downloads
 `CAR-setup-x64.exe` from the public release into your local Windows profile,
 checks the complete file size and SHA-256 against the release's published
 checksum record (`release-manifest.json` for nightlies,
@@ -186,9 +187,9 @@ as native binaries.
 - **Homebrew**: **not supported.** Removed in May 2026 (`bec680d90`) when the
   signed `.pkg` + Sparkle became the macOS path; the tap
   `Parslee-ai/homebrew-car` is gone. Use the install script or a tarball below.
-- **Scoop and winget** (Windows): **paused**, like the installer above. Scoop is back on
-  0.83.0. winget still lists 0.84.0 until Microsoft removes it; its download no longer
-  works. Please don't install or upgrade CAR through either for now.
+- **Scoop and winget** (Windows): Scoop installs 0.83.0 (`Parslee-ai/scoop-car`).
+  winget still lists 0.84.0 until Microsoft removes it; its download no longer works, so
+  please don't use winget for now.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,
@@ -204,8 +205,10 @@ curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-linux-x64-gnu.tar.gz | tar -xz
 ```
 
-The Windows zip is paused too. The 0.84.0 zip and `CAR-setup-x64.exe` contained the flagged
-program, so we removed both from that release.
+For Windows, use the
+[0.83.0 zip](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/car-win32-x64-msvc.zip).
+The 0.84.0 zip and `CAR-setup-x64.exe` contained the flagged program, so we removed both
+from that release.
 
 Each tarball / zip also contains the Node.js native module
 (`car-runtime.<platform>.node`) for users who prefer not to use npm.
@@ -215,9 +218,9 @@ Each tarball / zip also contains the Node.js native module
 Stable, version-independent — `…/releases/latest/download/<name>` always resolves
 to the newest.
 
-**Except on Windows while the pause lasts:** `CAR-setup-x64.exe` and
-`car-win32-x64-msvc.zip` are missing from the latest release, so their links return
-"not found".
+**Except on Windows for now:** 0.84.0 has no `CAR-setup-x64.exe` or
+`car-win32-x64-msvc.zip`, so their "latest" links return "not found". Use the 0.83.0
+links above.
 
 | Asset | Contents |
 |-------|----------|

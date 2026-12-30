@@ -11,7 +11,7 @@ Stop copying findings between chats. CAR gives you one place to see who owns the
 
 Install CAR alongside your tools. Add the plugin for each tool you use. For shared rooms, run CAR and sign in to your CAR organization.
 
-[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. The Windows download is paused while we check a security alert. [Verify a download](./SECURITY.md)
+[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. The Windows installer (0.83.0) isn't signed yet. [Verify a download](./SECURITY.md)
 
 ### Example room · Checkout bug
 
@@ -253,7 +253,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 | You want… | Do this |
 |-----------|---------|
 | **CAR on a Mac, no terminal** | Download **`CAR-darwin-arm64.pkg`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CAR Host** menu-bar app *and* the `car` CLI. Signed, notarized, auto-updating. |
-| **CAR on Windows** | **Paused since December 30, 2026** while we check a Microsoft Defender alert on CAR 0.84.0. Please don't install or upgrade to it for now, through any installer, and leave your antivirus on. |
+| **CAR on Windows** | Download [`CAR-setup-x64.exe` 0.83.0](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/CAR-setup-x64.exe) and double-click. It isn't signed, so SmartScreen may warn you. We withdrew 0.84.0 for Windows because Microsoft Defender flags a program in it; please leave your antivirus on. |
 | **To build on CAR** in Python / Node | `pip install car-runtime` · `npm install car-runtime` |
 | **The CLI on Linux**, or scripted installs | install script · tarball — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
 

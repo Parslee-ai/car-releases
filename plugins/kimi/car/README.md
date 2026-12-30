@@ -8,9 +8,8 @@ system.
 
 Install CAR and Kimi Code separately. Both `car` and `car-mcp` must be on the
 PATH Kimi Code inherits, and collaboration needs a running compatible CAR daemon
-and your CAR sign-in. CAR for Windows is
-[paused](https://car.parslee.ai/DISTRIBUTION.html) while we check a security alert
-on 0.84.0.
+and your CAR sign-in. On Windows, install [0.83.0](https://car.parslee.ai/DISTRIBUTION.html) for now; we
+withdrew 0.84.0 there because of a security alert.
 
 From a checkout of the public CAR releases repository, enter this in Kimi Code:
 

@@ -56,8 +56,8 @@ def main(argv: list[str] | None = None) -> int:
         print("  car daemon --port 9100            # foreground")
         print("  car daemon --port 9100 >/tmp/car-server.log 2>&1 &   # background")
         print("\nOn macOS, launching CarHost.app also starts the daemon.")
-        print("If `car` is missing, install CAR from https://github.com/Parslee-ai/car-releases/releases/latest")
-        print("CAR for Windows is paused for now: https://car.parslee.ai/DISTRIBUTION.html")
+        print("If `car` is missing, install CAR. On Mac and Linux: https://github.com/Parslee-ai/car-releases/releases/latest")
+        print("On Windows, install 0.83.0 for now: https://car.parslee.ai/DISTRIBUTION.html")
         print("Then check that car and car-server are on PATH; no source checkout is required.")
         return 1
 
