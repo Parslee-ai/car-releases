@@ -253,7 +253,7 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 | You want… | Do this |
 |-----------|---------|
 | **CAR on a Mac, no terminal** | Download **`CAR-darwin-arm64.pkg`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CAR Host** menu-bar app *and* the `car` CLI. Signed, notarized, auto-updating. |
-| **CAR on Windows, no terminal** | Download **`CAR-setup-x64.exe`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CarHost** system-tray app *and* the `car` CLI, and puts `car` on your PATH. Not yet code-signed — SmartScreen warns once. |
+| **CAR on Windows, no terminal** | **Paused since December 30, 2026** while we check a Microsoft Defender alert on 0.84.0; please don't install 0.84.0 on Windows for now. Normally: download **`CAR-setup-x64.exe`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CarHost** system-tray app *and* the `car` CLI, and puts `car` on your PATH. Not yet code-signed — SmartScreen warns once. |
 | **To build on CAR** in Python / Node | `pip install car-runtime` · `npm install car-runtime` |
 | **The CLI on Linux**, or scripted installs | install script · tarball — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
 | **The CLI only on Windows** (no admin) | Scoop — see [DISTRIBUTION.md](./DISTRIBUTION.md) |

@@ -100,6 +100,10 @@ macOS install.
 
 ### Windows app + CLI — `.exe` installer (no terminal)
 
+> **Paused since December 30, 2026.** Please don't install or update to CAR 0.84.0 on
+> Windows for now, by any route. Microsoft Defender flags `car-tray.exe` in it, and we're
+> checking whether that's a false alarm. Please leave your antivirus on.
+
 Download **`CAR-setup-x64.exe`** from the
 [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and
 double-click. This is the Windows counterpart to the macOS `.pkg`. Installs
