@@ -757,16 +757,11 @@ The `car` CLI and `car-server` binary are what you run on non-macOS hosts (and w
 # macOS + Linux — install script (Homebrew was removed in bec680d90)
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
 
-# Windows (Scoop)
-scoop bucket add car https://github.com/Parslee-ai/scoop-car
-scoop install car
-
-# Windows (Winget — pending PR to microsoft/winget-pkgs)
-winget install Parslee.Car
-
 # No-Homebrew script (Darwin + Linux arm64/x86_64 only)
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
 ```
+
+**Windows is paused since December 30, 2026** while we check a Microsoft Defender alert on CAR 0.84.0. Please don't install or upgrade CAR on Windows for now, through any installer. See [DISTRIBUTION.md](https://car.parslee.ai/DISTRIBUTION.html).
 
 The `install.sh` script downloads `car`, `car-server`, `car-memgine-eval`, and the `.node` module, installs to `~/.car/bin`, and **prints a PATH snippet you must add yourself**. Environment overrides:
 
@@ -781,8 +776,6 @@ Raw tarball/zip alternatives:
 ```bash
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-darwin-arm64.tar.gz | tar -xz
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-linux-x64-gnu.tar.gz | tar -xz
-# Windows PowerShell:
-Invoke-WebRequest -Uri https://github.com/Parslee-ai/car-releases/releases/latest/download/car-win32-x64-msvc.zip -OutFile car.zip; Expand-Archive car.zip -DestinationPath .
 ```
 
 > Tarball filenames are **stable** across versions (`/releases/latest/download/…` always resolves to newest); wheel filenames are not. `install.sh` supports **only** Darwin and Linux (arm64/x86_64); other OS/CPU combos exit with an error.

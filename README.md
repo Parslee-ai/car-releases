@@ -11,7 +11,7 @@ Stop copying findings between chats. CAR gives you one place to see who owns the
 
 Install CAR alongside your tools. Add the plugin for each tool you use. For shared rooms, run CAR and sign in to your CAR organization.
 
-[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. Windows installers are unsigned and may trigger SmartScreen. [Verify a download](./SECURITY.md)
+[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. The Windows download is paused while we check a security alert. [Verify a download](./SECURITY.md)
 
 ### Example room · Checkout bug
 

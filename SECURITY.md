@@ -24,7 +24,7 @@ bug reports (see the README's *Issues* section), not security disclosures.
 | **macOS app + CLI** (`CAR-darwin-arm64.pkg`, `car`, `car-server`, `CarHost.app`) | Apple **Developer ID**, **notarized** by Apple, stapled. Gatekeeper verifies on first launch. |
 | **`CarFfi.xcframework`** (Swift/Apple) | Developer ID signed + notarized. |
 | **In-app updates** (macOS) | Delivered via **Sparkle** over an **EdDSA-signed appcast** (`appcast.xml`). The app ships the public key and rejects any update whose signature doesn't verify. |
-| **Windows** (`car-server.exe`, `car.exe`, `car-tray.exe`, `CAR-setup-x64.exe`, the `.node` / `.pyd` modules) | **Not signed.** Authenticode signing via **Azure Trusted Signing** is planned but not yet live (tracked internally as car#248) — expect a SmartScreen prompt on first run. |
+| **Windows** (`car-server.exe`, `car.exe`, `car-tray.exe`, `CAR-setup-x64.exe`, the `.node` / `.pyd` modules) | **Not signed.** Authenticode signing via **Azure Trusted Signing** is planned but not yet live (tracked internally as car#248) — expect a SmartScreen prompt on first run. Windows downloads are paused since December 30, 2026 while we check a Microsoft Defender alert on `car-tray.exe` in 0.84.0. |
 | **Linux** | No OS-level code-signing standard; verify via provenance + (roadmap) published checksums. |
 
 ### Verifying a macOS download

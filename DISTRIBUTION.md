@@ -112,13 +112,14 @@ directory to the system PATH, creates a Start Menu shortcut (desktop shortcut
 optional), and registers an uninstaller that also clears the run-at-login entry.
 Requires admin rights.
 
-It is not yet Authenticode-signed. Use **Check for Updates…** in the tray or **Settings → General → Updates**.
-Both show the installed version and channel. **Receive nightly builds** is off
+It is not yet Authenticode-signed. **Check for Updates…** in the tray and **Settings → General → Updates**
+show the installed version and channel. While the pause lasts, please don't install 0.84.0
+if it is offered. **Receive nightly builds** is off
 by default and persists across launches. Turn it on to check nightly releases;
 turn it off to check stable releases newer than the installed build. Turning
 it off does not downgrade a nightly installation.
 
-When an update is available, choose **Download and Install…**. CAR downloads
+**Download and Install…** works like this once the pause is over: CAR downloads
 `CAR-setup-x64.exe` from the public release into your local Windows profile,
 checks the complete file size and SHA-256 against the release's published
 checksum record (`release-manifest.json` for nightlies,
@@ -185,9 +186,8 @@ as native binaries.
 - **Homebrew**: **not supported.** Removed in May 2026 (`bec680d90`) when the
   signed `.pkg` + Sparkle became the macOS path; the tap
   `Parslee-ai/homebrew-car` is gone. Use the install script or a tarball below.
-- **Scoop and winget** (Windows): **paused**, like the installer above. Both
-  packages contain the flagged program, so please don't install or upgrade CAR
-  through them for now.
+- **Scoop and winget** (Windows): **paused**, like the installer above. Please don't
+  install or upgrade CAR through them for now.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,
