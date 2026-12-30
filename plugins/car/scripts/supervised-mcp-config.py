@@ -8,7 +8,7 @@ import re
 import subprocess
 from urllib.parse import urlsplit
 
-TOOLS = ["collaboration_status", "peer_list", "peer_message", "peer_inbox",
+TOOLS = ["collaboration_status", "car_update", "peer_list", "peer_message", "peer_inbox",
          "lattice_join", "lattice_leave", "lattice_nodes", "lattice_find",
          "lattice_claim", "lattice_release", "lattice_claims", "lattice_lane_claim",
          "lattice_lane_check_in", "lattice_lane_release", "lattice_wait",

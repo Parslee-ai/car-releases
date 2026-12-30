@@ -16,6 +16,11 @@ the registration (car#2444). The
 new agent appears in CarHost as `Parslee Core - <repository>`; its supervised
 child process receives the normal per-agent token from CarHost.
 
+Running the command again for the same repository updates the program and its
+arguments and starts the agent. The settings you changed stay: its name,
+restart settings, whether it starts on its own, environment values, declared
+secrets and the people it answers for.
+
 The mode requires an explicit Git repository root. It rejects a missing path,
 a nonexistent path, `/`, and the user's home directory before constructing any
 tools. Files and shell use the real host toolchain and network, with reads and

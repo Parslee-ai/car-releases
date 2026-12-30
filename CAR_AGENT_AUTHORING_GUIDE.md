@@ -368,6 +368,11 @@ done — run it with:
 
 Ctrl-C, SIGTERM or SIGHUP at either prompt, or Escape at a terminal, cancels the build session; it is not approved. The command then exits 130 (143 for SIGTERM, 129 for SIGHUP); answering no exits 0.
 
+If the connection to CAR drops while it prepares the build, the command reconnects
+for up to two minutes and picks up the same build; it doesn't start a second one.
+If it can't reconnect, or CAR is too old to recognise the build, it says CAR may
+still be working on it. Look in `car board` before you run the command again.
+
 `--yes` skips the prompts and `--yes --json ...` prints a machine-readable
 result containing `agent_id` and `registry_path`. Neither uses CAR's local host
 key, so the daemon refuses them with "Building an agent
@@ -635,7 +640,7 @@ Highest-frequency authoring gotchas:
 
 - **Daemon required (v0.8+).** Start `car-server` once per host before any Node/Python call, or it fails.
 - **Direct `.tar.gz` downloads get quarantined** by Gatekeeper; npm/pip strip it automatically. Clear with `xattr -d com.apple.quarantine ./car-server ./car ./car-host ./car-memgine-eval`.
-- **API-key resolution priority:** process env var **wins** over CAR's secret store. An already-exported shell var silences the stored value. `car keys list` uses the same source order and names the winner (`env` or `store`). Store a key with `car keys set <provider>`; `car secrets list` shows names.
+- **API-key resolution priority:** process env var **wins** over CAR's secret store. An already-exported shell var silences the stored value. `car keys list` uses the same source order and names the winner (`env` or `store`). Store a key with `car keys set <provider>`; `car secrets status <key>` says whether one secret is stored. No command lists stored names; the daemon method `secret.list` lists those saved through CAR.
 - **Headless Linux has no Secret Service** — `car secrets available` returns false for the OS keychain, and CAR keeps one owner-only file per key under `~/.car/secrets/` (directory `0700`, files `0600`; a key file with wider permissions is refused with the fix `chmod 600 <file>`). `car keys set <provider>` is the one way to write them.
 - **MLX from a code-signed Python** needs the `com.apple.security.cs.allow-jit` entitlement or `mlx-rs` panics on first inference — use unsigned Python, add the entitlement, or run inference through the daemon (its release binary ships the entitlement).
 - **No cargo feature flags in `car-*` crates** — downstream manifests with `features = [...]` now fail.
@@ -2856,13 +2861,11 @@ Helpers `errors()` and `warnings()` filter by severity; `issues_with_tier(tier)`
 ```typescript
 const result = JSON.parse(await rt.verifyProposal(proposalJson));
 if (!result.valid) {
-  console.log('blocked by policies/verify:', result.issues);
+  console.log('verify issues:', result.issues);
 }
-// issue shape:
-// { "policy_name": "no_rm_rf", "action_id": "a3", "reason": "param 'command' matches denied pattern 'rm -rf'" }
 ```
 
-> **Why verify before execute:** because verify also runs policies as part of static checking, a denied action surfaces in `result.issues` **without ever calling a tool**.
+> **Note:** `verify` does **not** evaluate runtime policies (`car-verify` does not depend on `car-policy`). It checks registered tool schemas, preconditions, and state dependencies; policies are enforced at execution time.
 
 ### Single-action validation: `car-validator`
 
@@ -3251,14 +3254,11 @@ What `verify` checks, in order: resource bounds (`> max_actions` → warning `ex
 ```typescript
 const result = JSON.parse(await rt.verifyProposal(proposalJson));
 if (!result.valid) {
-  console.log('blocked by policies/verify:', result.issues);
+  console.log('verify issues:', result.issues);
 }
-// violation shape:
-// { "policy_name": "no_rm_rf", "action_id": "a3",
-//   "reason": "param 'command' matches denied pattern 'rm -rf'" }
 ```
 
-Because `verifyProposal` also runs policies as part of static checking, a *denied* action surfaces in `result.issues` **without ever calling a tool**. Python: `json.loads(rt.verify_proposal(proposal))`.
+`verifyProposal` does **not** evaluate runtime policies (`car-verify` does not depend on `car-policy`); it checks registered tool schemas, preconditions, and state dependencies, while policies are enforced at execution time. Python: `json.loads(rt.verify_proposal(proposal))`.
 
 #### `VerifyResult` shape
 
@@ -3832,7 +3832,7 @@ let resp = handler.parse_response(&body_str)?; // ApiResponse { text, tool_calls
 
 **`GenerateParams`** (`tasks/generate.rs:137`): `temperature=0.7`, `top_p=0.9`, `top_k=0`, `max_tokens=4096`, `stop`, `budget_tokens` (extended thinking), `workload`, `tool_choice` (`auto`/`required`/`none`), `parallel_tool_calls`, `thinking` (Qwen3 `/think` | `/no_think` `ThinkingMode`), `cache_ttl`, and the routing-only `estimated_cache_read_input_tokens=0` / `estimated_cache_write_input_tokens=0`. The cache estimates let adaptive routing price a caller's expected cache read/write against each model's rates; they are clamped to the estimated input footprint, do not modify the provider request, and never become nonzero merely because `cache_control` is enabled.
 
-**`Message`** enum (`tasks/generate.rs:345`, serde `tag="role"`): `System{content}`, `User{content}`, `UserMultimodal{content: Vec<ContentBlock>}`, `Assistant{content, tool_calls, model_id?, local_last_resort}`, `ToolResult{tool_use_id, content}`, `ProviderOutputItems{protocol, items}` (OpenAI Responses state round-trip). Assistant attribution is replay metadata: protocol builders do not send it to providers, old transcripts may omit `model_id`, and `local_last_resort` defaults false. Use `InferenceResult::append_assistant_history` when maintaining your own multi-turn history: it keeps opaque Responses items in provider order before the assistant message and records the canonical serving id and last-resort marker. CAR's built-in agent, coder, bench, and CLI loops use the same helper automatically. `ContentBlock` supports `Text`, `ImageBase64`/`ImageUrl` (wired on native Qwen2.5-VL + remote), and `Video*`/`Audio*` (remote-only).
+**`Message`** enum (`tasks/generate.rs:345`, serde `tag="role"`): `System{content}`, `User{content, from_person?}`, `UserMultimodal{content: Vec<ContentBlock>}`, `Assistant{content, tool_calls, model_id?, local_last_resort}`, `ToolResult{tool_use_id, content}`, `ProviderOutputItems{protocol, items}` (OpenAI Responses state round-trip). Assistant attribution is replay metadata: protocol builders do not send it to providers, old transcripts may omit `model_id`, and `local_last_resort` defaults false. Use `InferenceResult::append_assistant_history` when maintaining your own multi-turn history: it keeps opaque Responses items in provider order before the assistant message and records the canonical serving id and last-resort marker. CAR's built-in agent, coder, bench, and CLI loops use the same helper automatically. `ContentBlock` supports `Text`, `ImageBase64`/`ImageUrl` (wired on native Qwen2.5-VL + remote), and `Video*`/`Audio*` (remote-only).
 
 ### The model registry and schemas
 
@@ -3859,7 +3859,7 @@ context window; the suffix selects high or medium reasoning effort.
 
 **`ModelSource`**: `Local` (GGUF via Candle), `RemoteApi`, `CodexCli`, `Ollama`, `Mlx`, external/operator-owned `VllmMlx`, CAR-owned `ManagedVllmMlx`, and `AppleFoundationModels` (plus the speech/proprietary/delegated variants). Schema helpers: `is_codex_cli`, `is_mlx`, `is_vllm_mlx`, `is_car_managed_vllm_mlx`, `is_foundation_models`, `requires_apple_silicon`, `size_mb`, `ram_mb`. A loopback endpoint does not turn `VllmMlx` into the managed variant.
 
-The curated `openai/gpt-5.6-sol:high` row is a `CodexCli { model: "gpt-5.6-sol:high" }` source. It is an identity-pinnable generation route through `codex exec`; `:high` maps to `model_reasoning_effort="high"`. Codex owns its ChatGPT-subscription token and CAR removes `OPENAI_API_KEY` from the child, so this source needs no API key. Inline image attachments are decoded into the turn's scratch directory, passed with `--image`, and removed after the turn. They are passed in conversation order, earlier turns first and the current message's last, and each message in the encoded conversation lists the 1-based positions of the images it carried; an image over 32 MiB is refused before it is written. Video, audio, and remote image URL attachments produce a model-named refusal while the text is still answered. Conversation history and CAR tool proposals are supported; response schemas and streaming are rejected. When a caller asks for reply text as it is written, a request with no attachments may instead run through `codex app-server` on macOS and Linux, with the same model, service tier, reasoning effort and verbosity that `codex exec` would send. This applies only to Codex 0.178.x, and only when every personal Codex setting is known to be harmless or is overridden; any other version, setting or model uses `codex exec` and answers in one piece. A request that may have been sent is never sent again. Unlike `external:codex`, this route runs in an empty read-only scratch directory with Codex's shell, multi-agent, app, plugin, code-mode, and web-search features disabled. Codex exposes no exact per-call output-token cap, so `max_tokens` is sent as an approximate response-limit instruction and the CLI's reported usage is authoritative.
+The curated `openai/gpt-6.3-astra:high` row is a `CodexCli { model: "gpt-6.3-astra:high" }` source. It is an identity-pinnable generation route through `codex exec`; `:high` maps to `model_reasoning_effort="high"`. Codex owns its ChatGPT-subscription token and CAR removes `OPENAI_API_KEY` from the child, so this source needs no API key. Inline image attachments are decoded into the turn's scratch directory, passed with `--image`, and removed after the turn. They are passed in conversation order, earlier turns first and the current message's last, and each message in the encoded conversation lists the 1-based positions of the images it carried; an image over 32 MiB is refused before it is written. Video, audio, and remote image URL attachments produce a model-named refusal while the text is still answered. Conversation history and CAR tool proposals are supported; response schemas and streaming are rejected. When a caller asks for reply text as it is written, a request with no attachments may instead run through `codex app-server` on macOS and Linux, with the same model, service tier, reasoning effort and verbosity that `codex exec` would send. This applies only to Codex 0.178.x, and only when every personal Codex setting is known to be harmless or is overridden; any other version, setting or model uses `codex exec` and answers in one piece. A request that may have been sent is never sent again. Unlike `external:codex`, this route runs in an empty read-only scratch directory with Codex's shell, multi-agent, app, plugin, code-mode, and web-search features disabled. Codex exposes no exact per-call output-token cap, so `max_tokens` is sent as an approximate response-limit instruction and the CLI's reported usage is authoritative.
 
 **`ModelCapability`** (the capability vocabulary the router and intent layer filter on):
 
@@ -4094,7 +4094,7 @@ JS equivalents: `rt.embed(texts, model?)`, `rt.classify(text, labels, model?)`, 
 ### Model upgrades and the nudge system
 
 - `available_model_upgrades()` returns curated `ModelUpgrade`s from `model-upgrades.json`.
-- `detect_upgrades()` combines curated rules with HuggingFace Hub upstream discovery (Latest channel only, offline-safe, TTL-cached) into `UpgradeFinding`s.
+- `detect_upgrades()` combines curated rules with upstream checks at the source each model came from, Hugging Face or ModelScope (Latest channel only, offline-safe, TTL-cached) into `UpgradeFinding`s.
 - `check_upgrade_nudge(inference_active)` yields a throttled (≤ 1/day) `NudgeDecision`; `dismiss_upgrade_nudge(key)` persists dismissals to `~/.car/nudge-state.json`.
 - Update prefs live at `~/.car/update-prefs.json` (project `.car/` overrides): `channel` `stable|latest`, `policy` `auto|notify|off`, `disk_budget_mb`, `keep_old_until_verified`.
 
@@ -4767,7 +4767,7 @@ The daemon mints a fresh 32-byte token (43-char base64url) at startup and writes
 
 **Lifecycle-agent identity binding.** Passing `agent_id` to `session.auth` validates against the **per-agent token the supervisor minted at `agents.upsert`** (not the daemon-wide token), binds the connection to that agent identity (a second connection with the same `agent_id` is rejected — single-claim), and attaches a **daemon-owned persistent memgine** keyed on the id, lazy-loaded from `~/.car/memory/agents/<id>.v2.json` (or the legacy `<id>.json` an older daemon wrote) and retained across restarts. SDKs read `CAR_AGENT_ID` / `CAR_AGENT_TOKEN` from env. Memory ops then route through `effective_memgine()`: a bound connection uses the persistent per-agent engine; unbound (browser/host/CLI) connections use the daemon's shared graph, which the MCP endpoint also serves and the daemon saves to `~/.car/memory/daemon-shared.json` after each memory or skill write (car#3225).
 
-There is also a Parslee-backend OAuth2 PKCE flow (shared with the `car auth login parslee` CLI): `auth.start {redirect_uri, ...}` returns a random `attempt_id`; `auth.complete {code, verifier, attempt_id, ...}` stores tokens and returns an attempt-bound credential-generation proof; `auth.completion_status {attempt_id}` reconciles a lost reply without replaying the one-time code; `auth.snapshot` returns the daemon's auth snapshot (also pushed as `auth.snapshot.changed`); and `auth.switch_account` / `auth.switch_org` / `auth.remove_account` / `auth.logout` change the live sign-in state and return the new snapshot. `parslee.auth` bridges local daemon auth to a Parslee bearer token (`{authenticated, token_type:Bearer, access_token, authorization_header, identity}`). OpenRouter uses a separate daemon-owned flow: `openrouter.auth_start {}` returns `{authority_generation, authorize_url, flow_id, deadline_unix_ms}`, `openrouter.status` returns the same non-secret authority generation, `openrouter.auth_cancel` cancels, and `openrouter.disconnect` removes only OAuth. Every authenticated WebSocket connection receives daemon-wide `openrouter.auth.event` status snapshots. Hosts retain the highest `authority_generation`, reject delayed lower-generation replies/events before flow correlation, and keep exact-flow plus terminal-monotonic checks within one generation. Local contract tests may launch the daemon with `CAR_OPENROUTER_TEST_MODE=1` and set `OPENROUTER_AUTHORIZATION_BASE_URL` plus `OPENROUTER_EXCHANGE_URL`, allowing the unchanged native `openrouter.auth_start {}` action to drive a local OAuth double. Those endpoint environment values are ignored outside explicit test mode.
+There is also a Parslee-backend OAuth2 PKCE flow (shared with the `car auth login` CLI): `auth.start {redirect_uri, ...}` returns a random `attempt_id`; `auth.complete {code, verifier, attempt_id, ...}` stores tokens and returns an attempt-bound credential-generation proof; `auth.completion_status {attempt_id}` reconciles a lost reply without replaying the one-time code; `auth.snapshot` returns the daemon's auth snapshot (also pushed as `auth.snapshot.changed`); and `auth.switch_account` / `auth.switch_org` / `auth.remove_account` / `auth.logout` change the live sign-in state and return the new snapshot. `parslee.auth` bridges local daemon auth to a Parslee bearer token (`{authenticated, token_type:Bearer, access_token, authorization_header, identity}`). OpenRouter uses a separate daemon-owned flow: `openrouter.auth_start {}` returns `{authority_generation, authorize_url, flow_id, deadline_unix_ms}`, `openrouter.status` returns the same non-secret authority generation, `openrouter.auth_cancel` cancels, and `openrouter.disconnect` removes only OAuth. Every authenticated WebSocket connection receives daemon-wide `openrouter.auth.event` status snapshots. Hosts retain the highest `authority_generation`, reject delayed lower-generation replies/events before flow correlation, and keep exact-flow plus terminal-monotonic checks within one generation. Local contract tests may launch the daemon with `CAR_OPENROUTER_TEST_MODE=1` and set `OPENROUTER_AUTHORIZATION_BASE_URL` plus `OPENROUTER_EXCHANGE_URL`, allowing the unchanged native `openrouter.auth_start {}` action to drive a local OAuth double. Those endpoint environment values are ignored outside explicit test mode.
 
 ### The high-risk approval gate
 
@@ -4993,7 +4993,7 @@ CAR_INFERENCE_MAX_CONCURRENT=<n> car-server    # override inference admission pe
 
 export CAR_DAEMON_URL=ws://<host>:9100/        # point a thin client / SDK at a (remote) daemon
 export CAR_AUTH_TOKEN=<token>                  # cross-host auth (overrides the local token file)
-car auth login parslee                         # Parslee OAuth2 PKCE sign-in (shares impl with auth.* methods)
+car auth login                                 # Parslee OAuth2 PKCE sign-in (shares impl with auth.* methods)
 ```
 
 ### Gotcha checklist for authors
@@ -5323,7 +5323,7 @@ curl http://127.0.0.1:9102/mcp/health -H 'MCP-Protocol-Version: 1999-01-01' # 20
 ```
 
 ```json
-{"content":[{"type":"text","text":"fact remembered id=assistant-note-0 total=1 durable=true"}],"isError":false}
+{"content":[{"type":"text","text":"fact remembered id=assistant-note-672f2e0494304b83 total=1 durable=true"}],"isError":false}
 ```
 
 **Tool failures vs protocol failures.** MCP reports these two differently, and the
@@ -5345,7 +5345,7 @@ on the execution side. So today:
 | Unknown tool | `-32601` |
 
 ```json
-{"content":[{"type":"text","text":"fact not remembered — could not write the memory store: …"}],"isError":true}
+{"content":[{"type":"text","text":"fact not remembered: the saved notes can't be read, so nothing was saved and the file was left as it is. …"}],"isError":true}
 ```
 
 So `memory_add_fact` failing to reach disk **and** `memory_add_fact` called without `body`
@@ -5532,7 +5532,7 @@ The manifest is one TOML file with these blocks:
 #### Three `external_process` sub-shapes
 
 1. **Local binary + sha256** — `command` points at an absolute path; install verifies the file in place.
-2. **`binary_url` + sha256** — publisher hosts an `https://` binary; install fetches via reqwest, verifies the digest, writes to `~/.car/agents/<id>/bin/<basename>`, `chmod +x` on POSIX, and rewrites `command` to the local path.
+2. **`binary_url` + sha256** — publisher hosts an `https://` binary; once you agree to the install, it fetches via reqwest, verifies the digest, writes to `~/.car/agents/<id>/bin/<first 16 digits of the sha256>/<basename>`, `chmod +x` on POSIX, and rewrites `command` to the local path. An installed agent's binary is never written over.
 3. **Remote service** — set `health_url` instead of `command`; the supervisor doesn't spawn anything, just tracks the manifest and pings the URL (the operator owns lifecycle). `is_remote_service()` is true when `health_url` is set and `command` is unset.
 
 > `http_service` is **not** a distinct transport kind — it's folded into `external_process` with `health_url` for v1. `binary_url` and `health_url` are mutually exclusive.
@@ -5643,12 +5643,11 @@ CLI command reference:
 | `car install .` | — | parses via `AgentManifest::from_toml_str`, verifies binary (fetch + sha256 if `binary_url`, else verify the file at `command` in place; warns if neither), sends `agents.install`, daemon runs `install_check`, adopts on success, returns `{report, agent}` |
 | `car ls` | `car agents` | list every installed agent; `--json` for tooling |
 | `car inspect <id>` | — | one agent's manifest + runtime status; `--json` |
-| `car start <id>` | — | start an installed spawnable agent |
+| `car start <id>` | — | start an installed spawnable agent (`agents.start` over WS) |
 | `car stop <id>` | — | stop a running installed agent |
 | `car restart <id>` | — | stop then start |
 | `car tail-log <id>` | `car logs` | last N stdout/stderr lines; `--json` emits `{"lines":[...]}` |
 | `car uninstall <id>` | — | stop, remove, reap manifest dir + legacy `agents.json` entry (when that file exists); idempotent |
-| `car agent-start <id>` | — | README variant that invokes `agents.start` over WS |
 
 **What adoption does (the daemon side).** On install the daemon writes `~/.car/agents/<id>/manifest.toml`, mints a **per-agent token**, and, only on an install that already has the legacy `agents.json`, keeps that file in step too (a fresh install never creates it). The manifest therefore contains a bearer token, as does `agents.json` where present. On Unix, CAR creates and atomically replaces them as `0600`, keeps each per-agent directory and the CAR home at `0700`, and repairs permissive modes before loading existing files. The spawned child gets two env vars injected — `CAR_DAEMON_URL` (daemon WS URL) and `CAR_AGENT_TOKEN` — plus `CAR_AGENT_ID`. The child calls `session.auth { agent_id, token }` to bind its WS connection (#169). Once it does, `agents.list` shows `attached: true`. stdout/stderr are captured to `~/.car/logs/<id>.{stdout,stderr}.log`.
 
@@ -6075,14 +6074,12 @@ Per-invocation options ride on `AgentSpec.metadata` (read by `extract_invoke_opt
 
 `docs/agent-bundle-spec.md` describes a **DRAFT, not-yet-implemented** multi-file bundle: `manifest.toml` + `identity.md` + `skills.jsonl` + `policies.json` + `facts-seed.jsonl` + `capabilities.toml` + signature, packed as a deterministic `<name>-<ver>.car.tar.gz`. In that vision a (pure-data) bundle declares only *tool capabilities* (hosts wire concrete tools), never tool implementations; inference is host-mediated (no model weights); no runtime code; no secrets (hosts inject via native key store). Draft surfaces include verbs (`summarize`, `transcribe-audio`, `research`, `search-knowledge`, `verify-claim`, `create-note`) dispatched via `invoke_capability(verb, …)` with tie-break `agent_hint > MRU > first-registered`, and draft CLI like `car publish ./my-agent` and `car install parslee/note-taker`.
 
-What **actually shipped** (`car-bundle` phases 1-5, `docs/contributed-agents.md`) is a **single `manifest.toml` driving an `external_process` binary** — the path documented in §1-§4. Do not assume the draft surface exists:
+What **actually shipped** (`car-bundle` phases 1-5, `docs/contributed-agents.md`) is a **single `manifest.toml` driving an `external_process` binary** — the path documented in §1-§4. For these single-manifest agents, `car publish <agent-dir>` and `car install <namespace>/<name>` have shipped too. Do not assume the rest of the draft surface exists:
 
 | Don't assume | Reality |
 |--------------|---------|
 | Multi-file `.car.tar.gz` bundle | DRAFT; `canonical_manifest_bytes` covers only the single `manifest.toml` today |
 | `pure_data` loading into the memgine | NOT wired — phase-1 supervisor writes the manifest to disk but doesn't load it |
-| `car publish` (sign + upload in one step) | **cut from v1**; use `cargo run --example sign-manifest` |
-| `car install <namespace>/<name>` registry refs | NOT shipped — point `command` at a local file or put the URL in `binary_url` directly |
 | `translate-text` / `.system.translate` verb | **cut from v1** |
 | MRU agent-verb pinning across restarts | in-memory only; resets to "first-registered wins" on restart — hosts must persist and re-supply `agent_hint` |
 
@@ -7334,7 +7331,7 @@ Tries daemon `embed` then embedded `embed`.
 | `car models remove <name>` | — | |
 | `car models recommend` | `--for assistant`, `--tier balanced`, `--cloud-ok` | read-only; **flag is `--for`, not `--use-case`** |
 | `car models stats [id]` | — | daemon `models.stats` |
-| `car models register <schema.json>` | — | single `ModelSchema` object **or** a JSON array; persists to the state root's `models.json` (default `~/.car/models.json`) |
+| `car models register <schema.json>` | — | single `ModelSchema` object **or** a JSON array; persists to the state root's `models.json` (default `~/.car/models.json`). A refusal from the daemon ends the command with an error; the command writes the file itself only when no daemon answers. A `models.json` that can't be read is left as it is and named in the error |
 | `car models unregister <id>` | — | daemon `models.unregister` |
 | `car models route <prompt>` | — | adaptive router pick |
 | `car models doctor` | `--json`, `--mlx` | |
@@ -7457,23 +7454,23 @@ The helper then sends protocol-v4 `server.handshake` with both mandatory model
 identity capabilities and validates the numeric version plus negotiated capabilities before returning; the excerpt above shows only its
 transport-auth half.
 
-**Installing an agent** (`cmd_install`, `main.rs:5896`) resolves `<path>/manifest.toml` (or the file directly), parses it with `car_bundle::AgentManifest::from_toml_str`, and for an `ExternalProcess` transport either (1) fetches `binary_url` over **https** + verifies `sha256` + writes to `~/.car/agents/<id>/bin/<basename>` (chmod 0755 on unix) and rewrites `transport.command`, (2) verifies an on-disk binary's sha256 in place, or (3) warns **unsigned** if no sha256 is present. Then it serializes the manifest and calls `agents.install`.
+**Installing an agent** (`cmd_install`, `main.rs:5896`) resolves `<path>/manifest.toml` (or the file directly), parses it with `car_bundle::AgentManifest::from_toml_str`, and for an `ExternalProcess` transport either (1) asks first, then fetches `binary_url` over **https** + verifies `sha256` + writes to `~/.car/agents/<id>/bin/<first 16 digits of the sha256>/<basename>` (chmod 0755 on unix) and rewrites `transport.command`, (2) verifies an on-disk binary's sha256 in place, or (3) warns **unsigned** if no sha256 is present. Then it serializes the manifest and calls `agents.install`.
 
 ```rust
 let manifest_path = if path.is_dir() { path.join("manifest.toml") } else { path.clone() };
 let text = std::fs::read_to_string(&manifest_path)?;
 let mut manifest = car_bundle::AgentManifest::from_toml_str(&text)?;
-if let car_bundle::TransportSpec::ExternalProcess(transport) = &mut manifest.transport {
+if let car_bundle::TransportSpec::ExternalProcess(transport) = &manifest.transport {
     if transport.binary_url.is_some() {
-        fetch_and_verify_binary(transport, &manifest.agent.id).await?;
+        // fetched and verified after the person agrees, in confirm_and_install
     } else if let (Some(command), Some(expected)) = (transport.command.clone(), transport.sha256.clone()) {
         verify_local_binary(&command, &expected)?;
     } else if transport.command.is_some() && transport.sha256.is_none() {
         eprintln!("warning: manifest has no sha256 — binary integrity is unverified.");
     }
 }
-let manifest_json = serde_json::to_value(&manifest)?;
-let result = daemon_rpc(url, "agents.install", manifest_json).await?;
+// asks, fetches a binary_url, then calls agents.install; None means the person said no
+let result = agent_install::confirm_and_install(&mut manifest, agents_dir, upgrade, ask, fetch, daemon).await?;
 ```
 
 End-to-end single-agent flow:
@@ -8341,7 +8338,7 @@ A single-agent author must first decide *which kind* they're building — the au
 | Voice + meeting | `car-voice`, `car-meeting` | Streaming STT/TTS, VAD, meeting capture | `transcribeStream*`, `startMeeting`/`stopMeeting`, `dispatchVoiceTurn` |
 | Browser | `car-browser` | Chromium automation (unconditional since v0.14) | `car browse run` |
 | Apple frameworks | `car-vision`, `car-nlp`, `car-translate`, `car-soundanalysis`, `car-automation` | OCR/NER/translate/audio-events/AppleScript | each has `is_available()` |
-| Auth | `car-auth` | Parslee OAuth2 PKCE | `auth.start/complete/status/logout`; `car auth login parslee` |
+| Auth | `car-auth` | Parslee OAuth2 PKCE | `auth.start/complete/status/logout`; `car auth login` |
 
 ---
 
@@ -8509,11 +8506,12 @@ car info                                            # RAM / max model size / rec
 
 # Secrets (resolution priority: process env > secret store > hard error)
 car secrets put OPENAI_API_KEY
-car secrets list
+car keys list                    # provider keys: set or not, and from where
+car secrets status OPENAI_API_KEY  # whether one secret is stored
 car secrets migrate-from-env --dry-run
 
 # Auth (Parslee managed inference)
-car auth login parslee     # loopback OAuth2 PKCE, token in OS keychain
+car auth login             # loopback OAuth2 PKCE, token in CAR's secret store
 car auth status / car auth logout
 
 # Contributed bundles + supervised lifecycle
@@ -8565,7 +8563,7 @@ car-server --a2a-bind <ADDR>
 { "type": "image_base64", "data": "<b64>", "media_type": "image/png" }
 ```
 
-**Parslee managed inference:** after `car auth login parslee`, `parslee/fast|reasoning|advisor` run zero-config. By design these are **single-message turns, non-streaming only** — `generate_stream` returns a clear error.
+**Parslee managed inference:** after `car auth login`, `parslee/fast|reasoning|advisor` run with no further setup. They take whole conversations (text only), and `generate_stream` works with them. `parslee/reasoning` and `parslee/advisor` also take tools; `parslee/fast` doesn't.
 
 ---
 

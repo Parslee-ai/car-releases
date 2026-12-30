@@ -62,7 +62,13 @@
   name a candidate trials to replace), `version`, and `stats`. Checks the
   session's own memory graph first when bound, then the daemon's shared graph.
   `unpublished` appears only while a local edit has not been shared with your
-  other devices yet; CAR keeps that edit and shares it on a later sync.
+  other devices yet. `unpublished_edit` then says when the edit was made
+  (`at_ms`) and which version it replaced (`replaced`, a digest). CAR shares the
+  edit if it is newer than the version your other devices have. A device that
+  joins first downloads everything; until then it shares only edits to a version
+  it got from your other devices. If their version is newer, it is used here, and
+  the replaced copy stays in this computer's saved memory until the skill changes
+  again.
 
 #### `skill.export`
 - **Params**: `{ key }`

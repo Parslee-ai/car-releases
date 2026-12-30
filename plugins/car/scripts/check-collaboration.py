@@ -11,6 +11,7 @@ import tempfile
 # This is the callable contract, rather than only a list of advertised names.
 SCHEMAS = {
     "collaboration_status": ({}, []),
+    "car_update": ({"check":"boolean"}, ["check"]),
     "peer_list": ({}, []),
     "peer_message": ({"to":"string", "body":"string", "summary":"string", "kind":"string", "in_reply_to":"string", "attachment":"object"}, ["to", "body"]),
     "peer_inbox": ({"limit":"integer"}, []),
@@ -72,8 +73,8 @@ SCHEMAS = {
     "collab_directory": ({}, []),
     "collab_join": ({"collaboration":"string"}, ["collaboration"]),
     "collab_set_visibility": ({"collaboration":"string", "visibility":"string"}, ["collaboration", "visibility"]),
-    "collab_add_agent": ({"collaboration":"string", "harness":"string", "workspace":"string", "prompt":"string", "model":"string", "name":"string"}, ["collaboration", "harness", "workspace"]),
-    "collab_add_runner": ({"collaboration":"string", "model":"string", "slots":"integer", "workspace":"string", "name":"string", "capabilities":"array"}, ["collaboration", "model", "slots"]),
+    "collab_add_agent": ({"collaboration":"string", "harness":"string", "workspace":"string", "prompt":"string", "model":"string", "name":"string", "client_id":"string"}, ["collaboration", "harness", "workspace"]),
+    "collab_add_runner": ({"collaboration":"string", "model":"string", "slots":"integer", "workspace":"string", "name":"string", "capabilities":"array", "client_id":"string"}, ["collaboration", "model", "slots"]),
     "collab_seats": ({"collaboration":"string"}, []),
     "collab_stop_seat": ({"seat":"string"}, ["seat"]),
     "collab_resume_seat": ({"seat":"string"}, ["seat"]),

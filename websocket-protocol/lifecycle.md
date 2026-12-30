@@ -12,7 +12,42 @@ Decider with idempotent receipts, four isolated outbox lanes (`control`,
 process cages, and zero-trust single-writer cross-machine migration. Every
 method requires host-management authority.
 
-To control a registered peer, pass its permanent `owner_environment_id`
+**Your own linked computers need no setup.** Computers signed in to one
+account that joined the same personal sync can move units to each other and
+control units there, with no approval per computer. The request rides
+`car/fleetSession`, signed with the device key each computer already shares
+through sync and sealed both ways. The far daemon answers only a key on its own
+roster, so removing a computer from sync ends its access, and restarting CAR on
+either side changes nothing. It accepts the control methods listed below plus
+the delivery of a moved unit, and records each change in `fleet-work.jsonl`. A
+unit that arrives from a linked computer is ready to use; it does not wait for
+adoption.
+
+When the two computers can't reach each other directly, control requests go
+through the Parslee relay instead (`car/ownerUnits`), with the same roster
+check, the same sealing and the same list of methods. Each change recorded in
+`fleet-work.jsonl` has a `route` of `direct` or `relay`.
+
+- **Moving a unit needs a direct connection**: the same network, a VPN or a
+  Thunderbolt cable. Without one, `lifecycle.migrate.package` is refused and the
+  unit stays where it is.
+- **A change is sent once, by one route.** Only the opening step, which changes
+  nothing, tries the relay after the direct route. If a change was sent and no
+  answer came back, the error says that it may still have happened.
+- **A change sent through the relay carries a `command_id`.** CAR adds one when
+  the caller gave none. The other computer refuses a change without one, and
+  applies a repeated `command_id` once.
+- **The other computer needs CAR with this route.** CAR 0.82 and later without it
+  answers that it needs an update. Older versions don't answer, so the request
+  fails after 45 seconds.
+- A request over 128 KB doesn't fit through the relay and is refused before it
+  is sent.
+
+A computer outside that account is a registered peer in `a2a-peers.json`, with
+its host token in `<CAR_HOME>/lifecycle/peer-host-tokens.json`. That token
+changes whenever the peer's daemon restarts.
+
+To control another computer, pass its permanent `owner_environment_id`
 on a unit creation, get, list, pause, resume, stop, force stop, archive,
 pause-all or bulk-resume request. The generic unit command permits remote
 `send_turn`, `answer_gate` and `switch_config`. The daemon checks local
@@ -25,7 +60,7 @@ Turns on a thread whose `harness_id` is `car` run on the daemon itself: CAR's
 assistant loop answers each prompt on the unit's durable harness session
 (under `<CAR_HOME>/harness`), in the unit's `workspace_path` (or a
 folder of its own under `<CAR_HOME>/lifecycle/workspaces` when it has none),
-with the unit's permission tier deciding which tools need approval. A prompt sent while the unit's turn is running waits for that turn and runs after it; the running turn is never replaced or replayed. Stopping, force-stopping, pausing, archiving or moving a unit first cancels its running turn: the tool already running finishes, no later tool or model call starts, and only then is the unit's process stopped, its ownership released or the move fenced. When a model or harness switch starts a fresh session (`fresh_with_handoff`), the switch completes only once the fresh session is stored with the portable recap of the earlier work, and the next turn's model input carries that recap as a note. Nobody can
+with the unit's permission tier deciding which tools need approval. A prompt sent while the unit's turn is running waits for that turn and runs after it; the running turn is never replaced or replayed. Stopping, force-stopping, pausing, archiving or moving a unit first cancels its running turn: the tool already running finishes, no later tool or model call starts, and only then is the unit's process stopped, its ownership released or the move fenced. When a model or harness switch starts a fresh session (`fresh_with_handoff`), the switch completes only once the fresh session is stored with the portable recap of the earlier work, and the next turn's model input carries that recap as a note. Messages in `held_queue` are left out of the recap; the new agent gets one only when it is sent. Nobody can
 approve a tool mid-turn, so a tool that needs approval is refused inside the
 turn. Lifecycle turns never use paid inference. A unit that names a model gets
 that model only when it charges nothing (on-device, a subscription, a reviewed
@@ -35,6 +70,22 @@ and its prompt held. Each model call is metered under the `car:lifecycle`
 spend key. Threads on any other harness are refused with the reason
 ``this daemon has no adapter for the `<harness>` harness yet``, and their prompts
 are held.
+
+Each entry in a unit's `held_queue` says why in `held_reason`. A reason that
+starts with `held: the turn didn't finish because` can follow a turn whose agent
+already acted. Its first line is CAR's own words. When an agent on another
+harness fails, what its program wrote (its error output or its own error) starts
+on the second line and can contain private text, so a client should show the
+first line and offer the rest on request.
+
+A held message that is not wanted any more is dropped with
+`{ command: "drop_held_prompt", unit_id, turn_id }` through
+`lifecycle.unit.command`, `car lifecycle drop-held`, or **Held Messages…** in
+CarHost. `turn_id` is the one in `held_queue`. Nothing is sent, the receipt
+carries `{ turn_id, still_held }`, and the unit's `audit_log` gains a
+`turn.held_dropped` entry with the first line of the reason. The message also
+leaves the unit's transcript, so no later recap shows it to an agent. A message
+that is no longer held is refused.
 
 The four lanes run at the same time, and each unit's work runs apart from every
 other unit's. A committed effect starts at once; one that failed is tried again
@@ -133,7 +184,15 @@ killed, is torn down by the next boot instead.
 
 #### `lifecycle.unit.get`
 - **Params**: `{ unit_id: string }`.
-- **Returns**: `{ unit, pending_effects: integer }`.
+- **Returns**: `{ unit, pending_effects: integer, spending }`.
+  `spending` is `{ this_month_usd: number|null, limit_usd: number|null,
+  can_have_a_limit: boolean, why?: string, turns_at_unknown_cost?: integer,
+  resets_at?: string, estimated_by?: string }`. `this_month_usd` is `null` when
+  CAR doesn't know, and `why` says so: Codex, Gemini and `acp:*` agents don't
+  tell CAR what a turn costs, and CAR can't see what a standalone service
+  spends. It is never `0` for those. `turns_at_unknown_cost` counts the turns
+  the figure leaves out, so with any the figure is a lower bound. The limit is set with
+  [`spend.set_limit`](spend.md#spend) or `car lifecycle limit`.
   Every `ManagedUnit` (here and in `lifecycle.unit.list`) carries
   `containment_status`: `clean`, `cleanup_unconfirmed` (CAR killed every
   process it could see, but its tracking had a gap: no kernel boundary off
@@ -172,11 +231,13 @@ killed, is torn down by the next boot instead.
   whatever path or name is used. `docker`, `podman`, `open`, `osascript`,
   `crontab`, `at`, `systemd-run`, `brew services`, and the `launchctl`/`systemctl`
   subcommands that start work fail with a plain reason. In a lifecycle `car` turn,
-  in-process and remote-only tools (`list_voices`, `m365_task`,
+  in-process and remote-only tools (`list_voices`, `m365_task`, `read_guide`,
   `generate_jingle`, `generate_music`, `generate_song`,
   `generate_studio_image`, `generate_voiceover`, `produce_commercial`,
   `classify_image`, and `read_image_text` when backed by in-process Apple Vision
-  or Windows OCR) are allowed. The Mac's Calendar tools (`calendar_events`,
+  or Windows OCR) are allowed. On Linux `read_image_text` is allowed too: the
+  Tesseract program it runs is recorded with the unit before it starts, and
+  stopping the unit ends it. The Mac's Calendar tools (`calendar_events`,
   `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`)
   are allowed too: each helper they start, and each step that builds that
   helper on first use, is recorded with the unit before it runs. Stopping the
@@ -185,13 +246,27 @@ killed, is torn down by the next boot instead.
   `mail_draft`) and Notes tools (`notes_find`, `notes_read`, which only read)
   are allowed the same way. Stopping the unit ends the helper, but Mail may
   still finish a request it has already accepted, so a draft being saved may
-  still appear: check Mail's Drafts before saving it again. `mail_send` is
-  always refused: if a turn stops after Mail accepts the message, CAR cannot
-  tell whether it was sent, so a resumed turn could send it twice.
+  still appear: check Mail's Drafts before saving it again.
+  `mail_send` works there too, with the same approval as outside a managed
+  turn. The account, recipients, subject and time are recorded with the unit
+  before the mail is sent, and nothing is sent when that cannot be recorded.
+  The record is deleted once the turn is saved, if Mail confirmed the mail or
+  said it was not sent. Otherwise, for example when CAR stopped in the middle,
+  the mail may have been sent and the session sends nothing more. When the unit
+  is stopped, or CAR starts again, its cleanup is `quarantined` and says who
+  the mail was to, its subject and when. Check Sent in Mail, then run
+  `car lifecycle confirm-cleanup`. Restarting the computer also ends that wait.
+  Either way, every later `mail_send` in that unit asks first, even with full
+  access or an `allow` rule, and the model is told that the earlier mail may
+  have been sent. That stays so after a restart and after the unit is moved to
+  another computer: `cage_cleanups` always keeps the unit's newest `turn-mail-`
+  record.
   On macOS and Linux the local media tools (`generate_image`,
-  `generate_speech`, `generate_video`, `assemble_video`) are allowed: each
-  image, video and speech program they run, and each `ffmpeg`, is recorded with
-  the unit before it starts, and stopping the unit ends it. A managed turn does
+  `generate_speech`, `generate_video`, `assemble_video`) and `look_at_media`
+  are allowed: each image, video and speech program they run, and each `ffmpeg`,
+  is recorded with the unit before it starts, and stopping the unit ends it. The
+  model `look_at_media` asks belongs to the daemon, like the turn's own model,
+  so it is not recorded with the unit. A managed turn does
   not install CAR's speech program: `generate_speech` with a local model asks
   for that to be done outside a managed turn first. When speech on this computer
   fails in a managed turn and no model was named, the turn gets that error; the
@@ -200,8 +275,9 @@ killed, is torn down by the next boot instead.
   still be billed.
   On macOS and Linux the browser tools are allowed. Each browser is recorded
   with the unit before it opens, and stopping the unit closes it. The `ffmpeg`
-  that `browser_record_stop` runs to make a video is recorded and stopped the
-  same way, and an unfinished recording is lost. The one
+  that `browser_record_stop` runs to make a video, and the Tesseract that reads
+  text in a page's picture on Linux, are recorded and stopped the same way, and
+  an unfinished recording is lost. The one
   exception is a window the turn gave a person, with `browser_handoff` or
   `browser_await_signin`, and has not had back (a sign-in request that timed
   out counts): CAR leaves it open, also after
@@ -213,12 +289,15 @@ killed, is torn down by the next boot instead.
   has a window open it keeps the browser profile, so another browser the unit
   opens may start signed out. A person who only types or clicks in an open
   window, without a hand-off or sign-in request, is not counted as using it.
-  If a turn's Calendar, Mail, Notes, browser or local media tools were set up
-  without its record, they are refused.
+  If a turn's Calendar, Mail, Notes, browser or local media tools, or a
+  `read_image_text` that needs Tesseract, were set up without its record, they
+  are refused.
+  `run_applescript` is refused: a script can hand work to another app, and
+  stopping the script does not stop work that app has already accepted.
   Tools whose work can spawn unrecorded local
-  processes (script interpreters, the Tesseract OCR fallback for
-  `read_image_text`, and the host `shell` on Windows) are refused with a reason
-  that names the tool.
+  processes (`run_powershell`, and on Windows the host `shell` and a
+  `read_image_text` that needs Tesseract) are refused with a reason that names
+  the tool.
   `delegate` is allowed: a sub-agent gets only tools its parent turn may use,
   its processes are recorded with the same unit, and stopping the unit stops
   it. When a sub-agent's step needs approval, the approval opens on the unit
@@ -248,6 +327,23 @@ killed, is torn down by the next boot instead.
   `FoundationError` in `error.data`. For example, a `switch_config` above a
   read-only ceiling returns `{"code":"ceiling_exceeded","requested":"full_access","ceiling":"read_only"}`
   when the caller requests full access. The unit keeps its original tier.
+  When a switch starts a fresh session, the new agent gets a recap of up to
+  16,000 characters. The first goal, the last message and its reply are always
+  whole, so a longer exchange gets a longer recap, up to half the target model's
+  context window at four characters a token (256,000 characters when CAR does not
+  know the model). Past that the switch is refused with `budget_too_small`, whose
+  `needed` and `budget` are in characters, and the unit keeps its configuration.
+  The recap an outside agent gets after it lost its saved session, or after the
+  conversation moved to this computer, follows the same rule; there the message is
+  held with that reason.
+  A `switch_config` that changes the permission mode of a session it keeps also
+  withdraws a contract waiting for an answer there, once the switch reaches the
+  session, and adds a `config.contract_withdrawn` audit entry; one that changes
+  only the model does not. A switch to the unit's current configuration is
+  applied to the session too, whose saved mode a contract or `--mode` can have
+  raised. While the session is open elsewhere the switch stays queued and is
+  tried again until it is applied; the audit log says so once
+  (`outbox.effect_error`), and `car lifecycle status --unit` shows it.
   Foundation I/O failures retain `-32603` and include their typed data.
   The operator's confirmation that an earlier worker is gone is the command
   `{ command: "confirm_cage_cleanup", unit_id, cage_ids?: string[], confirmed_by: string, note?: string }`
@@ -256,6 +352,10 @@ killed, is torn down by the next boot instead.
   `{ confirmed_cage_ids, confirmed_by, containment_status }`. It adds a
   `resolution` naming `confirmed_by` to each record and never changes a
   record's `outcome`.
+  Once no record is open, a service that should be running (not paused, stopped,
+  finished or moving to another host) is started, after the rest of its restart
+  delay if it crashed; a conversation starts nothing until its next prompt or a
+  resume.
 
 Pause is its own field. Every `ManagedUnit` carries `paused: boolean` beside
 its `state`, which says what the unit is doing (`active`, `waiting_on_user`,
@@ -293,6 +393,15 @@ reported; records written before this change load as `paused: true` with
   automatically; an explicit owner `ResumeUnit` retries the same held turn.
   Bulk resume does not retry unknown deadlines. Completed tools remain in the
   turn journal and are not run again on quota recovery.
+  A `native:claude` unit also reaches this state from its own monthly spending
+  limit, before the turn starts. `reason` says so, `reset_at_ms` is the start of
+  next month, and changing or removing the limit ends the wait. When the cost of
+  the unit's last turn is unknown, `reset_at_ms` is `null` and the unit waits for
+  an explicit `ResumeUnit`, except when that turn was stopped on purpose. The end
+  of this wait sends only what the wait held: a message held for another reason,
+  such as a recap too long for the model, stays held with that reason until
+  `ResumeUnit`. Changing the model doesn't end the wait. While a unit has a limit, `lifecycle.migrate.package`
+  and a `switch_config` to a tool whose cost CAR can't see are refused.
   A `native:claude` or `native:codex` unit reaches this state from the limit its
   CLI reports in structured form, and the retried turn tells the agent that its
   last run stopped partway. A `native:gemini` or ACP unit does not: CAR has no
@@ -395,6 +504,13 @@ reported; records written before this change load as `paused: true` with
   saves the snapshot immediately; a timestamp alone waits for the next snapshot,
   so after a restart the time can reflect an earlier verified contact until the
   next successful probe.
+  A linked computer that has no direct connection is `online` when this daemon
+  heard from it through the Parslee relay in the last 10 minutes. Calling this
+  method then asks that computer for its units through the relay, in the
+  background and at most once a minute for each computer (four relay messages
+  each time). `cached` is `true` while the units shown are older than two
+  minutes, so a computer can be `online` with `cached` units. Nothing is sent
+  through the relay when nobody calls this method.
 
 #### `lifecycle.migrate.package`
 - **Params**: `{ command_prefix?: string, unit_id: string, handoff_id?: string, target_env: string, link_ceiling?: Tier, destination_root?: string }`.

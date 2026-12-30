@@ -370,6 +370,11 @@ The store is `<CAR_HOME>/memory/assistant.json` (`~/.car/memory/assistant.json`
 unless `CAR_HOME` is set). The server loads it at startup, so `memory_query`
 sees everything already remembered, and appends on each `memory_add_fact`.
 
+Several programs can have the store open at once. Each save reads the file
+again first, so it keeps what the others added or corrected. If the file can't
+be read, or another program keeps it locked for a few seconds, the save is
+refused and the file is left as it is.
+
 To give a client its own isolated memory, move the whole CAR state root:
 
 ```json
@@ -388,15 +393,11 @@ To give a client its own isolated memory, move the whole CAR state root:
 That one variable relocates every CAR state path together, which is what makes
 an isolated instance coherent rather than half-moved.
 
-Two caveats worth knowing:
-
-- **Only `memory_add_fact` is durable.** The lower-level `memory_save_knowledge`
-  / `memory_save_procedural` / `memory_delete` / `memory_intervene` tools and
-  `skill_ingest` operate on the in-process graph and are lost when the client
-  closes the server. The on-disk format has no schema for them yet.
-- **There is no lock on the store.** The server re-reads immediately before it
-  appends, which narrows but does not close the window where two processes
-  writing at the same instant lose one side's note.
+One caveat worth knowing: **only `memory_add_fact` and `memory_delete` change the
+store.** The lower-level `memory_save_knowledge` / `memory_save_procedural` /
+`memory_intervene` tools and `skill_ingest` operate on the in-process graph and
+are lost when the client closes the server. The on-disk format has no schema for
+them yet.
 
 > Before v0.48 this section described a `CAR_MEMORY_PATH` variable. That
 > variable was never implemented — the stdio server ran on a throwaway graph, so

@@ -54,6 +54,7 @@
 - Environment-keyed resolution still checks a non-empty process environment value before this RPC. Every daemon refusal is terminal but one: a `log_record_error` whose `context.pending_adoption` is `true` (this daemon holds no run of the agent and a run's raw log is on disk, so the asking process may be a survivor of the last daemon not adopted yet) is asked again every 250 ms for up to 30 seconds by a supervised agent's broker, and refused after that (car#3670). A supervised process also fails closed on transport failure; the operator CLI falls back to its existing direct store only when no daemon response arrives within the two-second broker bound. This keeps standalone CLI use working while preventing an answered denial from becoming a local read.
 - **A worker** (see [workers](workers.md)) reads the same way, for its declared names only. For a name its orchestrator handed over in `workers.start` `values`, it reads that value, and for any other declared name the store's. The read is journaled as above, in the worker's own folder, with the name and no value. No other agent has a per-agent value: an installed agent reads the one CAR-wide value for each name.
 - Host and ordinary authenticated callers that omit `operator_broker` retain the existing generic `secret.get` behavior. Daemon-private slots remain unavailable on that generic path.
+- **The Microsoft 365 files sign-in is operator-only** (car#16402). The service-`"car"` slots `CAR_MSGRAPH_FILES_TOKEN` and `CAR_MSGRAPH_FILES_REFRESH` can open the person's own files, so an ordinary caller's `secret.get` on either fails; only a session with the host role reads them. A daemon without a host token has no such session, so nothing reads them there. The key and service are compared the way CAR compares its other reserved names. The daemon still uses the sign-in itself for the files an agent was granted. A coding check that names one of these slots, or one of the daemon-private slots, as its credential is told that it is missing.
 
 #### `secret.delete`
 - **Params**: `{ service?: string, key: string }`
@@ -77,7 +78,7 @@
   account without their values. Use `sync.status` for local catch-up status.
 - **Params**: `{}`
 - **Returns**: `{ secrets: [{ service: string, key: string, exists: boolean | null }] }`
-- Lists the **names** of secrets stored through the FFI/CLI/WS surface — never the values. Backed by the `~/.car/secret_index.json` name index (the OS keychain has no portable enumeration), with each name joined to a live existence check (`exists` is `null` when the backend couldn't be probed). CAR-internal secrets written directly to the keychain (connector OAuth tokens, browser session refs) are deliberately absent.
+- Lists the **names** of secrets stored through the FFI/CLI/WS surface — never the values. Backed by the `~/.car/secret_index.json` name index (the OS keychain has no portable enumeration), with each name joined to a live existence check (`exists` is `null` when the backend couldn't be probed). CAR-internal secrets written directly to the keychain (connector OAuth tokens, browser session refs) are deliberately absent. If the index can't be read, the call fails with code `backend` instead of returning an empty list, and CAR leaves the file alone; the secrets themselves are still saved.
 
 
 {% endraw %}

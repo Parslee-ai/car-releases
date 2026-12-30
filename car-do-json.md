@@ -99,6 +99,9 @@ call that started but has no recorded result may have run, so it is answered
 as interrupted and not run again. `--resume` with a session cannot be combined
 with `--serve`, `--until`, or `--infer-until`.
 
+`--resume` also takes the id of a chat the built-in assistant answered through
+`car do --serve` on this computer, such as `chat-…`.
+
 `car do --resume <run-id>` still continues a run checkpointed through the
 daemon's sync oplog before this change: an omitted goal is restored from the
 checkpoint, and a different goal, working repository or model-visible tool set
@@ -135,12 +138,27 @@ failure as the run's answer.
   "substitution_reason": "timed_out",
   "receipts": { … },
   "ungrounded_claims": [ … ],
+  "desktop_actions": [ … ],    // mail, calendar, message, browser and web changes
+  "desktop_actions_omitted": 0,
   "sandbox": { … },
   "work_context": null,        // the bound org, or null for personal work (see below)
   "elapsed_seconds": 94.2,
-  "goal": { … }                // --until / --infer-until runs, and sessions with a contract
+  "goal": { … },               // --until / --infer-until runs, and sessions with a contract
+  "not_saved": "…"             // only when the finished answer's last save could not be made
 }
 ```
+
+A run in an organization needs Parslee to confirm that you are a member. When
+Parslee can't answer right now (it is slow, down or limiting requests), `car do`
+waits and asks again, for up to five minutes at each point it needs an answer:
+at the start, before a model call, and when a run that keeps its checkpoints in
+the daemon (a resumed `run-…` id) saves. Each wait is reported on stderr, as an
+`admission_wait` event or, before a model call, as `inference_retry` with
+`data.reason: "organization_admission_rate_limited"`. Ctrl-C ends the wait. A
+denial is never waited out. When the time runs out, the error says how long CAR
+waited, and it is safe to run again. If that happens only to the last save of a
+finished answer, the run still succeeds and `not_saved` says so: resuming that
+run would repeat its last step.
 
 **`car do` runs exactly one model per run.** A model you name with `--model`
 or `CAR_DO_MODEL` runs exactly as named. With none named, `car do` takes the
@@ -171,7 +189,12 @@ fields remain in the shared document schema for other callers.
 `car do` checks the standing setting for the run's work context. `car paid-inference
 always` allows paid inference without asking for personal runs only; `car
 paid-inference ask` turns off every standing allowance, personal and
-organization; `car paid-inference status` reads them. A run bound to an
+organization; `car paid-inference status` reads them. When CAR
+can't read the saved setting, `car do` asks before any paid call, `status` says
+which file it is and what to do, and `always` saves nothing over it. `ask` still
+turns every allowance off when the file is damaged: CAR keeps the damaged file as
+`paid-inference.json.corrupt.<milliseconds>.bak` and starts a new one. If the
+file can't be opened at all, `ask` says that the choice was not saved. A run bound to an
 organization uses paid inference without asking only when a person answered
 "Yes, always" to an ask from a run in that organization, and that answer covers
 that organization alone. Otherwise `car do` asks before any paid call, naming
@@ -190,6 +213,13 @@ and three failed reads of the ask in a row end the wait with
 the terminal; `--json` mode never prompts on the terminal and instead refuses
 with `PaidInferenceNotAuthorized` when daemon approval is unavailable. With
 neither, it stops at once.
+
+Paid media the run makes with a tool asks the same way, whether or not a free
+model could have made it. "Yes, always" and `car paid-inference always` never
+cover media, so that question offers only the one-time yes and "Decline". It
+names the price, or says it is not published, and the organization whose Parslee
+balance pays. The yes covers that model and payer for the rest of the run, up to
+the price shown. A refused media call is a failed tool result; the run goes on.
 
 ```jsonc
 // status: "error"
@@ -320,7 +350,8 @@ to one. All of these exit 2 before any model call.
 "ResponseFormatUnsupported"`. A run that would work in an organization but
 cannot be bound produces `error: "WorkContextUnavailable"`. That happens when
 the daemon is not running, or when the org cannot be used, for example because
-no signed-in login holds it. The stdout invariant holds across startup errors
+no signed-in login holds it, or when Parslee could not confirm membership for
+five minutes. The stdout invariant holds across startup errors
 and normal or failed completions: a `--json` invocation that isn't terminated by
 a signal always writes exactly one document, so you never have to distinguish
 "no output" from "no answer".
@@ -376,6 +407,51 @@ Two limits, and both matter:
 - A populated array does not mean the assistant lied. It means the wording
   claimed an operation the receipts do not show, which is worth saying out loud
   and is not the same as a false result.
+
+## `desktop_actions` — was the change checked?
+
+Every call that changed something through a mail, calendar, message, browser or
+web tool, and whether a later read in the same session found it again. Success
+and failure documents both carry it.
+
+```jsonc
+"desktop_actions": [
+  {
+    "action": "calendar_create_event",
+    "ok": true,                  // the call itself succeeded
+    "verified": true,            // a later read found the same event
+    "target": "Review",
+    "identifier": "event-7",
+    "evidence": {
+      "event_id": "event-7",
+      "title": "Review",
+      "calendar_readback": {     // what the later read returned
+        "title": "Review",
+        "start": "2026-12-03T19:00:00Z",
+        "end": "2026-12-03T19:30:00Z",
+        "all_day": false
+      }
+    }
+  }
+],
+"desktop_actions_omitted": 0
+```
+
+- `ok: true, verified: false` means the tool reported success and nothing read
+  the result back. Say so rather than calling it confirmed.
+- A change sent with `http_request` always has `verified: false`, even when a
+  later request fetched the item. CAR does not look for an id inside a web
+  response's body. Read `receipts` for the requests that ran.
+- `ok: false` on a mail send does not prove that nothing was sent. The tool also
+  fails when it can't confirm delivery, so check before sending again.
+- An empty list means that no such change was attempted. If `summary` says an
+  email was sent or an event was added and the list is empty with
+  `desktop_actions_omitted: 0`, the run made no such call. An email or event can
+  still be created another way, such as by a shell command.
+
+Reads are not listed. The list holds at most 8192 bytes: the newest changes are
+kept, and `desktop_actions_omitted` counts the ones left out. Changes to local
+files, spreadsheets included, are not in it.
 
 ## `receipts`
 
@@ -460,13 +536,34 @@ What the run was actually bound to, not what was requested.
 "sandbox": {
   "mode": "docker",            // or "local"
   "image": "python:3.11",      // null when local
-  "network": "none",           // "host" when local
+  "shell": "container",        // or "confined" (--local-confined), or "host"
+  "network": "none",           // what commands can reach; "host" when shell is "host"
   "tier": "SandboxEdit",       // the session's permission mode: ReadOnly, SandboxEdit or FullAccess
   "root": "/work",             // where the run stands
   "mount": null,               // non-null ⇒ the container can reach MORE than root
-  "fallback_notice": null      // non-null ⇒ sandbox was requested and unavailable
+  "fallback_notice": null,     // non-null ⇒ sandbox was requested and unavailable
+  "missing_tools": ["bun"]     // left out unless a command's tool was missing
 }
 ```
+
+`missing_tools` names the tools that commands in this run looked for and the
+sandbox `image` did not have. A tool is listed only when the container's own
+shell reported the command as not found (exit code 127) and CAR confirmed the
+tool is absent. A script that checks for a tool itself and exits with another
+code is not listed, nor is a command whose exit code another command replaced,
+as in `bun test | tail`. So a missing field does not mean every tool was there.
+To give a run the tool, start it again with `--image` and an image that has it,
+with `--local-confined` on a Mac, or with `--local`, which asks before each
+command.
+
+`shell` says where commands ran. `confined` means the person started the run
+with `--local-confined`: commands used this Mac's own tools and had no network,
+and the scripts and programs they ran could read most files the account can read. `mode` is `local` for those runs
+too, so read `shell` to tell them from an unconfined one. A run that cannot be
+confined, or that a supervised agent starts, ends with exit code 2 and
+`ConfinementUnavailable` or `InvalidArguments`, and nothing runs. So does
+resuming a session that once ran confined without passing the flag again, with
+`ConfinedSession`.
 
 `tier` is the mode the session runs at, set by `--mode`, the saved session or
 `[permissions]` in `config.toml`. In `ReadOnly` every edit and command is
@@ -527,7 +624,8 @@ Each stderr line is `{"type", "phase", "message", "data"}`.
 | `started` | Run began. `data` carries the goal, model, sandbox posture, and `work_context` (the bound org, or `null`). |
 | `inference_started` | A model call is about to begin, emitted before CAR awaits the generator. `data.model` is the requested model (or `(router)`), `data.attempt` is `1`, and `data.turn` is the assistant turn. It repeats every 60 s while the call is still awaited, with `data.waiting_ms` (how long it has waited, present only on a repeat) and `data.attempt` naming the attempt in flight. |
 | `paid_question` | The model call waits for a person to allow a charge, or stopped waiting. `data.model` is the model, `data.state` is `waiting`, `queued` (another message's question about the same model is open) or `settled`, and `data.approval_id` names the host approval while `waiting`. |
-| `inference_retry` | A transient remote failure will be retried. `data.model` is the canonical model, `data.attempt` is the attempt about to start, `data.reason` is a generic failure class (`http_status` or `transport`), and `data.backoff_ms` is the delay before it starts. Provider response bodies are never copied into this event. |
+| `admission_wait` | Parslee can't confirm the organization membership right now, so `car do` is waiting to ask again. `data.reason` is `organization_admission_rate_limited` whether Parslee limited the request or did not answer, `data.retry_in_ms` is the wait before the next try, and `data.limit_secs` is the most it waits in all. |
+| `inference_retry` | A transient remote failure will be retried. `data.model` is the canonical model, `data.attempt` is the attempt about to start, `data.reason` is a generic failure class (`http_status` or `transport`, or `organization_admission_rate_limited` while Parslee can't confirm the organization membership), and `data.backoff_ms` is the delay before it starts. Provider response bodies are never copied into this event. |
 | `model_served` | One model call completed. `data.model_id` is the canonical model that served the turn; `data.local_last_resort` is true only when CAR appended and then used an on-device model behind a remote-only chain, and on a substituted turn (last resort, or every turn after a startup substitution) `data.substituted_from` and `data.substitution_reason` name the model it stood in for and why. `data.route_class` (`local`, `free_open_router`, `subscription` or `paid`) is present only when CAR can tell what kind of route served; its absence means unknown, never free. Each entry of `models_served` carries the same optional field. |
 | `text` | The model's prose for a turn — plus the loop's own bracketed notices (below). |
 | `tool_called` | A tool is about to run. `data.call_id` is CAR-generated, `data.sequence` is its one-based position in the turn, plus `data.tool` and `data.brief` (the goal, for `delegate`). |

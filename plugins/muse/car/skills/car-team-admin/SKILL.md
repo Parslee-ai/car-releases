@@ -16,7 +16,7 @@ Keep four decisions separate:
 - Device enrollment establishes the device's verified identity and context.
 - Worker consent grants bounded execution for specified repositories and capacity.
 
-Use `car fleet status`, `car fleet enroll --help`, and `car fleet revoke --help`
+Use `car fleet worker`, `car fleet enroll --help`, and `car fleet withdraw --help`
 for the existing personal fleet workflow. Personal fleet membership is not proof
 of support for another user's organization worker. Consult the running daemon's
 capability catalog for organization operations; if the required admission is

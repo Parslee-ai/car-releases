@@ -56,6 +56,10 @@ Useful flags:
 - `--local` — run on this machine instead of the sandbox. Requires
   `--full-access` for writes and shell. Only when the task genuinely needs this
   filesystem; the sandbox is the default for a reason.
+- `--local-confined` — use this Mac's own tools in a confined shell with no
+  network. Its commands can read most of the person's files, so pass it only
+  when the person asked for it in this conversation. Never add it to work around
+  a missing tool: name the tool and let them choose.
 - `--max-turns N` — raise for large jobs (default 50).
 
 Never add `2>/dev/null`. Progress events are on stderr.
@@ -97,10 +101,13 @@ Two limits, and state them correctly:
 
 ### `sandbox` — say where it ran
 
-Report `mode` and `network`. If `fallback_notice` is non-null, say so
+Report `mode`, `shell` and `network`. If `fallback_notice` is non-null, say so
 explicitly: the sandbox was requested and unavailable, so the work ran on the
 user's own machine. That is a materially different result from one that chose
 local, and the user needs to know which happened.
+
+If `missing_tools` is there, name those tools and say that the commands needing
+them did not run. Never report such a test or check as passed.
 
 If `mount` is non-null, say that too. The run started inside a subdirectory of a
 git repository, so the whole repository was mounted — read and write — to give

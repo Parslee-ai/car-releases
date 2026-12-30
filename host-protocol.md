@@ -338,7 +338,7 @@ echoes it; the daemon forwards it unchanged.
   most the first 2,048 UTF-8 bytes plus a truncation marker, and sends
   only closed-world structured evidence (ids, URLs, status/title, and
   collection counts, and the `path` / `edited` / `image_path` /
-  `audio_path` a tool wrote). The macOS host keeps the excerpt collapsed until
+  `audio_path` / `video_path` a tool wrote). The macOS host keeps the excerpt collapsed until
   requested and shows count/final-URL/id evidence in the row headline.
 - `todos` — the conversation's whole task list after a successful
   `todo_write`: `{ items: [{ id: number, text: string, status: "open" |

@@ -94,7 +94,7 @@ env = { RUST_LOG = "info" }
 restart = "on_failure"           # never | on_failure | always
 max_restarts = 10
 backoff_secs = 5
-auto_start = false               # spawn immediately on install and on car-server boot?
+auto_start = false               # spawn immediately on install and on car-server boot? (first install only; an upgrade keeps the agent's current setting)
 # Optional least-privilege scope for the per-agent daemon token. Names must be
 # agent/operator/owner-role methods from `car capabilities --json`; host-role
 # methods are rejected. Omit for legacy unrestricted behavior; [] denies every
@@ -164,10 +164,14 @@ Four sub-shapes:
    `car install` verifies the file in place. Use when you're
    shipping a binary the user already has on disk.
 2. **Binary URL + sha256** — `binary_url` is an `https://` URL
-   the publisher hosts. `car install` fetches, verifies the
-   digest, writes the binary under
-   `~/.car/agents/<id>/bin/<basename>`, chmods +x on POSIX, and
-   rewrites `command` to the local path. Use when distributing
+   the publisher hosts. Once you agree to the install, `car install`
+   fetches, verifies the digest, writes the binary under
+   `~/.car/agents/<id>/bin/<digest>/<basename>` (`<digest>` is the
+   first 16 hex digits of the `sha256`), chmods +x on POSIX, and
+   rewrites `command` to the local path. An installed agent's binary
+   is never written over: if the install is refused, the new binary is
+   deleted and the agent keeps the one it had. After an upgrade, the
+   earlier one is deleted. Use when distributing
    through GitHub Releases or similar.
 3. **Interpreter on PATH** — set `interpreter` (a bare program
    name like `"node"`, `"python3"`, `"deno"`) instead of
@@ -203,8 +207,8 @@ later phase alongside full pure-data bundle support.
 
 1. CLI reads `manifest.toml`, parses via `car_bundle::AgentManifest::from_toml_str`.
 2. For `external_process`:
-   - If `binary_url` is set, fetch via reqwest, verify
-     `sha256`, write locally, rewrite `command`.
+   - If `binary_url` is set, rewrite `command` to where the binary
+     will go. Nothing is fetched yet.
    - If only `sha256` is set, verify the file at `command`
      in place.
    - If `interpreter` is set (and `command` is not), the daemon
@@ -216,7 +220,8 @@ later phase alongside full pure-data bundle support.
    `agents.install`. When you run it at a terminal, it first asks
    whether to install the agent with CAR's permission (naming the
    command CAR will run) and presents CAR's local host key only after a
-   yes.
+   yes. A `binary_url` binary is fetched, verified against `sha256` and
+   written after that yes, just before `agents.install`.
    With `--yes` or no terminal it never presents the key, so a daemon
    with a host token refuses the install; use the CAR app, or run it in
    your terminal (car#2444).
@@ -231,13 +236,17 @@ later phase alongside full pure-data bundle support.
    `~/.car/agents/<id>/`, keeps its id, and nothing changes. The
    error names the installed agent and version. The same version is
    refused as "this version is already installed" (remove it first
-   with `car uninstall <id>` to install it again); a different
+   with `car uninstall <id>` to install it again, which also clears
+   the permissions you gave it, stops sharing it and withdraws its
+   open requests); a different
    version, older ones included, replaces the installed agent only
    with `car install --upgrade` (`upgrade: true` on
-   `agents.install`). Versions compare by semver when both parse.
+   `agents.install`). Versions compare by semver when both parse. An
+   upgrade keeps the name, auto-start and restart settings the agent has
+   now, and the environment values you added.
    Switching between a supervised and a `pure_data` /
    `health_url`-only bundle under one id is refused: uninstall
-   first.
+   first, which clears the same things.
 6. Daemon adopts the agent: writes
    `~/.car/agents/<id>/manifest.toml`, mirrors the entry into
    the legacy `agents.json` only if that file already exists (a fresh install never creates it; dual-write during the phase 1
@@ -326,7 +335,7 @@ new one is needed.
 
 | Command | Effect |
 |---|---|
-| `car install <path>` | Install the manifest at `<path>/manifest.toml`. Local-install path; registry refs land in a later phase. Refuses an id that is already installed; `--upgrade` replaces it with a different version. |
+| `car install <path>` | Install the manifest at `<path>/manifest.toml`. `car install <namespace>/<name>[@<version>]` resolves the agent in a registry's `index.json` first; `--registry` names the registry (a URL or a local folder), and the default is the public one. Refuses an id that is already installed; `--upgrade` replaces it with a different version. |
 | `car ls` (alias `agents`) | List every installed agent (id / status / pid / command). `--json` for tooling. |
 | `car inspect <id>` | Show one agent's manifest + runtime status. `--json` supported. |
 | `car start <id>` | Start an installed spawnable agent. |
@@ -407,12 +416,6 @@ clone) adjust it.
 
 ## What's NOT shipped yet
 
-- **Registry refs** — `car install <namespace>/<name>` resolution
-  against the hosted `car-agent-registry`.
-  The catalog (`index.json` + signed/digest-pinned manifests) exists
-  now; the CLI-side resolution that fetches a row by `<namespace>/<name>`
-  is the remaining piece. Today the manifest URL goes in `binary_url`
-  directly, or you point `command` at a local file.
 - **Pure-data bundle loading** into the memgine. The manifest
   format supports it; the loader is a separate phase per the
   portability roadmap.

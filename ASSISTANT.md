@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.83.0**. Check yours with `car --version`; if it
+> Describes CAR **0.84.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -39,6 +39,24 @@ this document changes between the three modes — they share one system prompt,
 one tool set, and one loop; they differ only in how a turn starts and how
 output is delivered.
 
+**One conversation, any of the three.** A chat answered by `car do --serve`,
+such as one in the CAR app or from your phone, is saved like any `car do`
+session. Continue it with `car do --resume <chat id or session id>` or
+`car acp serve`, and what you add there is in the chat the next time you write
+to it. Two programs can't answer in one chat at once: the second is told which
+one has it open. If CAR stops while it is answering, the next message is
+answered and nothing that already ran runs again. A call that was still waiting
+for your approval is closed without running.
+
+These chats are saved as readable files on this computer, in your own CAR folder
+(`<CAR_HOME>/harness`, normally `~/.car/harness`), also when you are signed in to
+Parslee. What CAR syncs through Parslee stays encrypted. Chats with an
+organization's agent, and answers in shared rooms, are not saved there.
+
+Deleting a chat in the CAR app moves the app's own copy to the Trash. It does
+not delete this saved session, or the copy CAR's background service keeps for
+the assistant and syncs.
+
 Full flag reference (`--local`, `--full-access`, `--until`, `--json`, …) is in
 [CLI.md](./CLI.md#car-do).
 
@@ -49,7 +67,12 @@ running anything:
 
 - Container image `python:3.11` by default (override with `--image`) — the
   full (non-slim) image, so git/gcc/make/curl are present without network
-  access to fetch them.
+  access to fetch them. Tools installed on your computer, such as `bun`, are
+  not in it. When a command isn't found there, `car do` names the tool and the
+  image, and `--json` lists it in `sandbox.missing_tools`. To give a run the
+  tool, use `--image` with an image that has it,
+  [`--local-confined`](#your-macs-own-tools-confined---local-confined), or
+  `--local`.
 - `--network none`: file writes and shell execute **inside** the container;
   network tools (`http_request`, `web_search`, browser control) run from the
   **host**, because the container can't reach the network at all.
@@ -63,7 +86,57 @@ running anything:
 - `--mode read_only` starts a session that can read, search and plan and
   changes nothing (see [Permission mode](#permission-mode)).
 
-Either way, execution goes through the runtime's admission gates before
+### Your Mac's own tools, confined (`--local-confined`)
+
+`car do --local-confined "run the tests and fix what fails"` uses the tools
+installed on your Mac, such as `bun`, in a confined shell instead of the
+container. You choose it for each run, and it works with `--json`, `-p` and
+`--until`. The container stays the default.
+
+**Commands run without asking, and they can read far more than in the
+container. What they print goes to the model you are using.**
+
+| | Container (default) | `--local-confined` |
+|---|---|---|
+| Commands can read | The mounted folder or repository | A script or program can read most files this account can read, except sign-in files and CAR's own data. CAR refuses `cat`, `grep`, `ls`, `cp` and similar commands on paths outside the repository |
+| Commands can write | The mounted folder, including `.git` | The repository and private temporary folders; not Git data, hooks or `.car` |
+| Commands can reach | No network | No network, not even services on this Mac, whatever `car code` trusts |
+| File tools can reach | The mounted folder | The repository folder |
+| Web, browser, mail, message, app, connector and memory tools | Available | Turned off, whatever you allowed before |
+| Helpers started with `delegate` | Every tool the run has | File tools only, no commands |
+
+- **Refusing `cat` on an outside path is a guard, not a limit.** CAR does not
+  check what a script or program does once it runs, so treat your files as
+  readable.
+- A program written inline is refused, as in `python3 -c`, `node -e` or `sh -c`.
+  Put it in a file in the repository and run that. Ordinary commands such as
+  `cargo test`, `bun test` and `python3 test.py` run as usual.
+- A test that starts its own server, or calls one on this Mac, fails. The
+  result says that the missing network may be why.
+- No approval lets a command leave the confined shell.
+- It needs macOS and a Git repository. If CAR cannot confine the folder, the run
+  stops before it starts; it never falls back to an unconfined shell.
+- A run that a supervised agent starts cannot use it. **CAR cannot tell who
+  typed the flag**, so a coding session that can run `car do` can also pass it.
+- A session that ever used the flag can only be resumed or forked with it, in
+  every CAR app, because its history can hold text from any file on your Mac.
+  Without the flag nothing starts; start a new session instead. CAR versions
+  from before this flag don't know about the limit, so don't open such a
+  session with one.
+- Its text stays out of everything CAR keeps for later: it isn't recorded for
+  telemetry, CAR learns no commands from it, and the list of
+  delegated work shows that it ran but not what was asked or answered. It also
+  can't continue an older run by its `run-…` ID, because those can sync to your
+  other computers.
+- Outcome contracts (`/mode edit <check>`) are off in such a session. Use
+  `--until`, which runs its check in the confined shell.
+- Full access is off too. CAR refuses `/mode full_access` when you type it, and
+  says why.
+- Only the ways out that CAR knows about are blocked. Other macOS services may
+  still act on a command's request, so use the container for work you don't
+  trust.
+
+In every posture, execution goes through the runtime's admission gates before
 anything runs: a **static verification gate** (tool exists, parameters are
 well-formed) and an **information-flow gate**, installed by default. The
 information-flow gate refuses a proposal in which confidential local data
@@ -139,9 +212,9 @@ so their artifact writes cross the sandbox boundary:
 
 | Tool | Parameters |
 |---|---|
-| `generate_image` | `prompt`, `output_path?`, `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` |
-| `generate_speech` | `text`, `output_path?`, `voice?` |
-| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `duration_seconds?` (default 5), `resolution?: "draft"\|"hd"` (draft is 896x512 and the default; hd is 1280x704 locally), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "local"\|"veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` (must end in `.mp4`) — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 20 s or an `hd` clip of at most 10 s, with no Studio provider named) and renders remotely, billed, when the request asks for a longer clip or a named Studio provider, or when no local model is installed. `provider: "local"` keeps the clip on this Mac: it renders on the local model or is refused with the reason, and is never sent anywhere or billed. A remote clip goes to the Parslee gateway when the gateway publishes a price for exactly that clip (text-to-video, 16:9 or 9:16, at a length it lists), and to Parslee Studio otherwise. The gateway's charge comes back as `charge_usd`; it is null for Studio, which reports none. A failed local render is never re-sent to Studio by itself; the error says how to ask for Studio. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused; Studio's provider picks the exact size, and neither remote route takes `seed` (the result lists it under `dropped`). A 4-second local draft took 2 minutes with LTX 2.5 and 3 with LTX 2.3 on a busy M5 Max (896x512, 97 frames), using the model's distilled weights; the first draft fetches them when they are not installed, and without them a draft can take most of an hour; a Studio clip takes 1–4 minutes. The result names the `route` (`local`, `gateway` or `studio`), the `route_reason`, the model and the clip's `width`/`height` (for a remote clip, the size ffmpeg measured), plus `checks`: ffmpeg's verdict, from a strict decode pass (`-xerror`), that the clip decodes, its video runs as long as asked, has the asked size and is not mostly black (a clip that holds still is a warning). A clip that fails is not written to `output_path`. If it still plays, it is kept beside it as `<name>.rejected.mp4` and the error names it, so a billed or long render is not lost; a clip that does not decode is discarded. A failed local clip is reported with how to ask for Studio, and a failed remote clip is reported as billed. A Studio clip whose length differs from the request comes back with a `warnings` entry; a gateway clip of another length or shape than it was priced for fails the checks. Without ffmpeg the request is refused before anything renders or is billed. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
+| `generate_image` | `prompt`, `output_path?`, `quality?: "draft"\|"medium"\|"high"` (default draft: free on a local image model; without one, and always for medium and high, it renders on the Parslee gateway and is billed), `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` (local only) |
+| `generate_speech` | `text`, `output_path?`, `voice?` (a preset voice id), `speed?` (0.5 to 2.0), `voice_description?` (a voice in words), `reference_audio_path?` with `reference_transcript` and `speaker_agreed: true` (copies a voice) — runs on this computer's own voice models at no charge. CAR picks the first installed model that can use every control in the call; a control no installed model can use is refused by name, saying which models can use what. With the built-in models, Kokoro takes `voice` and `speed` and Qwen3-TTS copies a voice; none takes `voice_description` yet. Copying a voice needs a clip inside the working folder, the exact words spoken in it, and a statement in the call that the speaker agreed. Use it only for a voice you have the right to use. If the local models fail, or none can use the controls and the paid voice can (it takes `voice`), CAR can use a paid voice only when a person allows the charge, and never when the project sets `speech_allow_remote_fallback = false`. The result gives `duration_seconds`, `model_used`, the `route` (`local` or `remote`) and `route_reason` |
+| `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `end_image_path?` (a still the clip ends on, with or without `image_path`; local only), `duration_seconds?` (default 5), `resolution?: "draft"\|"hd"` (draft is 896x512 and the default; hd is 1280x704 locally), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "local"\|"veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` (must end in `.mp4`) — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 20 s or an `hd` clip of at most 10 s, with no Studio provider named) and renders remotely, billed, when the request asks for a longer clip or a named Studio provider, or when no local model is installed. `provider: "local"` keeps the clip on this Mac: it renders on the local model or is refused with the reason, and is never sent anywhere or billed. A remote clip goes to the Parslee gateway when the gateway publishes a price for exactly that clip (text-to-video, 16:9 or 9:16, at a length it lists), and to Parslee Studio otherwise. The gateway's charge comes back as `charge_usd`; it is null for Studio, which reports none. A failed local render is never re-sent to Studio by itself; the error says how to ask for Studio. When this Mac has too little free memory, the error names the longest and largest clip that would fit now, by the same check that refused it; a draft of up to 5 seconds needs about 8 GB less than any longer or larger clip. When the limit is the model memory budget instead, it names the budget. `negative_prompt`, `audio_guidance` and `audio_path` are refused with the reason: the pipeline this tool uses reads none of them. Lay sound under a clip with `assemble_video`. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused; Studio's provider picks the exact size, and neither remote route takes `seed` (the result lists it under `dropped`). A 4-second local draft took 2 minutes with LTX 2.5 and 3 with LTX 2.3 on a busy M5 Max (896x512, 97 frames), using the model's distilled weights; the first draft fetches them when they are not installed, and without them a draft can take most of an hour; a Studio clip takes 1–4 minutes. The result names the `route` (`local`, `gateway` or `studio`), the `route_reason`, the model and the clip's `width`/`height` (for a remote clip, the size ffmpeg measured), plus `checks`: ffmpeg's verdict, from a strict decode pass (`-xerror`), that the clip decodes, its video runs as long as asked, has the asked size and is not mostly black (a clip that holds still is a warning). A clip that fails is not written to `output_path`. If it still plays, it is kept beside it as `<name>.rejected.mp4` and the error names it, so a billed or long render is not lost; a clip that does not decode is discarded. A failed local clip is reported with how to ask for Studio, and a failed remote clip is reported as billed. A Studio clip whose length differs from the request comes back with a `warnings` entry; a gateway clip of another length or shape than it was priced for fails the checks. Without ffmpeg the request is refused before anything renders or is billed. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
 | `assemble_video` | `shots` (clip paths in playing order, 1–60), `voiceover_path?`, `music_path?`, `music_volume?` (0–1, default 0.25), `output_path?` (default `assets/film.mp4`, must end in `.mp4`) — advertised with `generate_video`. Cuts the shots into one MP4 on this Mac with ffmpeg at no charge: every shot is scaled and padded to the first shot's size (rounded down to even sides) at 24 fps and joined in order, the voiceover plays from the first frame, and the music loops under the whole film. The shots' own sound is not kept. Each shot is checked first (one that does not decode or is mostly black is refused) and the film is checked before it is written: a film that fails is not saved. The film is as long as its shots; a voiceover longer than that is cut, and `warnings` says by how much when more than 0.1 s goes. Needs ffmpeg |
 
 **hosted media tools (`full_access` tier), advertised only with a Parslee
@@ -155,24 +228,66 @@ session:**
 | `generate_song` | `prompt`, `duration_seconds?` (30–480, default 60), `style?`, `lyrics?`, `instrumental?`, `title?`, `output_path?` — Suno, full song with vocals, up to 8 minutes |
 | `list_voices` | — lists Studio's stock voices plus any this org has cloned from real people; call before `generate_voiceover` when a specific voice matters |
 | `generate_voiceover` | `text`, `voice?` (name or id — matched against `list_voices`), `rate?` (e.g. `"-10%"`; **omitting it is not neutral** — the tool description documents measured wpm at each setting and recommends `"-10%"` for narration), `output_path?` |
-| `produce_commercial` | `brief`, `duration_seconds?` (8–60, default 20), `voiceover_script?`, `voiceover_voice?` (default `"brian"`), `music?` (default true), `output_path?` — plans shots, generates keyframes/video, adds voiceover and a music bed, and assembles a finished MP4. Slow (real productions run up to ~25 minutes) |
+| `produce_commercial` | only when the person asks for Parslee Studio by name; the assistant makes any other ad itself. `brief`, `duration_seconds?` (8–60, default 20), `voiceover_script?`, `voiceover_voice?` (default `"brian"`), `music?` (default true), `output_path?` — plans shots, generates keyframes/video, adds voiceover and a music bed, and assembles a finished MP4. Slow (real productions run up to ~25 minutes) |
+
+**Paid media needs a person's yes.** Permission to change files does not cover
+a charge, and neither does `car paid-inference always`, which is for paid
+inference only. Before anything a remote service bills for is sent (a `medium`
+or `high` image, a remote clip, any of the hosted tools above except
+`list_voices`), CAR asks a person on the Mac, the phone or the terminal, with
+the most it can cost or "price not published" and the organization whose Parslee
+balance pays. Only the owner can answer: an agent cannot approve its own or
+another agent's spending. In `car do` and in an agent it serves, a yes covers
+that service and payer for the run, up to the price that was shown; elsewhere it
+covers one call. If the active organization changes while CAR asks, nothing is
+sent. With no yes, or nobody to ask, nothing is sent or charged.
 
 Every generator returns a **file path under the working directory**, never
 inline bytes — the artifact contract exists so a producer's output survives
 the loop's observation-size cap; embed or read the path like any other file.
+
+**Making a whole piece.** For a video, ad, song or set of images, there is a
+`media-production` guide that the assistant loads with `read_guide`. The video
+tools' descriptions tell it to do that first. The guide is compiled into CAR. It covers the brief, a look, a shot plan saved in the
+working folder, a still for each shot, short drafts, checking each take,
+sound, assembly and an honest handover.
+
+| Tool | Parameters |
+|---|---|
+| `read_guide` | `name` (`media-production`): returns the guide. Read-only, never asks |
 
 ### Vision — reading images back
 
 The consumer counterpart to the generators. `read_image_text` (OCR) runs via
 the Apple Vision shim on macOS with a Tesseract fallback elsewhere;
 `classify_image` runs via Apple Vision on macOS and a bundled MobileNetV2
-model elsewhere (auto-downloaded and cached on first use off-macOS). Both are
-read-only; each is advertised whenever its own backend is present.
+model elsewhere (auto-downloaded and cached on first use off-macOS). All three
+tools here are read-only; the first two are advertised whenever their own
+backend is present.
 
 | Tool | Parameters |
 |---|---|
 | `read_image_text` | `image_path` — OCR: screenshots, scans, photographed documents, or a generated image containing words |
 | `classify_image` | `image_path`, `top_k?` (default 5, max 20) — ranked content labels with confidence |
+| `look_at_media` | `paths` (one or more png, jpg, jpeg or webp pictures and mp4, mov, m4v, webm or mkv clips), `question`, `frames?` (per clip, 1 to 12, default 6). At most 12 pictures and frames in one call |
+
+`look_at_media` asks a vision model about pictures and clips, so the assistant
+can check its own takes. The engine picks the model from those **installed on
+this computer**, favouring the most capable one. The files never leave it, nothing is downloaded and nothing is
+charged, so it does not ask for approval. If no installed model can look, or
+there is not enough memory, the call fails and says that nothing was looked at.
+It does not use a cloud model instead, even when the chat itself runs on one.
+Frames are taken with `ffmpeg`, evenly spaced from the clip's first
+frame to its last. The model sees each picture on its own, because a small local model mixes up
+several shown at once. The result's `looked_at` lists every picture, with the
+time of each frame in seconds, what the model `saw` (what the picture shows, then
+the answer for it) and `model_used`; the model that answers first is asked about
+all of them. The assistant compares the entries itself. `not_looked_at` lists
+pictures that got no answer and why, `cut_off` marks an answer that stopped at
+its length limit, and `no_picture_at` lists times that gave no frame. It does not hear sound. The question and the answer are left out of CAR's
+telemetry. Words inside a picture can come from anyone, so
+the answer is treated as outside content, and a command or online tool the
+assistant runs afterwards asks for approval.
 
 ### Browser control and recording — `full_access` tier
 
@@ -283,6 +398,15 @@ command that has to pass before the work is done.
 /approve                                   # or /deny, which changes nothing
 ```
 
+- The question shows the mode, the command and, when you named none, why CAR
+  suggests that one. A plain answer counts only once you have been shown the
+  question. A script must name it, `/approve <gate>`, with the ID CAR prints on
+  stderr. `/mode` during a turn asks when the turn ends.
+- An unanswered contract is withdrawn when you choose a mode, with `/mode read_only`
+  or `--resume <session> --mode read_only`, or when `/undo` or `/rollback` takes back
+  the turn it was asked in. CAR says so. `car lifecycle switch` to another mode
+  withdraws it too: a later answer changes nothing and is told the contract no
+  longer waits. A switch that changes only the model leaves it open.
 - Approving moves the session, under the same id, into its own Git worktree in
   `<CAR_HOME>/harness/worktrees/`. It holds the files as they were, uncommitted
   ones included, and the project's `.car` settings and policies. Your checkout
@@ -397,7 +521,7 @@ carries on from where it stopped, and the assistant then goes on with its result
   question does not fit the screen, the last line says how many lines are
   hidden, and `v` shows the next screenful. Characters that draw as nothing are
   shown by their code, such as `⟨U+200B⟩`. A call still waiting after
-  `--resume`, and the question `/pr` asks, work the same way.
+  `--resume`, and the questions `/pr` and `/mode` ask, work the same way.
 - A plain answer in that session (`y`, `n`, `/approve`, `/deny`) is only ever
   for the question last shown to you at a terminal. The screen names that
   question, and `v` never leaves it; any other waiting question gets one line
@@ -412,9 +536,21 @@ carries on from where it stopped, and the assistant then goes on with its result
   only when the question goes to a terminal and you type the answer at one, so
   `car do | tee log` takes a `y` and answers piped into `car do` must name the
   question. `/pr`
-  waits until you have answered a waiting call. The question `/mode` asks about
-  a contract still takes a plain `/approve` or `/deny` when it is the only one
-  waiting, even if nobody was shown it.
+  waits until you have answered a waiting call.
+- When the input is piped (`printf 'one\ntwo\n' | car do`), each line is its own
+  message and its own turn, answered in the order written, so a 40-line file can
+  run 40 turns. A command such as `/mode` applies from its place in that order.
+  An answer that names a waiting question is used at once, and so are `/exit`
+  and `/park` when no message is waiting. If a message fails, `car do` stops,
+  lists the input it read and did not use, and exits 1.
+  A message that got an answer has not failed, even when an action it needed was
+  refused or could not be done.
+- A request you stop, for example with Ctrl-C, stays stopped. When you reopen the
+  session at a terminal, CAR says so and doesn't run it again, and your next
+  message doesn't start it either. Send it again if you still want it. Headless,
+  `car do --resume <session>` with no message goes on with it from the results it
+  already has, so a command that finished isn't run again. A request that a crash
+  cut off continues where it was.
 - `car do --serve` / `agents.chat`: routed through the chat surface's
   `approval_pending` → park → resolve flow. A connected host can present that
   same pending approval as a reviewable control rather than a plain
@@ -523,23 +659,22 @@ car do "Make a 20-second commercial for a cold-brew coffee brand called \
   background music."
 ```
 
-Given a Parslee session, the model has `produce_commercial` in its tool list
-and (per its schema) would call something like:
+The assistant makes the ad itself. It would start by loading the guide:
 
 ```json
-{"tool": "produce_commercial", "parameters": {
-  "brief": "Wanderlust Roasters cold brew — warm, adventurous, morning-ritual tone",
-  "duration_seconds": 20,
-  "music": true
-}}
+{"tool": "read_guide", "parameters": {"name": "media-production"}}
 ```
 
-`produce_commercial` self-declares `full_access`, so on a sandboxed run
-without `--full-access` this call pauses for approval first. Once approved,
-Studio plans shots, generates keyframes and video, adds a voiceover and a
-music bed, and the tool result is an MP4 path under the working directory —
-which the agent then references in its final summary rather than describing
-in prose.
+It then writes a shot plan to the working folder, makes a still for each shot
+with `generate_image`, checks them with `look_at_media`, makes short clips with
+`generate_video`, adds a voice with `generate_speech`, and cuts the film with
+`assemble_video`. The generators declare `full_access`, so without
+`--full-access` they pause for approval. The result is an MP4 path under the
+working directory. Music needs a track you supply, or a hosted music tool that
+you agree to.
+
+To have Parslee Studio make the ad instead, ask for Parslee Studio by name. The
+assistant then calls `produce_commercial`.
 
 ### 2. Approval prompt on the local host
 
@@ -595,9 +730,12 @@ emitter that builds it:
     "commands_omitted": 0
   },
   "ungrounded_claims": [],
+  "desktop_actions": [],
+  "desktop_actions_omitted": 0,
   "sandbox": {
     "mode": "docker",
     "image": "python:3.11",
+    "shell": "container",
     "network": "none",
     "tier": "sandbox_edit",
     "root": "/work",
@@ -619,6 +757,10 @@ run and is not listed. An attempt with no record of whether it started, such as
 one from an older session, is counted in `unconfirmed` instead of `runs`, and
 `last_ok` is `null` when no run is confirmed. The list is capped at 4096 bytes,
 newest kept; `commands_omitted` counts the different commands left out.
+
+`desktop_actions` lists the mail, calendar, message, browser and web changes the
+run made. `ok` says whether the call succeeded, and `verified` says whether a
+later read found the result. An `http_request` change is never marked verified.
 
 `ungrounded_claims` is the mechanism behind "receipts decide completion, not
 the prose": before the run is reported as finished, operational claims in the

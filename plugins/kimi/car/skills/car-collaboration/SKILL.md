@@ -45,11 +45,11 @@ unattended execution. The adapter exposes no executor or arbitrary daemon RPC. I
 
 ## Send findings and coordinate ownership
 
-Send `peer_message` only within the user's authorized collaboration. Include the
+Before handing off, [check the existing driver](references/modes.md#keep-one-driver-for-a-shared-outcome). Send `peer_message` only within the user's authorized collaboration. Include the
 finding, source or commit, practical implication, and what you need from the
 recipient. Establish file/task ownership before editing a shared checkout;
 prefer isolated worktrees for overlapping work. Share a change in scope or a
-material finding as it arises, without sending repeated unchanged status.
+material finding as it arises, without sending repeated unchanged status. Share what did not work too: the approach, the evidence that ruled it out, and the commit. [Record it as a lesson](references/modes.md#record-what-did-not-work) so later sessions find it. Look for ruled-out approaches before you start, and retry one only when something it depended on has changed.
 Reserve shared build targets for the whole validation gate and agree on the next
 owner. Follow the [build coordination procedure](references/modes.md#coordinate-shared-builds)
 when artifacts or compiled APIs disagree with the checkout. To steer a collaboration's shared goal, follow [goals](references/goals.md).

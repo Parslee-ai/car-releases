@@ -1028,6 +1028,13 @@ and the status says why, because every other item would fail the same way.
 the budget of each reviewer it read, each held item with its reason, and
 admitted items with no checkout to work from.
 
+When `heal-pull.json` is there but cannot be read (damaged, or written by a
+newer CAR), heal leaves it as it is and pulls no new work. `car heal status`
+names the file and why. Handed-in issues, repairs and work already under way go
+on. Pulling starts again at the next sweep after the file is repaired or CAR is
+updated. Moving the file away starts a new record, which forgets how many pull
+requests each reviewer was sent that day. A missing file is a new record too.
+
 ## Deterministic detectors
 
 The daemon runs seven pure detectors over its own evidence every tick:

@@ -61,9 +61,9 @@ Other useful verbs (not needed to build a basic agent, but good to know):
 | Command | Does |
 |---------|------|
 | `car info` | runtime info |
-| `car infer "<prompt>" [--model M] [--max-tokens N] [--think off\|on\|auto]` | one-shot local/cloud generation (note: it's `car infer`, **not** `car generate`) |
+| `car infer "<prompt>" [--model M] [--max-tokens N] [--thinking off\|on\|auto]` | one-shot local/cloud generation (note: it's `car infer`, **not** `car generate`) |
 | `car models <list\|pull\|remove\|serve>` | manage local inference models; `car models serve` runs an OpenAI-compatible endpoint |
-| `car recommend` / `car setup` | detect hardware, recommend + install a model |
+| `car models recommend` / `car setup` | detect hardware, recommend + install a model |
 | `car verify <proposal.json>` / `car simulate` / `car optimize` / `car replay <journal.jsonl>` | inspect proposals + event journals |
 | `car init` | scaffold a `.car/` project dir (team-shared knowledge/policies/config) |
 | `car auth <login\|logout\|status>` | Parslee OAuth2 PKCE for managed inference + keychain keys |

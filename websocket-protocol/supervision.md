@@ -71,6 +71,7 @@ without a break.
   supervisor that believes it denied something needs to hear that the denial did
   not land.
 - `allow` is not a bypass — the other admission gates still apply.
+- An agent can `deny` a proposal it submitted itself with `proposal.submit`, `message/send` or `SendMessage`, but cannot `allow` or `escalate` it, from any of its connections. The same goes for an A2A proposal whose sender CAR does not know. After such a refusal the proposal keeps waiting for another supervisor or a person, and is rejected if nobody answers in time. This also applies when that agent is the only supervisor. The `filter` cannot leave out an agent's own proposals.
 
 
 {% endraw %}

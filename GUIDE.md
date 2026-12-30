@@ -43,6 +43,11 @@ your teammate's account. Each person runs CAR under their own login.
   If its line says `held by` another person, stop. If it shows `[open]`
   or `free to take` and nobody holds it, check whether work can start.
   An open item can still depend on unfinished work.
+  Run `car board history --org ORG ID` before claiming it. Look for an
+  existing draft, commitments to others and any reason the previous
+  holder was waiting. A ready item can still have work in progress.
+  If there's a pending handoff or responsibility is unclear, stop and
+  check with the team. Confirm what remains before taking over.
   Run `car board history --org ORG --json ID` and find the `item` object.
   Only run `car board claim --org ORG ID` if its `ready` field is `true`.
   If the field is missing or false, stop and check the dependencies.

@@ -292,16 +292,11 @@ The proposal then proceeds per the action's `failure_behavior`:
 | `"skip"` | this action is skipped, rest continues |
 | `"retry"` | treated as `"abort"` — no point retrying a denied action |
 
-## Verifying policies before running
+## Static verification does not run policies
 
-`verify` runs policies as part of static checking. If any action would be denied, `verify` returns issues — you can catch policy problems without ever calling a tool:
+`verify` (`verifyProposal` / `verify_proposal` / `verify` JSON-RPC) checks proposals against registered tool schemas, preconditions, and state dependencies, and does **not** evaluate runtime policies (`car-verify` does not depend on `car-policy`). A proposal that a policy will deny at execution time can still return `valid: true` from `verify`.
 
-```typescript
-const result = JSON.parse(await rt.verifyProposal(proposalJson));
-if (!result.valid) {
-  console.log('blocked by policies:', result.issues);
-}
-```
+Policies are enforced at execution time (`execute_proposal`, `car do`, and daemon sessions), where a denied action is blocked and reported as a policy violation.
 
 ## Inspector chain (advanced, hot-path)
 

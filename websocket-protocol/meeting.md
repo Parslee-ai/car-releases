@@ -28,7 +28,7 @@ The daemon's MCP tools `meeting_find`, `meeting_read` and `meeting_folders` let 
 
 #### `meeting.list`
 - **Params**: `{ root?: string }` — defaults to `$CAR_HOME/meetings`
-- **Returns**: `{ root: string, ids: string[], meetings: MeetingListRow[] }`, most recently changed first. `MeetingListRow` is `{ id, title, started_at, ended_at?, folder_id?, participants: string[], status, has_summary: boolean, summarizing: boolean }`, read from `meeting.json` without the transcript. `participants` are the ones `meeting.start` was given, else the summary's attendees.
+- **Returns**: `{ root: string, ids: string[], meetings: MeetingListRow[] }`, most recently changed first. An id in `ids` with no row in `meetings` is a meeting whose `meeting.json` couldn't be read. `MeetingListRow` is `{ id, title, started_at, ended_at?, folder_id?, participants: string[], status, has_summary: boolean, summarizing: boolean }`, read from `meeting.json` without the transcript. `participants` are the ones `meeting.start` was given, else the summary's attendees.
 
 #### `meeting.get`
 - **Params**: `{ meeting_id: string, root?: string }`

@@ -491,9 +491,7 @@
         "sync.enable_remote",
         "sync.join_start",
         "sync.join_status",
-        "sync.pump",
         "sync.rebase",
-        "sync.status",
         "tools.list",
         "tools.stream.subscribe",
         "ui.sign_in",
@@ -508,7 +506,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 840,
+      "total": 841,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -583,6 +581,7 @@
           "agents.peers",
           "agents.register_basics",
           "agents.remove",
+          "agents.request_update",
           "agents.restart",
           "agents.session_brief",
           "agents.start",
@@ -1082,10 +1081,12 @@
           "sync.inactivity.get",
           "sync.inactivity.set",
           "sync.knowledge",
+          "sync.pump",
           "sync.record_intent",
           "sync.record_turn",
           "sync.remove_device",
           "sync.resume",
+          "sync.status",
           "sync.transcript",
           "synthesize",
           "tasks.list",
@@ -1153,7 +1154,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 840,
+      "total": 841,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1222,6 +1223,7 @@
         "agents.peers",
         "agents.register_basics",
         "agents.remove",
+        "agents.request_update",
         "agents.restart",
         "agents.session_brief",
         "agents.start",
@@ -2163,6 +2165,10 @@
               "type": "string"
             },
             "enabled": {
+              "type": "boolean"
+            },
+            "from_shared_file": {
+              "description": "The agent came from someone else's shared file, whatever was rebuilt since: its name and instructions may be the sender's. Absent when false.",
               "type": "boolean"
             },
             "goal": {
@@ -4465,6 +4471,16 @@
         "acknowledge_processing": {
           "description": "For a `lattice:` ask from another owner's CAR: the person agrees to that connection's cross-owner processing notice and sends, exactly as `lattice.respond { acknowledge_processing: true }`. Only the host client may agree. Read for no other ask.",
           "type": "boolean"
+        },
+        "also_release": {
+          "description": "With `acknowledge_processing`: the other held messages the person was shown as going with this answer, as in `lattice.respond`. Only those go; absent, every message held only for that notice goes.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "approval_id": {
           "type": "string"
@@ -11388,6 +11404,17 @@
                 "null"
               ]
             },
+            "speech": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/SpeechProfile"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What a speech model does and where it stands in the order they are tried."
+            },
             "tokens_per_second": {
               "description": "Tokens per second throughput.",
               "format": "double",
@@ -11400,6 +11427,7 @@
           "required": [
             "latency_p50_ms",
             "latency_p99_ms",
+            "speech",
             "tokens_per_second"
           ],
           "type": "object"
@@ -11645,6 +11673,63 @@
             }
           ],
           "description": "Structured quantization descriptor.\n\nThis replaces a free-text string that mixed two vocabularies — MLX's `4bit`/`6bit` and GGUF's `Q4_K_M`/`Q8_0` — under one field, so nothing could tell a group-quantized integer checkpoint from a mixed k-quant one. It also threw away what the ingest paths already had in hand: MLX `config.json` declares `{bits, group_size, mode}` and only `bits` survived.\n\nDeserializes from **either** the legacy bare string or the structured object, so catalogs, user `models.json` files, and `models.register` payloads written before this change keep loading unchanged. The object form requires `label` and rejects unknown fields: a misspelled key is a producer bug, and accepting it silently is how the field it replaced lost information in the first place.\n\n**Writes the bare label back whenever that is lossless**, and the object only when it carries something parsing cannot recover — a `group_size`, or a `scheme` that disambiguates a label the parser reads as `Unknown`. Two reasons, both about blast radius rather than taste. This value is inside `catalog_identity::row_digest`, so an unconditional shape change would move the digest of every quantized row and hard-fail any client that pinned `expected_catalog_revision`. And `registry::load_user_config` fails a `models.json` **whole**, with its only production caller discarding the error — so an older daemon meeting an object it cannot parse boots with zero registered models and says nothing. Emitting the object only where it adds information keeps both costs proportional to what actually changed."
+        },
+        "SpeechControl": {
+          "description": "One way to direct a synthesized voice.",
+          "oneOf": [
+            {
+              "description": "A preset voice, by name.",
+              "enum": [
+                "voice"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "How fast it speaks.",
+              "enum": [
+                "speed"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "A voice described in words.",
+              "enum": [
+                "voice_description"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "A voice copied from a recording and its transcript.",
+              "enum": [
+                "voice_reference"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        "SpeechProfile": {
+          "additionalProperties": false,
+          "description": "A speech model's place among the others and the voice controls it honours.",
+          "properties": {
+            "controls": {
+              "description": "The controls that change what this model says or how. A control missing here is one the model accepts and ignores.",
+              "items": {
+                "$ref": "#/definitions/SpeechControl"
+              },
+              "type": "array"
+            },
+            "order": {
+              "description": "Lower is tried first.",
+              "format": "uint8",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "controls",
+            "order"
+          ],
+          "type": "object"
         },
         "TokenPricingTier": {
           "additionalProperties": false,

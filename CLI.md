@@ -3,11 +3,11 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.83.0 (2026-12-26). Every subcommand the installed binary reports is
+> 0.84.0 (2026-12-30). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 115 top-level commands, 376 nested subcommands
+> 115 top-level commands, 381 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
@@ -221,7 +221,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car init`](#car-init) | Initialize a .car/ project directory for team-shared configuration |
 | [`car doctor`](#car-doctor) | Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseable `~/.car` state files, version skew, and leftover files from a previous install. Runs entirely against the local filesystem — no daemon required, so it works even when `car-server` won't start |
 | [`car feedback`](#car-feedback) | Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, health and model counts, OS, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first |
-| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost requires local installation consent and cannot pin a version. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced |
+| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may require a password. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be updated |
 | [`car purge`](#car-purge) | Remove this CAR install's own state under `~/.car` (config, logs, managed models, binaries) and reap any OS-level schedules CAR installed — for a clean slate before a reinstall. On macOS this also clears CarHost.app's user-level state and resets its privacy (TCC) permissions, so a reinstall really does re-run permission onboarding. NEVER touches the shared HuggingFace model cache (other tools use it); managed models are symlinks into it, so only the links are removed, not the multi-GB blobs. (To uninstall a single contributed agent instead, use `car uninstall <id>`.) |
 | [`car code`](#car-code) | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
 | [`car board`](#car-board) | Fullscreen supervision board for coder sessions — one screen for every run on this host, whoever started it (`car code`, CarHost, milo, another board). Attach to a run's full history, confirm its outcome contract, answer its questions, approve its diff, or scope work in a repo-grounded discussion first. It shows and acts on every run, authenticating with CAR's local host key; a board launched by an agent cannot. Closing the board never stops a run |
@@ -272,7 +272,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car stop`](#car-stop) | Stop an installed contributed agent |
 | [`car restart`](#car-restart) | Restart an installed contributed agent |
 | [`car tail-log`](#car-tail-log) | Tail the most recent stdout/stderr lines captured from a supervised agent (Parslee-ai/car#231 §5.2). Calls the daemon's `agents.tail_log`. Closes the DX gap where the daemon captured logs to `~/.car/logs/` (`%USERPROFILE%\.car\logs\` on Windows) but offered no CLI surface to read them. Long alias: `logs` |
-| [`car uninstall`](#car-uninstall) | Uninstall a contributed agent (Parslee-ai/car#182 phase 4). Stops the running child if any, removes the manifest from `~/.car/agents/<id>/`, and reaps the legacy `agents.json` entry. Idempotent |
+| [`car uninstall`](#car-uninstall) | Uninstall a contributed agent (Parslee-ai/car#182 phase 4). Stops the running child if any, removes the manifest from `~/.car/agents/<id>/`, and reaps the legacy `agents.json` entry. Idempotent. Exits with an error when the agent is gone but some of what it left could not be removed |
 | [`car telemetry`](#car-telemetry) | Execution-data collection: see what is collected and what would be sent, turn it off or on, delete or export it, and rate runs |
 | [`car job`](#car-job) | Start a command that keeps running after this shell ends, and read, wait for, follow, cancel or purge it from any later shell (macOS and Linux) |
 | [`car schedule`](#car-schedule) | Schedule commands to run on a cadence (launchd / cron / schtasks) |
@@ -332,6 +332,21 @@ Options:
   -h, --help                      Print help
 ```
 
+#### car collab review-asks
+
+```text
+Inspect local personal room questions or preview evidence-backed reviews. Never replies
+
+Usage: car collab review-asks [OPTIONS] --org <ORG> --account <ACCOUNT>
+
+Options:
+      --org <ORG>
+      --account <ACCOUNT>
+      --changes <CHANGES>
+      --apply              Persist the reviewed changes on this device
+  -h, --help               Print help
+```
+
 #### car collab pr-asks
 
 ```text
@@ -363,6 +378,8 @@ Options:
       with it
       --visibility <VISIBILITY>  [default: invite_only] [possible values: open, invite_only]
       --org <ORG>
+      --client-id <CLIENT_ID>    Send the same id again when you didn't see the answer; it never
+      starts a second room
       --json
   -h, --help                     Print help
 ```
@@ -380,8 +397,10 @@ Arguments:
 
 Options:
       --org <ORG>
+      --client-id <CLIENT_ID>  Send the same id again when you didn't see the answer; it never posts
+      twice
       --json
-  -h, --help       Print help
+  -h, --help                   Print help
 ```
 
 #### car collab conversation
@@ -478,6 +497,8 @@ Options:
       --prompt <PROMPT>        What you want the agent to do first
       --model <MODEL>
       --name <NAME>
+      --client-id <CLIENT_ID>  Send the same id again when you didn't see the answer; it never
+      starts a second one
       --json
   -h, --help                   Print help
 ```
@@ -499,6 +520,8 @@ Options:
       only artifacts and replies
       --capability <CAPABILITIES>
       --name <NAME>
+      --client-id <CLIENT_ID>      Send the same id again when you didn't see the answer; it never
+      starts a second one
       --json
   -h, --help                       Print help
 ```
@@ -2031,8 +2054,9 @@ Commands:
   export  Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV
   with an export hash chain and companion manifest. Joins the per-client event journals, the
   permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers,
-  and the policy denials. Run content is redacted. States the earliest record it holds and each
-  journal's hash chain status. Works with the daemon down
+  the answers given in saved sessions, each managed agent's own record, and the policy denials. Run
+  content is redacted. States the earliest record it holds and each journal's hash chain status.
+  Works with the daemon down
   verify  Verify the tamper-evident hash chain of an exported audit file and its companion manifest
   help    Print this message or the help of the given subcommand(s)
 
@@ -2045,9 +2069,10 @@ Options:
 ```text
 Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV with an
 export hash chain and companion manifest. Joins the per-client event journals, the permission
-approvals and rejections in approvals.jsonl, the host approvals with their resolvers, and the policy
-denials. Run content is redacted. States the earliest record it holds and each journal's hash chain
-status. Works with the daemon down
+approvals and rejections in approvals.jsonl, the host approvals with their resolvers, the answers
+given in saved sessions, each managed agent's own record, and the policy denials. Run content is
+redacted. States the earliest record it holds and each journal's hash chain status. Works with the
+daemon down
 
 Usage: car audit export [OPTIONS]
 
@@ -2055,7 +2080,8 @@ Options:
       --since <SINCE>          Only records at or after this RFC 3339 time
       --until <UNTIL>          Only records before this RFC 3339 time
       --agent <AGENT>          Only records that name this agent
-      --principal <PRINCIPAL>  Only records attributed to this caller principal
+      --principal <PRINCIPAL>  Only records attributed to this caller principal (saved sessions and
+      managed agents don't record one, so theirs are left out)
       --format <FORMAT>        Output format (json, jsonl, or csv) [default: json] [possible values:
       json, jsonl, csv]
       --output <OUTPUT>        Write the export to this new file (owner-only) instead of printing it
@@ -2395,6 +2421,12 @@ Commands:
   force-stop       Force an unresponsive unit to exit after the stop grace period
   switch           Change the harness, model and permission mode using the transition policy
   adopt            Adopt an imported unit after local review
+  drop-held        Drop one held message for good. CAR never sends it, and the unit's history keeps
+  that it was dropped. `car lifecycle status --unit` lists the held messages
+  limit            Set or remove a monthly spending limit on a Claude Code unit. Counts what Claude
+  Code says each turn cost, which is its own estimate. The turn that reaches the limit finishes;
+  later messages wait until next month, or until you change the limit. The limit guards against
+  overspending; it is not a security barrier against an agent with full access to your account
   archive          End a unit and retain its history
   status           List units with their state and whether their earlier workers are known to be
   gone
@@ -2612,6 +2644,43 @@ Options:
   -h, --help                       Print help
 ```
 
+#### car lifecycle drop-held
+
+```text
+Drop one held message for good. CAR never sends it, and the unit's history keeps that it was
+dropped. `car lifecycle status --unit` lists the held messages
+
+Usage: car lifecycle drop-held [OPTIONS] --unit <UNIT> --message <MESSAGE>
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>                Unit holding the message
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --message <MESSAGE>          The held message, as `car lifecycle status --unit` names it
+  -h, --help                       Print help
+```
+
+#### car lifecycle limit
+
+```text
+Set or remove a monthly spending limit on a Claude Code unit. Counts what Claude Code says each turn
+cost, which is its own estimate. The turn that reaches the limit finishes; later messages wait until
+next month, or until you change the limit. The limit guards against overspending; it is not a
+security barrier against an agent with full access to your account
+
+Usage: car lifecycle limit [OPTIONS] --unit <UNIT> [USD]
+
+Arguments:
+  [USD]  US dollars a month
+
+Options:
+      --environment <ENVIRONMENT>  Control this registered remote environment only
+      --unit <UNIT>
+      --command-id <COMMAND_ID>    Reuse this ID only when retrying the same mutation
+      --none                       Remove the limit
+  -h, --help                       Print help
+```
+
 #### car lifecycle archive
 
 ```text
@@ -2760,7 +2829,7 @@ Usage: car paid-inference <COMMAND>
 Commands:
   status  Say whether `car do` may use paid inference without asking
   always  Let `car do` use paid Parslee inference without asking, whenever no free route can run a
-  task
+  task. Paid images, clips, music and speech still ask
   ask     Make `car do` ask a person before every task that needs paid inference (the default)
   help    Print this message or the help of the given subcommand(s)
 
@@ -2782,7 +2851,8 @@ Options:
 #### car paid-inference always
 
 ```text
-Let `car do` use paid Parslee inference without asking, whenever no free route can run a task
+Let `car do` use paid Parslee inference without asking, whenever no free route can run a task. Paid
+images, clips, music and speech still ask
 
 Usage: car paid-inference always
 
@@ -3819,20 +3889,23 @@ Options:
 ```text
 Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or
 `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled.
-CarHost requires local installation consent and cannot pin a version. Reconciles the drift that
-otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its
-bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI
-`car-runtime` client packages are separate — this command never touches them; `car doctor` reports
-which of your agents have drifted, and prints the exact command per environment. Both remedies pin:
-`npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as
-`>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U
-car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the
-wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also
-creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling /
-wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates
-`car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now
-installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that
-no longer exists); a marketplace on your own checkout or fork is reported, never replaced
+CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent
+Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may
+require a password. Reconciles the drift that otherwise builds up when one channel updates and
+another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the
+`/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this
+command never touches them; `car doctor` reports which of your agents have drifted, and prints the
+exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update`
+CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and
+`<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated
+by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold
+the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into
+CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package
+postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in
+Claude Code and Codex to the release now installed, when that plugin's marketplace already follows
+Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or
+fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be
+updated
 
 Usage: car update [OPTIONS]
 
@@ -4456,6 +4529,19 @@ Options:
       --local
           Run on the LOCAL host instead of the default Docker sandbox. Writes and shell then require
           --full-access
+
+      --local-confined
+          Use this Mac's own tools for this run, in a confined shell with no network, instead of the
+          Docker sandbox. Needs a Git repository. Commands run without asking. CAR refuses common
+          commands such as cat, grep, ls and cp on paths outside the repository, and programs
+          written inline, as in `python3 -c`. A script or program can still read most files this
+          account can read, except sign-in files and CAR's own data. Commands can write only inside
+          the repository and private temporary folders. What they print goes to the model you are
+          using. They cannot reach the internet or services on this Mac, even in a trusted
+          repository, so a test that starts its own server fails. Web, browser, mail, message, app
+          and connector tools are turned off, and helpers get file tools only. If this Mac cannot
+          confine the folder, the run stops before it starts. A session that used it can only be
+          resumed with it
 
   -y, --full-access
           Allow file writes and shell on the local host without asking, until the run has read
@@ -6726,8 +6812,9 @@ Commands:
   held            Messages waiting for your decision before they are sent — including the first
   message your agents send to another owner's CAR
   release         Send a held message (`--decline` drops it instead). One waiting on the cross-owner
-  notice is sent only with `--acknowledge-processing`, which agrees for that whole connection;
-  without it the notice is printed and nothing is sent
+  notice is sent only with `--acknowledge-processing`, which agrees for that whole connection and
+  also sends the other messages waiting only on that notice; without it nothing is sent. Either way,
+  those other messages are listed first
   connect         Connect with another owner's CAR for a shared project: invite, inspect, accept,
   confirm. Both owners consent before anything is shared
   knock           Ask a CAR to connect — no invite code. Either a CAR discovered on your network
@@ -6830,7 +6917,9 @@ Arguments:
 Options:
       --acknowledge-processing  Agree that what you send to another owner's CAR may be processed
       there by anything, a cloud model included — asked once per connection. Without it, the first
-      answer to another owner prints that notice and sends nothing
+      answer to another owner prints that notice and sends nothing. Only the answer is sent:
+      messages already waiting for that connection stay held, and are listed so you can send them
+      with `car lattice release`
   -h, --help                    Print help
 ```
 
@@ -6850,8 +6939,9 @@ Options:
 
 ```text
 Send a held message (`--decline` drops it instead). One waiting on the cross-owner notice is sent
-only with `--acknowledge-processing`, which agrees for that whole connection; without it the notice
-is printed and nothing is sent
+only with `--acknowledge-processing`, which agrees for that whole connection and also sends the
+other messages waiting only on that notice; without it nothing is sent. Either way, those other
+messages are listed first
 
 Usage: car lattice release [OPTIONS] <ID>
 
@@ -8250,7 +8340,8 @@ Options:
 
 ```text
 Uninstall a contributed agent (Parslee-ai/car#182 phase 4). Stops the running child if any, removes
-the manifest from `~/.car/agents/<id>/`, and reaps the legacy `agents.json` entry. Idempotent
+the manifest from `~/.car/agents/<id>/`, and reaps the legacy `agents.json` entry. Idempotent. Exits
+with an error when the agent is gone but some of what it left could not be removed
 
 Usage: car uninstall [OPTIONS] <ID>
 
@@ -8508,7 +8599,8 @@ Options:
       --key <KEY>
           Name the job: a later start with the same key and the same command, folder and allowed
           environment returns this job instead of running another; a different one exits 4. Scoped
-          to your OS user
+          to your OS user. If CAR can't tell whether the key was used, it starts nothing and says
+          why
 
       --purpose <PURPOSE>
           Declared purpose of this launch
@@ -8648,14 +8740,18 @@ Schedule commands to run on a cadence (launchd / cron / schtasks)
 Usage: car schedule <COMMAND>
 
 Commands:
-  add        Schedule a command to run on a cadence
-  list       List every scheduled task record and what runs it (os, daemon, orphaned, or none), with
-  its last run
-  remove     Remove a scheduled command: drops any OS schedule and deletes the task
-  update     Change the command or working directory of one durable schedule, or reinstall its OS
-  job unchanged, keeping its id, cadence and run history
-  reconcile  Reconcile OS schedules against the task store, reaping orphans
-  help       Print this message or the help of the given subcommand(s)
+  add            Schedule a command to run on a cadence
+  list           List every scheduled task record and what runs it (os, daemon, orphaned, or none),
+  with its last run
+  remove         Remove a scheduled command: drops any OS schedule and deletes the task
+  update         Change the command or working directory of one durable schedule, or reinstall its
+  OS job unchanged, keeping its id, cadence and run history
+  refresh-order  Wait for recent successful daemon commands in the given order. Omit options to
+  inspect
+  utc-refresh    Give a repeatable refresh command an early run on the first poll of each UTC day.
+  This can shorten its interval. Use only for work safe to repeat
+  reconcile      Reconcile OS schedules against the task store, reaping orphans
+  help           Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help
@@ -8695,6 +8791,11 @@ Options:
           Also run once each time the OS job is loaded: at login, and right away when the job is
           installed or reinstalled (`add`, `update`, `reconcile`). Each such run is recorded like
           any other. macOS (launchd) only; refused on cron and Windows Task Scheduler
+
+      --process-type <TYPE>
+          macOS launchd `ProcessType` for the job (`Background`, `Standard`, `Adaptive`, or
+          `Interactive`). Stored on the task so reinstalls preserve it. macOS (launchd) only;
+          refused on cron and Windows Task Scheduler
 
       --working-dir <WORKING_DIR>
           Working directory for the command
@@ -8762,12 +8863,52 @@ Options:
       --working-dir <WORKING_DIR>
           New working directory for the command
 
+      --process-type <TYPE>
+          Set the macOS launchd `ProcessType` (`Background`, `Standard`, `Adaptive`, or
+          `Interactive`). Stored on the task so reinstalls preserve it
+
+      --clear-process-type
+          Clear any stored launchd `ProcessType`, reverting to launchd's default
+
       --expect-digest <HEX>
           Digest the stored command must have for the update to apply. Default: the digest its
           installed OS job pins
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+#### car schedule refresh-order
+
+```text
+Wait for recent successful daemon commands in the given order. Omit options to inspect
+
+Usage: car schedule refresh-order [OPTIONS] <ID>
+
+Arguments:
+  <ID>  Consumer task id from car schedule list
+
+Options:
+      --after <AFTER>                Prerequisite task ids, oldest refresh first
+      --max-age-secs <MAX_AGE_SECS>  Maximum age of the earliest input in seconds
+      --clear                        Remove the order without resetting run history
+  -h, --help                         Print help
+```
+
+#### car schedule utc-refresh
+
+```text
+Give a repeatable refresh command an early run on the first poll of each UTC day. This can shorten
+its interval. Use only for work safe to repeat
+
+Usage: car schedule utc-refresh <ID> [MODE]
+
+Arguments:
+  <ID>    Local command id from car schedule list. Omit the mode to inspect the setting
+  [MODE]  [possible values: on, off]
+
+Options:
+  -h, --help  Print help
 ```
 
 #### car schedule reconcile

@@ -1,7 +1,7 @@
 {% raw %}
 # CAR as an MCP server
 
-> Describes CAR **0.83.0**. Check yours with `car --version`; if it
+> Describes CAR **0.84.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 Wire CAR's graph memory, skill storage, static plan verification, and policy
@@ -65,7 +65,7 @@ supervised agent may present its own unscoped `CAR_AGENT_TOKEN` (with
   WebSocket protocol's job (`docs/websocket-protocol.md`).
 - **No multi-agent patterns** (swarm, pipeline, supervisor) over MCP.
 - **Most memory writes over stdio don't survive the process exiting.** See
-  below — only `memory_add_fact` is durable when you're talking to `car-mcp`
+  below — only `memory_add_fact` and `memory_delete` are durable when you're talking to `car-mcp`
   directly rather than the daemon.
 - **The four verification tools are checks and predictions, not proofs.**
   `verify`'s findings carry a `tier` (`decision_procedure` | `heuristic` |
@@ -78,14 +78,14 @@ supervised agent may present its own unscoped `CAR_AGENT_TOKEN` (with
 
 The stdio binary (`car-mcp`) opens `<CAR_HOME>/memory/assistant.json` — the
 **same** durable note store `car do` reads and writes — at startup, and
-`memory_query` sees whatever is already in it. But only **`memory_add_fact`**
-appends back to that file. `memory_save_knowledge`, `memory_save_procedural`,
-`memory_delete`, `memory_intervene`, and `skill_ingest` all operate on the
-in-process graph only; the on-disk note format has no schema for them yet, so
-anything written through those five tools is gone when the client
-disconnects. There's also no lock on the store — the server re-reads
-immediately before appending, which narrows but doesn't close a two-writer
-race window.
+`memory_query` sees whatever is already in it. **`memory_add_fact`** appends to
+that file, and **`memory_delete`** removes a note from it.
+`memory_save_knowledge`, `memory_save_procedural`, `memory_intervene`, and
+`skill_ingest` all operate on the in-process graph only; the on-disk note
+format has no schema for them yet, so anything written through those four tools
+is gone when the client disconnects. Each change to the file takes a lock and
+reads the notes again first, so programs that save at the same time keep each
+other's notes. CAR 0.83.0 and older don't take the lock.
 
 The daemon's `/mcp` endpoint doesn't have this asymmetry: it shares the
 daemon's one live `MemgineEngine`, and the daemon owns persisting it — a
@@ -117,12 +117,12 @@ them.
 
 | Tool | Read-only | Required params | Notes |
 |---|---|---|---|
-| `memory_add_fact` | no | `subject`, `body` | `kind`: `"pattern"` (default) or `"constraint"`. The one memory write durable over stdio. |
+| `memory_add_fact` | no | `subject`, `body` | `kind`: `"pattern"` (default) or `"constraint"`. Durable over stdio. |
 | `memory_query` | **yes** | `query` | `k` (1–50) caps results. Spreading-activation retrieval, returns nodes + activation scores and `path` (`semantic` when the memory's embedder served it, else `words`). `tenant_id` optional: only that tenant's facts. |
 | `memory_update_status` | no | `body` | Session-local progress/risk status; a map slot, so a second call overwrites the first. `tenant_id` optional; on the daemon endpoint only a `tenant` credential binds it (a body value may only restate that tenant, and without one a stated `tenant_id` or `X-Car-Tenant-Id` header is refused with `tenant_requires_credential`). |
 | `memory_save_knowledge` | no | `subject`, `body` | Durable *proactive* knowledge (requirements, policies, verified environment facts). Additive — a repeat `id` mints `<id>-2` rather than overwriting. In-process only over stdio (see durability section). |
 | `memory_save_procedural` | no | `subject`, `body` | Same shape as above, for procedural evidence (failed attempts, fixes, gotchas). Same in-process-only caveat. |
-| `memory_delete` | no | `id` | Deletes a fact by id, or clears a status id like `proactive-status:global`. In-process only over stdio. |
+| `memory_delete` | no | `id` | Deletes a fact by id, or clears a status id like `proactive-status:global`. Over stdio, a note is removed from the store too; if another program corrected it meanwhile, the answer is `deleted: false` and the corrected note is kept under a new id. A note's id comes from its text, so it is the same after a restart and never names a different note; two notes that say the same share an id and are deleted together. A `deleted: false` answer says why in `reason`. |
 | `memory_intervene` | no | *(none required)* | Selects at most one proactive reminder for the next action, or an explicit silent decision. Reads like a query but bumps the chosen fact's injection counter — not idempotent. |
 | `memory_peek` | **yes** | *(none required)* | The same decision as `memory_intervene`, with nothing recorded. |
 | `memory_evaluate` | **yes** | `cases` (array of `{id, request, relevant_fact_ids?}`) | Evaluates proactive memory against selective / always-inject / passive-retrieval / no-memory baselines on labeled cases. |

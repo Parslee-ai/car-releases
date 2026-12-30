@@ -19,12 +19,12 @@ so and only this machine changed.
 #### `telemetry.status`
 - **Params**: `{}`
 - **Returns**: `{ enabled: boolean, tier_max: "structure" | "conversation" | "repository", updated_by, updated_at, synced_at, pending_push: boolean, damaged: boolean, damage: string | null, env_override: string | null, org_policies, outbox: { episodes, pending_batches, pending_bytes, sent_batches, sent_bytes }, parslee_markup: { fraction, standard_fraction?, participant_rate: boolean, as_of } | null }`
-- Reads the setting, where it came from and what is queued on this machine. Touches no network. `parslee_markup` is the markup in the Parslee price list this daemon fetched most recently (for example `fraction: 0.10` and `standard_fraction: 0.25` for a participating organization), or null until it has fetched one. When `damaged` is true the settings file could not be read, and collection stays off until `telemetry.set` writes the file again.
+- Reads the setting, where it came from and what is queued on this machine. Touches no network. `parslee_markup` is the markup in the Parslee price list this daemon fetched most recently (for example `fraction: 0.10` and `standard_fraction: 0.25` for a participating organization), or null until it has fetched one. When `damaged` is true the settings file could not be read, and collection stays off until `telemetry.set` with `enabled` writes the file again. Syncing with Parslee doesn't replace it.
 
 #### `telemetry.set`
 - **Params**: `{ enabled?: boolean, tier?: "structure" | "conversation" | "repository" }`, with at least one field
 - **Returns**: `{ enabled: boolean, tier_max, deleted_unsent: boolean, parslee: string | null }`
-- Changes the setting on this machine and pushes it to Parslee, so it follows the person to every device. Turning collection off also deletes everything this machine has not sent (`deleted_unsent: true`). To delete what was already sent, call `telemetry.delete` with `all: true`.
+- Changes the setting on this machine and pushes it to Parslee, so it follows the person to every device. If the settings file can't be read, a call without `enabled` is refused and the file is left alone; a call with `enabled` replaces it, using the `structure` tier unless `tier` is given. Turning collection off also deletes everything this machine has not sent (`deleted_unsent: true`). To delete what was already sent, call `telemetry.delete` with `all: true`.
 
 #### `telemetry.preview`
 - **Params**: `{ batch_id?: string, sent?: boolean = false }`

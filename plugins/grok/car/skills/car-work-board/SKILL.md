@@ -9,12 +9,13 @@ Many sessions work one codebase at once: several per person, across the coding
 assistants CAR enrolls, across machines. The board is the one place that says what each is
 doing. It replaces append-only status files and "sole ticket" claim lines.
 
-**It is for awareness, not exclusion.** Nothing on the board locks anything.
-Two sessions on the same ticket is allowed: the work converges in git and review,
-and a second independent solution is something a reviewer can compare. Never
-wait on, or work around, someone else's item. Exclusion is only for things that
-physically cannot be shared — worktree slots, gate trees, test locks — and those
-keep their own leases.
+**One person, on one computer, drives each branch.** When a coding session
+starts in an organization repository, CAR takes the card of its branch. Your
+sessions on one computer share that card, so agree between them who edits what.
+CAR refuses commands and edits only while another person, or your session on
+another computer, is known to hold the branch: ask the holder for a release or
+handoff. When CAR cannot tell, work goes on and `car doctor` says why. Comments
+remain available for review.
 
 ## Read it first
 
@@ -52,20 +53,17 @@ note}` as it moves (open → in_progress → review → done, or waiting/abandon
 #9875 up, gate green", not a diary. The board keeps the history itself
 (`board_history`), with which session made each change.
 
-## Overlap is a signal, not a refusal
+## Ownership and related work
 
-If your upsert shares a ticket, branch or PR with another open item, the result
-lists it under `overlaps`, and that item's last session gets a `handoff` message.
-Neither write is refused. Then choose: carry on independently, compare notes
-with `peer_message`, or let the first to merge win. Don't stop just because
-someone else is on it, and don't silently duplicate it either: say which you chose.
-One exception: starting work whose ticket already has an open PR is refused (`references/claims.md`).
+On a sealed organization board only the card's current driver, one session on
+one device, may change it, even when your other sessions there work beside it.
+A related item
+may be a separate review. Check its references before starting another task.
+If an open PR covers a ticket, follow [the existing PR](references/claims.md).
 
-## Only the owner writes; anyone comments
+## Comment on another session's work
 
-An item belongs to the account that created it. Any session of that account may
-change it; other accounts cannot. To add to someone else's item — a finding, a
-"this broke my branch", an offer to help — use `board_comment {id, body}`.
+Use `board_comment {id, body}` for findings, review notes and offers to help.
 It never changes their item. [Route blocking reviews directly to the driver](references/claims.md#driver-directed-review).
 
 ## Kinds

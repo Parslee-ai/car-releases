@@ -419,7 +419,7 @@ or from one held reason to another) comes back as a ``CollabDeliveryUpdate``."""
 
 CollabSendReason = Literal[
     "not_on_car", "recipient_offline", "parslee_unreachable", "signed_out", "awaiting_key", "holders_unknown", "sending", "directory_unreadable", "parslee_busy",
-    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "invalid_surface", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread", "audience_changed",
+    "ambiguous_name", "not_in_org", "secret_detected", "too_large", "rate_limited", "conversations_unavailable", "duplicate", "invalid_options", "invalid_surface", "same_owner", "personal_context", "not_bound", "not_signed_in", "account_changed", "org_required", "undeliverable", "parslee_refused", "not_saved", "directory_unavailable", "needs_resend", "not_reachable", "not_member", "not_in_thread", "audience_changed", "vote_changed",
     "no_receipt",
 ]
 """Why a send stands where it does (``None`` exactly when ``delivered``).
@@ -1108,6 +1108,9 @@ class CarRuntime:
 
     def agents_remove(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `agents.remove` (agent).
+
+    def agents_request_update(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `agents.request_update` (agent).
 
     def agents_restart(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `agents.restart` (agent).
@@ -2623,14 +2626,18 @@ class CarRuntime:
         "already timed out"."""
 
     def sync_status(self, request_json: str) -> str:
-        """``sync.status`` (B6) — roster, this device's journal frontier, the
-        relay's stable frontier, and the divergence-invariant state hash.
+        """``sync.status`` (B6) — roster, this device's journal frontier and the
+        relay's stable frontier. ``state_hash`` is there only with
+        ``{ include_state_hash: true }``, which opens the whole history.
         ``relay_check`` says whether the roster and stable frontier are
-        current."""
+        current. ``local_check`` says whether the rest is, or what keeps this
+        device's sync data in use."""
 
     def sync_append(self, request_json: str) -> str:
-        """``sync.append`` (B6) — record an op on any surface:
-        ``{ surface, payload, scope? }`` → ``{ op_id, seq, hlc }``."""
+        """``sync.append`` (B6) — record an op:
+        ``{ surface, payload, scope? }`` → ``{ op_id, seq, hlc }``. Refuses the
+        ``intent`` surface (use ``sync.record_intent``) and registry kinds that
+        CAR keeps for itself."""
 
     def host_agents(self) -> str:
         """``host.agents`` — current host agent registry snapshot."""
@@ -2681,7 +2688,7 @@ class CarRuntime:
     def host_resolve_approval(self, request_json: str) -> str:
         """``host.resolve_approval`` — answer one pending ask by its
         ``approval_id``: ``{approval_id, resolution?, text?,
-        acknowledge_processing?}``. A ledger row
+        acknowledge_processing?, also_release?}``. A ledger row
         takes ``resolution`` as before; an ``ask:`` id takes ``resolution``
         (one of its options, a private answer; posted in the thread when the
         question asks everyone) or ``text`` (a public reply);
@@ -2689,7 +2696,8 @@ class CarRuntime:
         ``decline``; a ``lattice:`` id (a Lattice request to a person) takes
         ``text``, or a review's ``approve``/``deny``, and from the host client
         ``acknowledge_processing: true`` agrees to another owner's processing
-        notice and sends."""
+        notice and sends, with only the held messages ``also_release`` names
+        when it is given."""
 
     # ``host.subscribe`` event delivery is deferred to the callback-aware
     # daemon-session API; subscribing without a consumer would drop the stream.
@@ -2715,7 +2723,7 @@ class CarRuntime:
 
     def agents_message_approve(self, request_json: str) -> str:
         """``agents.message.approve`` — release or drop one held message:
-        ``{id, decision}``. Host-only."""
+        ``{id, decision, acknowledge_processing?, also_release?}``. Host-only."""
 
     def agents_message(self, request_json: str) -> str:
         """``agents.message`` — send text to one peer: ``{to, body, summary?}``.
@@ -2746,7 +2754,9 @@ class CarRuntime:
 
     def sync_pump(self, request_json: str) -> str:
         """``sync.pump`` (B6) — one push/pull/ack reconciliation round against the
-        relay. Returns ``{ pushed, push_deduped, folded, acked, state_hash }``; with
+        relay. Returns ``{ pushed, push_deduped, folded, acked }``, plus
+        ``state_hash`` with ``{ include_state_hash: true }``, which opens the
+        whole history; with
         org-scope sync on, ``{ user, orgs: { <org>: {result} | {error} } }`` plus
         ``org``/``org_error`` when exactly one org is configured. Both relays
         require the existing sync key; unreadable ciphertext stays journaled
@@ -2845,7 +2855,11 @@ class CarRuntime:
         ``rolled_back`` | ``rollback_failed`` | ``apply_failed`` |
         ``would_apply`` | ``in_backoff`` | ``rejected_by_operator`` |
         ``approved_no_patch`` | ``rejected_by_gate`` |
-        ``measurement_failed`` | ``config_moved_during_measurement`` (a graded
+        ``measurement_failed`` |
+        ``not_confirmed`` (the first grade promoted, but a fresh replay of
+        both configs did not -- nothing applied, not offered for approval,
+        ``confirmation`` carries the second verdict and metrics) |
+        ``config_moved_during_measurement`` (a graded
         promotion whose measured base was moved by something else while the
         replays ran -- nothing applied, both values reported, no backoff) |
         ``config_moved_since_diagnosis`` (a human-approved patch whose
@@ -2895,6 +2909,14 @@ class CarRuntime:
         a build with no evaluator installed errors; a patchless mutation is
         never measured; and the unattended cadence never requests a grade at
         all, so an idle timer cannot start spending benchmark replays.
+
+        A promotion on either param is applied only after the daemon replays
+        BOTH the live config and the candidate a second time and the gate
+        promotes again, so a promotion costs two further replays. An applied
+        change carries ``confirmation: { decision, baseline_metrics,
+        candidate_metrics }``; one that did not hold up reports
+        ``not_confirmed`` and applies nothing; a second replay that errors
+        reports ``measurement_failed``. Supplied metrics are not re-measured.
         """
 
     def gate_skill_deployment_live(self, request_json: str) -> str:
@@ -4136,6 +4158,7 @@ class CarRuntime:
         chat_session_id: str | None = None,
         images_json: str | None = None,
         mcp_tools: list[str] | None = None,
+        client_request_id: str | None = None,
     ) -> str:
         """Start a coder session (built-in coding agent): provisions an
         isolated git worktree of ``repo`` and derives a verifiable outcome
@@ -4143,6 +4166,12 @@ class CarRuntime:
         ``image_base64`` blocks with standard base64 ``data`` and ``media_type``.
         It requires a daemon with Coder image support. Omit it or
         pass ``"[]"`` for a text-only start.
+        ``client_request_id`` is your own id for this start, for example a
+        UUID: 1 to 128 letters, digits, ``-``, ``_``, ``.`` or ``:``. If the
+        answer is lost, send the same id with the same options again: the daemon
+        returns the task the first call made, in whatever state it is now, with
+        ``already_started: true``, and starts nothing. The same id with a different request is refused. Refused
+        when the daemon is too old to recognise a repeat.
         ``contract_json`` supplies caller-owned
         OutcomeContract JSON instead: the daemon validates it, skips model
         derivation, and runs it verbatim; it is invalid for Agent projects.
@@ -4493,14 +4522,25 @@ class CarRuntime:
         an unknown one, is refused as unavailable. Returns
         ``{"ok": true, "archived": ...}``."""
 
-    def coder_discuss_undo(self, discussion_id: str) -> str:
+    def coder_discuss_undo(
+        self, discussion_id: str, paths: Optional[List[str]] = None
+    ) -> str:
         """Put back what the conversation's newest reply not yet undone
-        changed, as it was when that reply started. Files edited since, or
-        also changed by git during the reply, stay and are named in
-        ``undone["kept"]``. Calling it again walks back one more reply.
-        Refused while a reply is running and for a read-only conversation.
+        changed, as it was when that reply started. Files stay, and are named
+        in ``undone["kept"]`` with a ``reason``, when they were edited since
+        (``changed_since_the_turn``), git also changed them during the reply
+        (``also_changed_by_git``), someone else changed them while it ran
+        (``changed_by_someone_else``), they may have been there before it and
+        CAR has no copy from then (``no_copy_from_before``), or CAR cannot tell whether the
+        conversation or someone else did (``may_be_someone_elses``). Calling it
+        again walks back one more reply. With ``paths``, it instead puts back
+        those files, which the newest undo kept as ``may_be_someone_elses``;
+        pass no other path. Refused while a reply is running, while another
+        Git command holds the index, and for a read-only conversation.
         Returns ``{"ok": true, "undone": {"started_ms", "restored", "kept",
-        "commits_kept"}}``."""
+        "putting_back_deletes"?, "commits_kept"}}``; ``putting_back_deletes`` names
+        the ``may_be_someone_elses`` files that were not there before the reply,
+        which naming them in ``paths`` deletes."""
 
     def coder_discuss_list(self) -> str:
         """The caller's principal's discussions: ``{"discussions":

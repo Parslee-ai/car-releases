@@ -217,6 +217,7 @@ export type CollabSendReason =
   | 'not_member'
   | 'not_in_thread'
   | 'audience_changed'
+  | 'vote_changed'
   | 'no_receipt';
 
 /** The answer of `collab.message` (JSON-parse `collabMessage`'s result). */
@@ -823,6 +824,15 @@ export interface CoderStartOptions {
    * organization-bound session and a daemon started with `--no-auth`.
    */
   mcpTools?: Array<string> | undefined | null;
+  /**
+   * Your own id for this start, for example a UUID: 1 to 128 letters, digits,
+   * `-`, `_`, `.` or `:`. If the answer is lost, send the same id with the
+   * same options again: the daemon returns the task the first call made, in
+   * whatever state it is now, with `already_started: true`, and starts nothing. The same id with a
+   * different request is refused. Refused when the daemon is too old to
+   * recognise a repeat.
+   */
+  clientRequestId?: string | undefined | null;
   /** Subscribe this connection before contract derivation starts. */
   subscribe?: boolean | undefined | null;
   /**
@@ -1311,6 +1321,9 @@ export class CarRuntime {
 
   /** Generated daemon wrapper for `agents.remove` (agent). */
   agentsRemove(paramsJson: string): Promise<string>;
+
+  /** Generated daemon wrapper for `agents.request_update` (agent). */
+  agentsRequestUpdate(paramsJson: string): Promise<string>;
 
   /** Generated daemon wrapper for `agents.restart` (agent). */
   agentsRestart(paramsJson: string): Promise<string>;
@@ -3090,9 +3103,9 @@ export class CarRuntime {
   supervisionPending(requestJson: string): Promise<string>;
   /** `supervision.decide` — `{ intent_id, decision: { kind: "allow" | "deny" | "escalate", reason? } }`. */
   supervisionDecide(requestJson: string): Promise<string>;
-  /** `sync.status` — roster, journal frontier, stable frontier, state hash (B6). `relay_check` says whether the roster and stable frontier are current. */
+  /** `sync.status` — roster, journal frontier, stable frontier (B6). `state_hash` is there only with `{ include_state_hash: true }`, which opens the whole history. `relay_check` says whether the roster and stable frontier are current. `local_check` says whether the rest is, or what keeps this device's sync data in use. */
   syncStatus(requestJson: string): Promise<string>;
-  /** `sync.append` — record an op on any surface: `{ surface, payload, scope? }` (B6). */
+  /** `sync.append` — record an op: `{ surface, payload, scope? }` (B6). Refuses the `intent` surface (use `sync.record_intent`) and registry kinds that CAR keeps for itself. */
   syncAppend(requestJson: string): Promise<string>;
   /** `host.agents` — current host agent registry snapshot. */
   hostAgents(): Promise<string>;
@@ -3126,14 +3139,15 @@ export class CarRuntime {
   hostRequestApproval(requestJson: string): Promise<string>;
   /**
    * `host.resolve_approval` — answer one pending ask by its `approval_id`:
-   * `{approval_id, resolution?, text?, acknowledge_processing?}`. A ledger row takes `resolution`
+   * `{approval_id, resolution?, text?, acknowledge_processing?, also_release?}`. A ledger row takes `resolution`
    * as before; an `ask:` id takes `resolution` (one of its options, a
    * private answer; posted in the thread when the question asks everyone)
    * or `text` (a public reply); a `direct:` id takes either;
    * a `board:` id takes `accept` or `decline`; a `lattice:` id (a Lattice
    * request to a person) takes `text`, or a review's `approve`/`deny`, and
    * from the host client `acknowledge_processing: true` agrees to another
-   * owner's processing notice and sends.
+   * owner's processing notice and sends, with only the held messages
+   * `also_release` names when it is given.
    */
   hostResolveApproval(requestJson: string): Promise<string>;
   // `host.subscribe` event delivery is deferred to the callback-aware
@@ -3157,7 +3171,7 @@ export class CarRuntime {
   agentsMessage(requestJson: string): Promise<string>;
   /** `agents.message.pending` — peer messages awaiting an operator decision. Host-only. */
   agentsMessagePending(requestJson: string): Promise<string>;
-  /** `agents.message.approve` — release or drop one held message: `{ id, decision }`. Host-only. */
+  /** `agents.message.approve` — release or drop one held message: `{ id, decision, acknowledge_processing?, also_release? }`. Host-only. */
   agentsMessageApprove(requestJson: string): Promise<string>;
   /** Store/load exact supervised-assistant checkpoints in the durable oplog. */
   syncAssistantCheckpointPut(requestJson: string): Promise<string>;
@@ -3175,7 +3189,8 @@ export class CarRuntime {
   syncRecordIntent(requestJson: string): Promise<string>;
   /**
    * `sync.pump` — one push/pull/ack reconciliation round against the relay (B6).
-   * Returns `{ pushed, push_deduped, folded, acked, state_hash }`; with org-scope
+   * Returns `{ pushed, push_deduped, folded, acked }`, plus `state_hash` with
+   * `{ include_state_hash: true }`, which opens the whole history; with org-scope
    * sync on, `{ user, orgs: { <org>: { result } | { error } } }` plus
    * `org`/`org_error` when exactly one org is configured. Both relay backends
    * require the existing sync key. Unreadable ciphertext stays journaled without
@@ -3253,6 +3268,9 @@ export class CarRuntime {
    * `applied` | `rolled_back` | `rollback_failed` | `apply_failed` |
    * `would_apply` | `in_backoff` | `rejected_by_operator` |
    * `approved_no_patch` | `rejected_by_gate` | `measurement_failed` |
+   * `not_confirmed` (the first grade promoted, but a fresh replay of both
+   * configs did not -- nothing applied, not offered for approval,
+   * `confirmation` carries the second verdict and metrics) |
    * `config_moved_during_measurement` (a graded promotion whose measured base
    * was moved by something else while the replays ran — nothing applied, both
    * values reported, no backoff) | `config_moved_since_diagnosis` (a
@@ -3293,6 +3311,15 @@ export class CarRuntime {
    * evaluator installed errors; a patchless mutation is never measured; the
    * unattended cadence never requests a grade at all, so an idle timer cannot
    * start spending benchmark replays.
+   *
+   * A promotion on either param is applied only after the daemon replays BOTH
+   * the live config and the candidate a second time and the gate promotes
+   * again, so a promotion costs two further replays. An applied change
+   * carries `confirmation: { decision, baseline_metrics, candidate_metrics
+   * }`; one that did not hold up reports `not_confirmed` and applies nothing;
+   * a second replay that errors reports `measurement_failed`. Supplied
+   * metrics are not re-measured.
+   *
    * `measurement` is TOP-LEVEL on the response (not only inside the harness
    * step) and present whenever `harness_measure` was requested, in every
    * shape it can end in — `measured` / `skipped_dry_run` /
@@ -4333,13 +4360,22 @@ export class CarRuntime {
   coderDiscussArchive(discussionId: string, archived?: boolean): Promise<string>;
   /**
    * Put back what the conversation's newest reply not yet undone changed,
-   * as it was when that reply started. Files edited since, or also changed by
-   * git during the reply, stay and are named in `undone.kept`. Calling it
-   * again walks back one more reply. Refused while a reply is running and for
-   * a read-only conversation.
-   * Returns `{"ok": true, "undone": {"started_ms", "restored", "kept", "commits_kept"}}`.
+   * as it was when that reply started. Files stay, and are named in
+   * `undone.kept` with a `reason`, when they were edited since
+   * (`changed_since_the_turn`), git also changed them during the reply
+   * (`also_changed_by_git`), someone else changed them while it ran
+   * (`changed_by_someone_else`), they may have been there before it and CAR has
+   * no copy from then (`no_copy_from_before`), or CAR cannot tell whether the
+   * conversation or someone else did (`may_be_someone_elses`). Calling it again
+   * walks back one more reply. With `paths`, it instead puts back those files,
+   * which the newest undo kept as `may_be_someone_elses`; pass no other path.
+   * Refused while a reply is running, while another Git command holds the
+   * index, and for a read-only conversation.
+   * Returns `{"ok": true, "undone": {"started_ms", "restored", "kept", "putting_back_deletes"?, "commits_kept"}}`;
+   * `putting_back_deletes` names the `may_be_someone_elses` files that were not
+   * there before the reply, which naming them in `paths` deletes.
    */
-  coderDiscussUndo(discussionId: string): Promise<string>;
+  coderDiscussUndo(discussionId: string, paths?: string[] | null): Promise<string>;
 
   /**
    * The caller's principal's discussions: `{discussions: [{discussion_id,

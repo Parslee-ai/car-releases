@@ -10,6 +10,6 @@
 
 #### `harness.prefs.set`
 - **Params**: `{ harness: string, car_integration?: boolean, policy?: "off" | "normal" | "strict", briefings?: boolean, update_plugin?: boolean }`
-- **Returns**: `{ ok: true, prefs: HarnessPrefs & { harness: string } }`. Validates the harness id and every value, writes this machine's `config.toml`, and publishes the harness's prefs on its `harness_preferences.<id>` sync domain so the user's other machines converge; each machine's daemon applies converged values into its own config on the next personal pump. Unknown harnesses, unknown policy levels, non-boolean flags, and empty patches are refused. Host role only. People use `car harness set <id> key=value...` or CarHost Settings → Coding Harnesses → Preferences.
+- **Returns**: `{ ok: true, prefs: HarnessPrefs & { harness: string } }`. Validates the harness id and every value, changes only those settings in this machine's `config.toml` (comments, order and everything else in the file stay as they were), and merges the settings that changed into the prefs on its `harness_preferences.<id>` sync domain, so the user's other machines converge and keep their other settings; each machine's daemon applies converged values into its own config on the next personal pump. Unknown harnesses, unknown policy levels, non-boolean flags, and empty patches are refused. Host role only. People use `car harness set <id> key=value...` or CarHost Settings → Coding Harnesses → Preferences.
 
 {% endraw %}

@@ -155,7 +155,9 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   single checkout to work from, and each Azure DevOps project not named in
   `[[heal.azure_devops]]` once, with its count. `refused` also carries an
   hour's pause after a pulled item could not start because of the machine's
-  configuration. See [self-healing](../self-healing.md#idle-driven-pull).
+  configuration, and names `heal-pull.json` while that file is there but
+  cannot be read: heal then leaves it as it is and pulls nothing. See
+  [self-healing](../self-healing.md#idle-driven-pull).
 - `spend_meter` is the spend meter's health, the same object `spend.status`
   and `spend.costs` report: `{ healthy, last_error, clock, zone, zone_source }`,
   or `{ healthy: true, last_error: null, note }` when no supervisor is

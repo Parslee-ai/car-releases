@@ -737,7 +737,7 @@ On macOS the composed profile denies read and write access to the daemon's
 `secrets/` key-store directory, `run/` tree, auth-token directory, configured file-secret
 directory, and the user's Keychains directory; denies Unix-socket connections
 under the run/token directories; denies the daemon's registered TCP listener
-ports — or, in a process that runs no daemon listener of its own (`car coder ab`
+ports — or, in a process that runs no daemon listener of its own (`car coder-ab`
 builds the same sandbox), the ports of the daemon it talks to: the WebSocket port
 from `CAR_DAEMON_URL` (default 9100), the dashboard port above it, and the MCP
 port from `CAR_MCP_BIND` (default 9102); blocks SecurityServer/securityd lookup; and denies `process-info` for
@@ -914,7 +914,7 @@ system's name-resolution and log sockets (`/private/var/run/mDNSResponder`,
 `/private/var/run/syslog`), and it can start nothing outside its sandbox: no
 launchd job (`launchctl submit`, `launchctl bootstrap`), no Launch Services open
 (`open`, including `open -a Terminal`), and no Apple Event (`osascript`
-scripting another app). It can still reach any TCP service on loopback, such as
+scripting another app). It can read app settings but not change them. It can still reach any TCP service on loopback, such as
 a Jupyter server, unlike a Linux check without network approval, which gets a
 private network namespace (a network-approved Linux check keeps the host's).
 `/tmp` stays readable on macOS.
@@ -926,7 +926,8 @@ connection masters), attaching to tmux or screen, and any X11 or Wayland client
 including an Xvfb a check starts under `/tmp/.X11-unix`; on Linux also reading
 anything under `/tmp` or `/var/tmp` outside the confined roots, the ssh keys and
 config in a hidden `~/.ssh`, and the gpg keyring in a hidden `GNUPGHOME` or
-`~/.gnupg`; and on macOS `open`, Apple Events and launchd jobs. The coder A/B
+`~/.gnupg`; and on macOS `open`, Apple Events, launchd jobs and
+changing app settings. The coder A/B
 re-score and a copied rerun line are not write-confined and keep them. The
 general assistant's shell keeps agent-backed ssh and gpg, X11, the rest of
 `/tmp`, ssh keys, the gpg keyring and on macOS `open` and Apple Events, but
@@ -2834,7 +2835,13 @@ history a comparison with the base branch needs.
   no history with the start commit. This is decided once, at the start: the
   session records a line that says so, and CAR logs the reason. A session saved
   before this change does the same. A checkout with no such branch has no
-  `origin/<base>` in any copy.
+  `origin/<base>` in any copy, and reopening the task keeps it that way, even
+  when the repository has gained one since (car#16361). A task saved by an older
+  CAR without a base branch did not record why. When you reopen it, its checks
+  see none either, and the session records a line that says so.
+- A task does not start when Git cannot read the base branch or the history it is
+  compared with, for example because an object is missing. The error says what
+  Git could not read. That is not treated as a checkout without a base branch.
 - If your repository loses the recorded commit during a session, the checks
   that need it cannot run, and the work is not delivered. CAR never falls back
   to the start commit then, because a coder could delete the commit to make its
@@ -3312,6 +3319,10 @@ tree that holds nothing but new files.
 `SIGTERM`/`SIGINT` cancel the run between turns, so a budget-kill leaves through
 the ordinary terminal path instead of leaking a checkout and a worktree
 registration in the user's repository.
+
+A copy of build caches that is still running when the run is cancelled is stopped,
+and what it had written is removed. The command waits up to 10 seconds for that
+before it exits. Anything left after that is removed by a later session cleanup.
 
 A signal during the final contract re-run, independent verification or the
 delivery-rule checks stops that step at once and ends the run with

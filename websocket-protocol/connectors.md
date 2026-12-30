@@ -47,6 +47,11 @@ See `docs/proposals/remote-mcp-connectors.md`.
 - For unauthenticated or static-token servers. Registers the connector,
   connects, and discovers tools. No tools are enabled by the add itself — call
   `connectors.enable_tools` next.
+- **Refuses when the saved connectors can't be read.** If `connectors.json`
+  can't be read or parsed, every call that adds, changes or removes a connector
+  or its enabled tools fails with an error that names the file and the place in
+  it, never what it holds. The file is left as it is. Repair or move it, then
+  call again: the saved connectors are read then, with no restart.
 - The slug comes from `name`, with `_2`, `_3`, … appended when a connector
   already has it. That includes another add of the same name still in
   progress, so two adds at once get two connectors rather than one replacing

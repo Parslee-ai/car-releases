@@ -11,7 +11,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 - **Returns**: `{ subscribed: boolean, agents: HostAgent[], devices: HostDevice[], approvals: HostApproval[], events: HostEvent[], pending_signins: { conversation_id: string, standing_session: boolean, message: string }[], event_sequence: number, identity?: HostIdentity, pending_undos_loading?: true }`
 - Registers the connection to receive `host.event` notifications. Returns the current snapshot.
 - A host connection may receive `chat_model` with the shared remote Chat model ID. An empty string clears the cached shared choice. Changes also arrive as `sync.chat_model.changed` with payload `{model: string}`.
-- **`pending_undos_loading: true`** means `events` does not name the open Undo requests yet: right after a restart, CAR may still be reading them from disk, and the answer does not wait for that. The same holds while the stored login is not active yet, for example without a network: `events` then names what this machine knows, and the login's own requests come once it is active. In both cases they arrive on this connection as `host.event` of kind `ledger.undo_requested`, with the same restriction as in the answer (an agent gets only its own). If CAR cannot read them, one `host.event` of kind `ledger.pending_undos_unreadable` says so, with `payload: { error: string }`, and the connection stays open. The field is absent when `events` names them all.
+- **`pending_undos_loading: true`** means `events` does not name the open Undo requests yet: right after a restart, CAR may still be reading them from disk, and the answer does not wait for that. The same holds while the stored login is not active yet, for example without a network: `events` then names what this machine knows, and the login's own requests come once it is active. In both cases they arrive on this connection as `host.event` of kind `ledger.undo_requested`, with the same restriction as in the answer (an agent gets only its own). If CAR cannot read them, one `host.event` of kind `ledger.pending_undos_unreadable` says so, with `payload: { error: string }`, and the connection stays open. When the login's own data could not be opened, its requests still follow if a later try opens it. The field is absent when `events` names them all.
 - **Handshake first.** The connection must have completed `server.handshake` (`{"protocol_version":N}`) with a success reply before `host.subscribe`; until then the call is refused with error code `-32005` and a message that starts `protocol handshake required:` and names `server.handshake`.
 - **Who sees which records (#3419).** A session bound to a supervised agent (`session.auth { agent_id, token }`, or an outside credential acting as one) is subscribed to its own records only: the snapshot's `agents`, `approvals` and `events` hold only what is attributed to that agent (`approvals` also keeps a row its own connection raised), and the later `host.event` broadcasts it receives are only those whose `agent_id` is its own, plus the `approval.resolve_requested` fan-out for an approval its connection owns. `devices`, `pending_signins` and `identity` are unchanged. On macOS and Windows, an agent the host granted the watcher view (`agent_permissions.set_observer`) gets every record, as host sessions, the daemon-token operator and the CLI always do; its snapshot `agents` holds every registered agent too. Granting or withdrawing through `agent_permissions.set_observer` re-scopes a subscription that is already open; the snapshot already returned is not re-sent, so call `host.subscribe` again for it. A grant changed by another process (a hand edit of `agent-permissions.json`) applies to an open subscription only when it subscribes again. On Linux a walled agent cannot call this method at all, so for a walled agent the grant changes nothing there (CAR's own assistant runs unwalled and is scoped like any agent).
 - **`identity` (added 2026-05)**: daemon-identifying metadata so hosts that connect to multiple daemons (e.g. one supervised by CarHost.app plus an ad-hoc `cargo run -p car-server` dev/eval daemon on a different port) can tell which one they're on and whether it's the supervisor lock owner.
@@ -301,6 +301,20 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   it leaves both lists. If failures resume before expiry, an earlier notice
   stays unsettled until the new run qualifies for an hour or the relay
   answers. A failure at or after expiry starts a new outage.
+- `kind: "relay_uncollected"` (`key: "relay.uncollected:<org>"`,
+  `area: "relay"`): `org`'s Parslee relay answers, but for at least an hour,
+  since `since_ms`, this CAR has not collected and confirmed all the mail
+  waiting there for it (car#16113). `detail` says why: it has no certificate it
+  can use, its list of revoked devices is too old, the relay refuses the request
+  or the confirmation, or a fault on this computer keeps some mail waiting. The
+  first two count only while Parslee has answered this CAR's request for its
+  trust document in the last 30 minutes, so a computer that is only offline does
+  not get this row. A certificate reason never names the login. It ends
+  when that step works again, and on sign-out. Mail CAR leaves waiting on
+  purpose does not count, nor does an org whose relay is off. The start is
+  kept in memory: a daemon restart, or 30 minutes with no try (the computer
+  slept), starts the hour again. While `relay_unreachable` is listed or
+  unsettled for the org, this row is left out.
 - `kind: "messaging_down"` (`key: "messaging.down:<channel>"`,
   `area: "messaging"`, `channel: "slack" | "imessage"`): a messaging channel
   the person turned on cannot carry approval prompts to them (car#8924).
@@ -656,11 +670,20 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 > payload in the old shape is rejected because `action` is required.
 
 #### `host.resolve_approval`
-- **Params**: `ResolveHostApprovalRequest` — `{ approval_id: string, resolution?: string, text?: string, acknowledge_processing?: boolean }`.
-  `acknowledge_processing` is read only for a `lattice:` ask (below).
+
+CarHost adds `confirm_owner_answer: true` for collaboration decisions.
+For an opted-in local agent question only, the daemon requests fresh macOS
+device owner authentication before posting. Cancellation or timeout leaves
+the ask pending. The flag alone provides no evidence. Dashboard, agent and
+legacy answers receive no owner attestation.
+
+- **Params**: `ResolveHostApprovalRequest` — `{ approval_id: string, resolution?: string, text?: string, acknowledge_processing?: boolean, also_release?: string[] }`.
+  `acknowledge_processing` and `also_release` are read only for a `lattice:`
+  ask (below).
   A ledger row takes `resolution`, one of its options; the other pending asks
-  take `resolution` or `text` (below). A call that gives neither is refused
-  with a sentence saying which to give.
+  take `resolution` or `text` (below). A call that gives neither, both, or
+  only `text` for a ledger row is refused with a sentence saying which to give
+  and `data.reason: "invalid_resolution"`. The approval stays pending.
 - **Answering any pending ask.** `approval_id` takes any `id` from
   `host.approvals { pending: true }`. A ledger row is resolved exactly as the
   rest of this section describes; when its `details.collaboration` names a
@@ -714,6 +737,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     `data.taken: { resolved_by, resolved_by_account, resolved_at_ms, answer, answer_message_id }`.
   - `direct:` (a question in a direct conversation): `text` (or `resolution`)
     is the reply to it: `{ id, status: "answered", private: true, delivery }`.
+    When Parslee refuses that reply, the call is refused with
+    `data.reason: "refused"` and the ask stays pending. Answer it again to
+    send a new reply.
   - `lattice:` (a Lattice request to a person): `text` is the answer, or
     `resolution`, one of its `options` (a review's `approve` or `deny`). It
     is recorded and delivered exactly as `lattice.respond` from the host
@@ -727,7 +753,9 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     `processing_notice_pending` error (code `-32020`, the notice's text) and
     stays pending. Answering again with `acknowledge_processing: true`
     agrees to that connection's notice and sends, exactly as
-    `lattice.respond { acknowledge_processing: true }`. Only the host client
+    `lattice.respond { acknowledge_processing: true }`. `also_release` is
+    passed on with it: only the held messages it names go with the answer,
+    and without it all those held only for that notice do. Only the host client
     may agree: from the signed-in dashboard it is refused
     (`consent_is_host_only`) and nothing is sent.
   - `board:` (a handoff or assignment): `resolution` is `accept` or
@@ -745,15 +773,16 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     names someone else, or the caller is not the person's own surface),
     `withdrawn` (the member who asked withdrew it with `collab.message
     { withdraws: true }`),
-    `invalid_resolution` (not one of the ask's options, or a choice where it
-    offers none), `no_private_route` (the asker cannot be reached privately
+    `invalid_resolution` (not one of the ask's options, a choice where it
+    offers none, or both `resolution` and `text`), `no_private_route` (the asker cannot be reached privately
     from here: another person's registered agent, or a question from the
     person's own other computer), `not_saved` (the answer could not be saved,
     so the ask stays pending), `refused`, `receipt_not_posted`,
     `board_refused` (the owning mechanism refused; `data.sentence` says why) and
     `answer_queued` (an answer to a handoff or assignment is not on the board
     yet; CAR is still working on it. Answer again if the ask is still pending
-    after 10 minutes).
+    after 10 minutes. Until then a second answer to the same ask gets this
+    refusal too and is not sent).
 - **Returns**: the `HostApproval` row, resolved with the canonical option text
   (see the single-option rule below).
   When the resolution could not be appended to the durable journal
@@ -901,7 +930,54 @@ Broadcast to subscribers after `host.subscribe`.
   }
 }
 ```
-`kind` values: `agent.registered`, `agent.unregistered`, `agent.status_changed`, `approval.requested`, `approval.resolved`, `approval.resolve_requested`, `approval.self_resolved`, `approval.resolve_refused`, `host.notification`, `device.registered`, `device.updated`, `browser.signin_needed`, `browser.signin_resolved`, `browser.handoff_needed`, `browser.handoff_resolved`, `spend.changed` (a principal entered or left "at budget" on its spend caps; payload in [spend](spend.md#spend)), `agent.scheduled_run_refused` (a declarative agent's scheduled run was refused for want of host authority, as on a daemon with no host token; payload `{ scheduled_for, reason }` — see [declagents](declagents.md)), `ledger.graded` (an accepted `ledger.grade`, addressed to the entry's owning agent; payload in [ledger](ledger.md#ledgergrade)), `ledger.undo_requested` (an accepted Undo handed to the entry's owning agent; payload in [ledger](ledger.md#ledgergrade)), `ledger.pending_undos_unreadable` (sent only to a connection whose `host.subscribe` said `pending_undos_loading`: CAR could not read which Undo requests are open; payload `{ error }`), `memory.shared_graph.replaced` (a deliberate `memory.load { replace: true }` replaced the daemon-wide shared memory graph; `agent_id` is null, payload `{ path, records, client_id, host, operator }` — see [memory](memory.md)).
+
+Every `kind` CAR sends. A client that shows what an event changes has to act on it, since nothing else says the screen is out of date.
+
+| `kind` | When it is sent |
+|---|---|
+| `agent.registered` | An agent was registered. |
+| `agent.unregistered` | An agent was removed. |
+| `agent.status_changed` | An agent's status changed. |
+| `agent.scheduled_run_refused` | A declarative agent's scheduled run was refused for want of host authority, as on a daemon with no host token. Payload `{ scheduled_for, reason }`; see [declagents](declagents.md). |
+| `approval.requested` | An approval was opened. The payload is its row. |
+| `approval.request_refused` | `host.request_approval { only_if_floor_clear: true }` opened nothing because another question was already waiting. Payload `{ agent_id, method, at, reason }`. |
+| `approval.delivery` | What is known about getting an approval prompt to the phone changed. Payload `{ approval_id, delivery }`. |
+| `approval.undeliverable` | No phone channel could deliver an approval prompt. The approval stays open on the Mac. Payload `{ approval_id, reason, delivery }`. |
+| `approval.resolved` | An approval was answered, or CAR closed it, for example because the agent that asked disconnected. The payload is its row. |
+| `approval.withdrawn` | The session that opened an approval took it back, for example because it was answered in the terminal, or CAR withdrew it because the agent that opened it was removed. The row is gone and no `approval.resolved` follows, so remove it from the screen. Payload `{ id, reason }`. |
+| `approval.resolve_requested` | An answer was handed to the session that owns the approval. The row stays open until that session settles it. Payload `{ approval_id, resolution, requesting_client_id, owner_client_id }`. |
+| `approval.self_resolved` | An agent resolved its own approval; see below. |
+| `approval.resolve_refused` | An answer to an approval was refused; see below. |
+| `conversation.approval_expired` | An approval's deadline on the phone passed. The approval itself stays open. Payload `{ approval_id, reason }`. |
+| `conversation.delivery_failed` | A question could not be sent to the phone. Payload `{ topic_id, reason }`. |
+| `messaging.inbound` | A text message arrived from an allowed sender. The payload is the message. |
+| `message.reaction` | Someone reacted to a message CAR sent. The payload is the reaction. |
+| `host.notification` | `host.notify` without a `kind`. A caller of `host.notify` can also name its own kind, which is not listed here. |
+| `notification.requested` | CAR asks the Mac app to show a notification. Payload `{ request }`. |
+| `carhost.update_requested` | CAR asks the Mac app to update itself. Payload `{ request }`. |
+| `sync.carhost_verification_requested` | CAR asks the Mac app to check sync. Payload `{ request, supports_progress }`. |
+| `sync.chat_model.changed` | The synced chat model changed. Payload `{ model }`. |
+| `secret.personal_sync.changed` | A synced personal credential was stored or removed. Payload `{ key, stored }`. |
+| `assistant.identity.changed` | The assistant's name changed. |
+| `daemon.identity.changed` | This daemon took over the agents manifest. The payload is the `identity` object of `host.subscribe`. |
+| `device.registered` | A device was registered with `host.register_device`. The payload is the device. |
+| `device.updated` | A registered device changed. The payload is the device. |
+| `browser.signin_needed` | An agent's browser waits for a person to sign in; see below. |
+| `browser.signin_resolved` | That wait ended; see below. |
+| `browser.handoff_needed` | An agent handed its browser page to a person; see below. |
+| `browser.handoff_resolved` | That hand-off ended; see below. |
+| `meeting.summary_done` | A meeting's summary was written, or could not be. Payload `{ meeting_id, summarized }`. |
+| `spend.changed` | A principal entered or left "at budget" on its spend caps. Payload in [spend](spend.md#spend). |
+| `ledger.graded` | An accepted `ledger.grade`, addressed to the entry's owning agent. Payload in [ledger](ledger.md#ledgergrade). |
+| `ledger.undo_requested` | An accepted Undo handed to the entry's owning agent. Payload in [ledger](ledger.md#ledgergrade). |
+| `ledger.undo_reported` | The owning agent reported how an Undo went. Payload `{ entry_id, entry_version, operation_id, undo_status }`. |
+| `ledger.pending_undos_unreadable` | Sent only to a connection whose `host.subscribe` said `pending_undos_loading`: CAR could not read which Undo requests are open. Payload `{ error }`. |
+| `memory.shared_graph.replaced` | A deliberate `memory.load { replace: true }` replaced the daemon-wide shared memory graph. `agent_id` is null, payload `{ path, records, client_id, host, operator }`; see [memory](memory.md). |
+| `a2ui.surface_updated` | A panel was drawn or changed. `a2ui.event` carries the same change. |
+| `a2ui.surface_deleted` | A panel was removed. `a2ui.event` carries the same change. |
+| `a2ui.action` | A person used a control on a panel. |
+| `a2ui.render_report` | A client reported how it drew a panel. |
+| `lattice.*` | A connection, question or certificate of the Lattice changed; see [lattice](lattice.md). |
 
 `approval.self_resolved` fires when the agent an approval was raised for is the
 one that resolved it — the requester approving its own request. Payload:

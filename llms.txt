@@ -106,6 +106,7 @@ Runnable, not excerpted. Node examples bundle `car-server`; Python examples need
 - [Leaderboard](https://car.parslee.ai/LEADERBOARD.md): the live per-machine, per-model results table (read with BENCHMARKS.md, not alone).
 - [Security](https://car.parslee.ai/SECURITY.md): binary signing, verifying a download, how to report a vulnerability privately.
 - [CHANGELOG](https://car.parslee.ai/CHANGELOG.md): public release-index history.
+- [Robots policy (`robots.txt`)](https://car.parslee.ai/robots.txt) and [sitemap (`sitemap.xml`)](https://car.parslee.ai/sitemap.xml): crawler rules and canonical URL list for `car.parslee.ai`.
 
 Releasing process notes are deliberately not linked here. `docs/releasing.md`
 maps the release-signing infrastructure (Key Vault name, Apple Developer team

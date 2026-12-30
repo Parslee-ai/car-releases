@@ -21,6 +21,12 @@ car do --no-telemetry "…"     # do not record this one run
 CAR_TELEMETRY=off car …       # off for one process (CI, automation)
 ```
 
+A `car do --local-confined` run is never recorded, because its commands can read
+files outside the repository.
+
+With `car do --serve --no-telemetry`, none of that assistant's chats, answers to
+other agents or collaboration replies are recorded.
+
 On a Mac, CarHost's **Settings › Data Sharing** has the same switch and tier,
 shows what is recorded and queued on this Mac, opens each queued batch exactly
 as it would be uploaded, and can send now, export or delete everything.
@@ -48,9 +54,9 @@ record per model call, and outcomes that arrive later.
 
 | Tier | What it holds | When |
 |---|---|---|
-| **Structure** | which models and providers ran, tokens, cost, timings, tool names and argument *shapes*, outcomes (checks passed, ratings, merges), refused tools and stopped loops, error classes, the commit a run produced, CAR build, OS and accelerator class, task family, and for multi-agent runs which episodes belong to one team | whenever telemetry is on |
+| **Structure** | which models and providers ran, the backend and quantization each served model ran on and why the router chose it, tokens, cost, timings, each tool call's result (succeeded or failed, how long it took, and the class of any error, never its text), tool names and argument *shapes*, outcomes (checks passed, ratings, merges), refused tools and stopped loops, error classes, the commit a run produced, CAR build, OS and accelerator class, task family, and for multi-agent runs which episodes belong to one team | whenever telemetry is on |
 | **Conversation** | scrubbed task text, prompts, model answers, tool arguments and results (for personal tools, and tools that can carry a private repository's files, only argument names and types), and the candidate plans a planner weighed beside the one it chose | whenever telemetry is on (the default tier) |
-| **Repository** | file contents, diffs and test output from a repository | only for a repository with an open-source licence at its root and a public remote, or when the project opts in |
+| **Repository** | file contents, diffs and test output from a repository, and the diff a run left in its worktree (up to 1 MiB; a larger one is sent as its hash only; a path git did not track when the run started, ignored ones included, is never in it, even once the run stages it or stops ignoring it) | only for a repository with an open-source licence at its root and a public remote, or when the project opts in |
 
 A private repository's file contents are not collected unless the project
 sets `share_repository_content = true` in `.car/telemetry.toml`, or your
@@ -75,7 +81,8 @@ own requests, the assistant's replies and the tasks it hands to a helper with
 - What personal tools are sent and what they return: mail, calendar,
   Messages, Google Chat, Slack, contacts, notes, reminders, photos, meetings,
   rooms, Office documents, Microsoft 365, CAR's memory, the browser, desktop
-  automation (AppleScript, PowerShell), and every tool of a remote MCP
+  automation (AppleScript, PowerShell), what `look_at_media` is asked and
+  answers about a picture or clip, and every tool of a remote MCP
   connector. A record keeps the tool's name, the names and types of its
   arguments, and whether it succeeded: for a sent email, that `mail_send` ran
   with a `subject` and a `body`, never their text.
@@ -165,6 +172,15 @@ Group records by contributor and `experience_id` across batches, resolve
 `model_calls` count to identify the prefix evaluated. Keep the assistant's
 self-reported status separate from this verdict.
 
+## Run status outcomes
+
+A run can carry more than one `run_status` outcome, each self-reported and
+named by its `producer`. `car` gives how the whole command or run ended
+(`completed` or `error`). `assistant_loop` gives how the agent loop inside it
+ended, with its own status and turn count. A `car do` run carries both. They
+can differ, for example when the loop succeeded and a later step failed. Pick
+the producer that matches the question rather than counting outcomes.
+
 ## Organizations
 
 New organizations start with **conversation** sharing enabled. Admins can
@@ -220,6 +236,24 @@ CAR attaches these on its own:
 - a swarm acceptance, joined by the commits and artifacts it names;
 - a collaboration goal check, with whether a recorded run grounded it;
 - a ledger grade (good, wrong or undo) on an action a run took.
+- whether a commit a run made lasted (`durability`): 7 and 30 days after the
+  run, once the commit, or the pull request merge that carried it, is on the
+  repository's default branch as this machine last fetched it, the daemon
+  checks whether a later commit there reverts it. Each check counts only
+  reverts committed by its own day, and a change that had not landed by that
+  day gets no result for it, so a machine that was off at day 7 still reports
+  what was true then. A change that never lands is dropped after 45
+  days. The worktree path this needs stays on this machine.
+- whether a person edited a run's change before accepting it (`approval`,
+  with `edited`): when a work-board pull request merges, with or without CI
+  checks, CAR compares the run's commit with the pull request's head. Only
+  commits on the pull request's own history that change files count. One
+  authored by a GitHub App (`<name>[bot]`), such as a formatter, sets
+  `automated` instead of `edited`. Where repository content is allowed, a
+  person's edit is recorded as an `accepted_edit` diff, so the run's version
+  and the accepted version form a training pair. When the pull request merged
+  its base branch in, the diff would carry others' work, so only `edited` is
+  recorded.
 
 Board overlaps and refused claims are recorded as coordination events. Inside
 a run they belong to that run. A session with no CAR run, such as a coding
