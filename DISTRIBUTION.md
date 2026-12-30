@@ -104,9 +104,7 @@ macOS install.
 > Windows for now, by any route. Microsoft Defender flags `car-tray.exe` in it, and we're
 > checking whether that's a false alarm. Please leave your antivirus on.
 
-Download **`CAR-setup-x64.exe`** from the
-[latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and
-double-click. This is the Windows counterpart to the macOS `.pkg`. Installs
+`CAR-setup-x64.exe` is the Windows counterpart to the macOS `.pkg`. It installs
 **CarHost** (`car-tray.exe` — the system-tray host: daemon supervision, a native
 dashboard and setup wizard) together with the **`car` CLI**, `car-server`,
 `car-mcp`, and `car-memgine-eval` into `C:\Program Files\CAR`, adds that
@@ -114,8 +112,7 @@ directory to the system PATH, creates a Start Menu shortcut (desktop shortcut
 optional), and registers an uninstaller that also clears the run-at-login entry.
 Requires admin rights.
 
-Not yet Authenticode-signed, so SmartScreen warns on first run — **More info →
-Run anyway**. Tracked in car#248. Use **Check for Updates…** in the tray or **Settings → General → Updates**.
+It is not yet Authenticode-signed. Use **Check for Updates…** in the tray or **Settings → General → Updates**.
 Both show the installed version and channel. **Receive nightly builds** is off
 by default and persists across launches. Turn it on to check nightly releases;
 turn it off to check stable releases newer than the installed build. Turning
@@ -188,12 +185,9 @@ as native binaries.
 - **Homebrew**: **not supported.** Removed in May 2026 (`bec680d90`) when the
   signed `.pkg` + Sparkle became the macOS path; the tap
   `Parslee-ai/homebrew-car` is gone. Use the install script or a tarball below.
-- **Scoop** (Windows): `scoop bucket add car https://github.com/Parslee-ai/scoop-car && scoop install car`
-  Per-user, no admin. CLI binaries only — it does **not** install the CarHost
-  tray app; use `CAR-setup-x64.exe` above for that.
-- **Winget** (Windows): `winget install Parslee.Car`. Each stable is submitted
-  to `microsoft/winget-pkgs` from the manifests under `winget/`; a new version
-  appears once Microsoft's moderators merge its pull request.
+- **Scoop and winget** (Windows): **paused**, like the installer above. Both
+  packages contain the flagged program, so please don't install or upgrade CAR
+  through them for now.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,
@@ -207,10 +201,9 @@ as native binaries.
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-darwin-arm64.tar.gz | tar -xz
 # Linux x86_64
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-linux-x64-gnu.tar.gz | tar -xz
-# Windows x86_64 (PowerShell)
-Invoke-WebRequest -Uri https://github.com/Parslee-ai/car-releases/releases/latest/download/car-win32-x64-msvc.zip -OutFile car.zip
-Expand-Archive car.zip -DestinationPath .
 ```
+
+The Windows zip is paused too: it contains the flagged program.
 
 Each tarball / zip also contains the Node.js native module
 (`car-runtime.<platform>.node`) for users who prefer not to use npm.

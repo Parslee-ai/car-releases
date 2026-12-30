@@ -253,14 +253,12 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 | You want… | Do this |
 |-----------|---------|
 | **CAR on a Mac, no terminal** | Download **`CAR-darwin-arm64.pkg`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CAR Host** menu-bar app *and* the `car` CLI. Signed, notarized, auto-updating. |
-| **CAR on Windows, no terminal** | **Paused since December 30, 2026** while we check a Microsoft Defender alert on 0.84.0; please don't install 0.84.0 on Windows for now. Normally: download **`CAR-setup-x64.exe`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CarHost** system-tray app *and* the `car` CLI, and puts `car` on your PATH. Not yet code-signed — SmartScreen warns once. |
+| **CAR on Windows** | **Paused since December 30, 2026** while we check a Microsoft Defender alert on CAR 0.84.0. Please don't install or upgrade to it for now, through any installer, and leave your antivirus on. |
 | **To build on CAR** in Python / Node | `pip install car-runtime` · `npm install car-runtime` |
 | **The CLI on Linux**, or scripted installs | install script · tarball — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
-| **The CLI only on Windows** (no admin) | Scoop — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
 
 ```bash
-# macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
-# inspect-then-run guidance in SECURITY.md):
+# macOS + Linux convenience installer (inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
 # pin a version with CAR_VERSION=v0.84.0
 ```
