@@ -100,13 +100,13 @@ macOS install.
 
 ### Windows app + CLI — `.exe` installer (no terminal)
 
-> **On Windows, install 0.83.0 for now:** [download `CAR-setup-x64.exe`](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/CAR-setup-x64.exe).
-> We withdrew 0.84.0 for Windows on December 30, 2026, because Microsoft Defender flags
-> `car-tray.exe` in it. We're checking whether that's a false alarm. Please leave your
-> antivirus on. If you already have 0.84.0, don't restore anything Defender removed. We
-> haven't tested installing 0.83.0 over it.
+> **Still on 0.84.0?** We withdrew it for Windows on December 30, 2026, because Microsoft
+> Defender flagged `car-tray.exe` in it. Microsoft confirmed on December 31 that this was a
+> false alarm and removed the detection. Please update to the newest version.
 
-`CAR-setup-x64.exe` is the Windows counterpart to the macOS `.pkg`. It installs
+Download **`CAR-setup-x64.exe`** from the
+[latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and
+double-click. This is the Windows counterpart to the macOS `.pkg`. Installs
 **CarHost** (`car-tray.exe` — the system-tray host: daemon supervision, a native
 dashboard and setup wizard) together with the **`car` CLI**, `car-server`,
 `car-mcp`, and `car-memgine-eval` into `C:\Program Files\CAR`, adds that
@@ -114,13 +114,14 @@ directory to the system PATH, creates a Start Menu shortcut (desktop shortcut
 optional), and registers an uninstaller that also clears the run-at-login entry.
 Requires admin rights.
 
-It is not yet Authenticode-signed. **Check for Updates…** in the tray and **Settings → General → Updates**
-show the installed version and channel. **Receive nightly builds** is off
+It is not yet Authenticode-signed, so Windows may warn you about an unknown publisher
+when you download and open it. Use **Check for Updates…** in the tray or **Settings → General → Updates**.
+Both show the installed version and channel. **Receive nightly builds** is off
 by default and persists across launches. Turn it on to check nightly releases;
 turn it off to check stable releases newer than the installed build. Turning
 it off does not downgrade a nightly installation.
 
-**Download and Install…** works like this: CAR downloads
+When an update is available, choose **Download and Install…**. CAR downloads
 `CAR-setup-x64.exe` from the public release into your local Windows profile,
 checks the complete file size and SHA-256 against the release's published
 checksum record (`release-manifest.json` for nightlies,
@@ -187,9 +188,12 @@ as native binaries.
 - **Homebrew**: **not supported.** Removed in May 2026 (`bec680d90`) when the
   signed `.pkg` + Sparkle became the macOS path; the tap
   `Parslee-ai/homebrew-car` is gone. Use the install script or a tarball below.
-- **Scoop and winget** (Windows): Scoop installs 0.83.0 (`Parslee-ai/scoop-car`).
-  winget still lists 0.84.0 until Microsoft removes it; its download no longer works, so
-  please don't use winget for now.
+- **Scoop** (Windows): `scoop bucket add car https://github.com/Parslee-ai/scoop-car && scoop install car`
+  Per-user, no admin. CLI binaries only — it does **not** install the CarHost
+  tray app; use `CAR-setup-x64.exe` above for that.
+- **Winget** (Windows): `winget install Parslee.Car`. Each stable is submitted
+  to `microsoft/winget-pkgs` from the manifests under `winget/`; a new version
+  appears once Microsoft's moderators merge its pull request.
 - **Install script** (macOS + Linux — the recommended CLI install today):
   `curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh`
   — installs to `~/.car/bin`, prints the PATH line. Pin with `CAR_VERSION=…`,
@@ -203,12 +207,10 @@ as native binaries.
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-darwin-arm64.tar.gz | tar -xz
 # Linux x86_64
 curl -sL https://github.com/Parslee-ai/car-releases/releases/latest/download/car-linux-x64-gnu.tar.gz | tar -xz
+# Windows x86_64 (PowerShell)
+Invoke-WebRequest -Uri https://github.com/Parslee-ai/car-releases/releases/latest/download/car-win32-x64-msvc.zip -OutFile car.zip
+Expand-Archive car.zip -DestinationPath .
 ```
-
-For Windows, use the
-[0.83.0 zip](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/car-win32-x64-msvc.zip).
-The 0.84.0 zip and `CAR-setup-x64.exe` contained the flagged program, so we removed both
-from that release.
 
 Each tarball / zip also contains the Node.js native module
 (`car-runtime.<platform>.node`) for users who prefer not to use npm.
@@ -216,11 +218,7 @@ Each tarball / zip also contains the Node.js native module
 ## Release-asset naming contract
 
 Stable, version-independent — `…/releases/latest/download/<name>` always resolves
-to the newest.
-
-**Except on Windows for now:** 0.84.0 has no `CAR-setup-x64.exe` or
-`car-win32-x64-msvc.zip`, so their "latest" links return "not found". Use the 0.83.0
-links above.
+to the newest:
 
 | Asset | Contents |
 |-------|----------|

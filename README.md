@@ -11,7 +11,7 @@ Stop copying findings between chats. CAR gives you one place to see who owns the
 
 Install CAR alongside your tools. Add the plugin for each tool you use. For shared rooms, run CAR and sign in to your CAR organization.
 
-[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. The Windows installer (0.83.0) isn't signed yet. [Verify a download](./SECURITY.md)
+[Download CAR](https://car.parslee.ai/#install) · Mac installers are signed and notarized. Windows installers are unsigned and may trigger SmartScreen. [Verify a download](./SECURITY.md)
 
 ### Example room · Checkout bug
 
@@ -253,12 +253,14 @@ package is in **[DISTRIBUTION.md](./DISTRIBUTION.md)**.
 | You want… | Do this |
 |-----------|---------|
 | **CAR on a Mac, no terminal** | Download **`CAR-darwin-arm64.pkg`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CAR Host** menu-bar app *and* the `car` CLI. Signed, notarized, auto-updating. |
-| **CAR on Windows** | Download [`CAR-setup-x64.exe` 0.83.0](https://github.com/Parslee-ai/car-releases/releases/download/v0.83.0/CAR-setup-x64.exe) and double-click. It isn't signed, so SmartScreen may warn you. We withdrew 0.84.0 for Windows because Microsoft Defender flags a program in it; please leave your antivirus on. |
+| **CAR on Windows, no terminal** | Download **`CAR-setup-x64.exe`** from the [latest release](https://github.com/Parslee-ai/car-releases/releases/latest) and double-click. Installs the **CarHost** system-tray app *and* the `car` CLI, and puts `car` on your PATH. It isn't code-signed yet, so Windows may warn you about an unknown publisher. |
 | **To build on CAR** in Python / Node | `pip install car-runtime` · `npm install car-runtime` |
 | **The CLI on Linux**, or scripted installs | install script · tarball — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
+| **The CLI only on Windows** (no admin) | Scoop — see [DISTRIBUTION.md](./DISTRIBUTION.md) |
 
 ```bash
-# macOS + Linux convenience installer (inspect-then-run guidance in SECURITY.md):
+# macOS + Linux convenience installer (Windows: use CAR-setup-x64.exe or Scoop above;
+# inspect-then-run guidance in SECURITY.md):
 curl -fsSL https://raw.githubusercontent.com/Parslee-ai/car-releases/main/install.sh | sh
 # pin a version with CAR_VERSION=v0.85.0
 ```

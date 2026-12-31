@@ -13,9 +13,8 @@ No access to CAR's private source repository is required.
   Older releases still run every CAR hook they know: the core hook events date
   from 2.0.12 (the oldest release checked is 2.1.77), and each newer event comes
   in a file of its own, which an older release skips.
-- On Mac and Linux, install or update [CAR](https://github.com/Parslee-ai/car-releases/releases/latest).
-  On Windows, install [0.83.0](https://car.parslee.ai/DISTRIBUTION.html) for now; we
-  withdrew 0.84.0 there because of a security alert. Both `car` and `car-mcp` must be on the PATH inherited by Claude Code.
+- Install or update [CAR](https://github.com/Parslee-ai/car-releases/releases/latest).
+  Both `car` and `car-mcp` must be on the PATH inherited by Claude Code.
   Run `car --version`, `car-mcp --help`, and `car doctor` to check them.
 - Start CAR and sign in to the account and organization you want to use for
   collaboration. Plugin installation itself does not require a GitHub account;
