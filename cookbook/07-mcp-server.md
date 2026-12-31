@@ -15,6 +15,8 @@ page listed dot-separated names, and two of them — `memory.build_context` and
 - **Skills** — `skill_find`, `skill_ingest`, `skill_list`
 - **Verification** — `verify`, `simulate`, `equivalent`, `optimize`
 - **Governance** — `policy_check`
+- **Past sessions** — `session_recall`, on the stdio `car-mcp` only. Passages go to the
+  model that asked: see [who sees what](../session-recall.md#who-sees-what)
 
 There is also one prompt, `car_context`, which assembles CAR's layered context
 for a query.

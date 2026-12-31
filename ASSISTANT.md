@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.84.0**. Check yours with `car --version`; if it
+> Describes CAR **0.85.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -53,9 +53,58 @@ These chats are saved as readable files on this computer, in your own CAR folder
 Parslee. What CAR syncs through Parslee stays encrypted. Chats with an
 organization's agent, and answers in shared rooms, are not saved there.
 
-Deleting a chat in the CAR app moves the app's own copy to the Trash. It does
-not delete this saved session, or the copy CAR's background service keeps for
-the assistant and syncs.
+**Deleting a chat.** Deleting a chat in the CAR app deletes this saved session,
+its subagents' sessions and the copy CAR's background service keeps for the
+assistant and syncs, then moves the app's own file and the chat's entries in
+Work to the Trash. From a terminal,
+`car sessions delete <chat id or session id>` deletes the same saved copies.
+If you turned on searching past sessions, a search index that held the chat goes
+too, and CAR builds it again at the next search.
+There is no undo. A chat put back from the Trash can be read and
+continued from its messages, but the assistant starts it over without the
+details of what it did. A chat that another CAR program has open is not deleted,
+and you are told which program has it. If something can't be removed, you are
+told what is left.
+
+What deleting a chat does not do at once, or at all:
+
+- **Your other computers** delete their copy the next time they sync. Anything
+  added to the chat there before that is deleted too. A computer with an older
+  CAR can keep its readable file until you update CAR there.
+- **Encrypted older versions** stay in CAR's sync log, on your computers and at
+  Parslee, until every computer you sync has confirmed the delete and CAR next
+  cleans up that log. A computer that is switched off can delay that. The app
+  says so before you delete, and tells you afterwards if something is stopping
+  the cleanup. If you use a sync passphrase without signing in to Parslee, CAR
+  never cleans the log, so the encrypted versions stay, and you are told. Without
+  encryption, the text is removed from the log at once.
+- **Very large chats saved in pieces by an older CAR.** If another computer was
+  offline and added pieces after the delete, those pieces stay in the encrypted
+  sync log on your computers, also after a cleanup. The chat can't be opened and
+  its text isn't in any readable file, but your computers still hold the key to
+  those pieces.
+- **A log CAR no longer uses**, such as one kept under an earlier identity of
+  this computer, is not changed. If the chat's text can be read in it, you are
+  told where it is. If it is encrypted, CAR can't tell, and says nothing.
+- **Copies from before this version.** CAR now remembers every copy a chat
+  made. An older chat can have one more in the sync log that CAR can't match to
+  it, and the app says so before you delete.
+- **An assistant that is running** starts clean at the next message to that
+  chat. Until then, or until it stops, the old text can still be in its working
+  memory. It isn't sent to a model or saved again.
+- **Forks, exports and duplicates** are separate and stay. So do your project
+  files, and a separate checkout the chat worked in.
+- **Approvals you gave in the chat** go with it, so a later `car audit export`
+  no longer has them. An export you made before keeps them.
+- **What CAR keeps for other reasons** stays: things the assistant remembered,
+  its record of the tools it ran (`<CAR_HOME>/journals` and `trajectories`,
+  which can include what a command was given, and which the assistant can still
+  look things up in), answers you asked it to remember for the chat's
+  permissions, and usage data
+  (`<CAR_HOME>/experience`, and what was already sent to Parslee), which can
+  include what was said. `car telemetry delete --all` deletes the usage data, and
+  `car telemetry off` stops recording it. Claude Code and Codex keep their own
+  copies of the chats you have with them.
 
 Full flag reference (`--local`, `--full-access`, `--until`, `--json`, …) is in
 [CLI.md](./CLI.md#car-do).
@@ -212,10 +261,10 @@ so their artifact writes cross the sandbox boundary:
 
 | Tool | Parameters |
 |---|---|
-| `generate_image` | `prompt`, `output_path?`, `quality?: "draft"\|"medium"\|"high"` (default draft: free on a local image model; without one, and always for medium and high, it renders on the Parslee gateway and is billed), `width?` (≤1024, default 768), `height?` (≤1024, default 512), `seed?` (local only) |
+| `generate_image` | `prompt`, `output_path?`, `reference_paths?` (pictures to edit, or whose person, product or place to keep; local drafts only, and more than the local model takes is refused with the limit), `aspect?: "16:9"\|"9:16"\|"1:1"` (896x512, 512x896 or 512x512, the sizes of a local draft clip; 1536x864, 864x1536 or 1024x1024 from the gateway) or `width?` (default 896) and `height?` (default 512), `quality?: "draft"\|"medium"\|"high"` (default draft: free on a local image model; without one, and always for medium and high, it renders on the Parslee gateway and is billed), `seed?` (local only). With references and no size, the result keeps the first picture's shape. CAR picks a local model that can do the request, an installed one first, then one whose licence allows commercial use, then by the catalog's rank. `model_reason` and `license` in the result say which and on what terms. A result never replaces a picture it is made from. When a model is installed but its image runtime is not the version CAR uses, a draft is refused with the command that sets it up, not billed |
 | `generate_speech` | `text`, `output_path?`, `voice?` (a preset voice id), `speed?` (0.5 to 2.0), `voice_description?` (a voice in words), `reference_audio_path?` with `reference_transcript` and `speaker_agreed: true` (copies a voice) — runs on this computer's own voice models at no charge. CAR picks the first installed model that can use every control in the call; a control no installed model can use is refused by name, saying which models can use what. With the built-in models, Kokoro takes `voice` and `speed` and Qwen3-TTS copies a voice; none takes `voice_description` yet. Copying a voice needs a clip inside the working folder, the exact words spoken in it, and a statement in the call that the speaker agreed. Use it only for a voice you have the right to use. If the local models fail, or none can use the controls and the paid voice can (it takes `voice`), CAR can use a paid voice only when a person allows the charge, and never when the project sets `speech_allow_remote_fallback = false`. The result gives `duration_seconds`, `model_used`, the `route` (`local` or `remote`) and `route_reason` |
 | `generate_video` | `prompt`, `image_path?` (omit for text-to-video, supply to animate a still), `end_image_path?` (a still the clip ends on, with or without `image_path`; local only), `duration_seconds?` (default 5), `resolution?: "draft"\|"hd"` (draft is 896x512 and the default; hd is 1280x704 locally), `aspect?: "16:9"\|"9:16"\|"1:1"`, `provider?: "local"\|"veo"\|"kling"\|"ltx"`, `seed?`, `output_path?` (must end in `.mp4`) — advertised when a local video model is installed **or** a Parslee session exists. It renders on the local model at no charge when the request fits it (a draft of at most 20 s or an `hd` clip of at most 10 s, with no Studio provider named) and renders remotely, billed, when the request asks for a longer clip or a named Studio provider, or when no local model is installed. `provider: "local"` keeps the clip on this Mac: it renders on the local model or is refused with the reason, and is never sent anywhere or billed. A remote clip goes to the Parslee gateway when the gateway publishes a price for exactly that clip (text-to-video, 16:9 or 9:16, at a length it lists), and to Parslee Studio otherwise. The gateway's charge comes back as `charge_usd`; it is null for Studio, which reports none. A failed local render is never re-sent to Studio by itself; the error says how to ask for Studio. When this Mac has too little free memory, the error names the longest and largest clip that would fit now, by the same check that refused it; a draft of up to 5 seconds needs about 8 GB less than any longer or larger clip. When the limit is the model memory budget instead, it names the budget. `negative_prompt`, `audio_guidance` and `audio_path` are refused with the reason: the pipeline this tool uses reads none of them. Lay sound under a clip with `assemble_video`. Studio renders 16:9 only, so a 9:16 or 1:1 request it would have to take is refused; Studio's provider picks the exact size, and neither remote route takes `seed` (the result lists it under `dropped`). A 4-second local draft took 2 minutes with LTX 2.5 and 3 with LTX 2.3 on a busy M5 Max (896x512, 97 frames), using the model's distilled weights; the first draft fetches them when they are not installed, and without them a draft can take most of an hour; a Studio clip takes 1–4 minutes. The result names the `route` (`local`, `gateway` or `studio`), the `route_reason`, the model and the clip's `width`/`height` (for a remote clip, the size ffmpeg measured), plus `checks`: ffmpeg's verdict, from a strict decode pass (`-xerror`), that the clip decodes, its video runs as long as asked, has the asked size and is not mostly black (a clip that holds still is a warning). A clip that fails is not written to `output_path`. If it still plays, it is kept beside it as `<name>.rejected.mp4` and the error names it, so a billed or long render is not lost; a clip that does not decode is discarded. A failed local clip is reported with how to ask for Studio, and a failed remote clip is reported as billed. A Studio clip whose length differs from the request comes back with a `warnings` entry; a gateway clip of another length or shape than it was priced for fails the checks. Without ffmpeg the request is refused before anything renders or is billed. Image-to-video repaints every frame, so it warps fine text/UI in the source image |
-| `assemble_video` | `shots` (clip paths in playing order, 1–60), `voiceover_path?`, `music_path?`, `music_volume?` (0–1, default 0.25), `output_path?` (default `assets/film.mp4`, must end in `.mp4`) — advertised with `generate_video`. Cuts the shots into one MP4 on this Mac with ffmpeg at no charge: every shot is scaled and padded to the first shot's size (rounded down to even sides) at 24 fps and joined in order, the voiceover plays from the first frame, and the music loops under the whole film. The shots' own sound is not kept. Each shot is checked first (one that does not decode or is mostly black is refused) and the film is checked before it is written: a film that fails is not saved. The film is as long as its shots; a voiceover longer than that is cut, and `warnings` says by how much when more than 0.1 s goes. Needs ffmpeg |
+| `assemble_video` | `shots` (1–60, in playing order; each a path or an object, below), `voiceover_path?`, `music_path?`, `music_volume?` (above 0, up to 1, default 0.25), `music_fade_in?` (default 0.5 s), `music_fade_out?` (default 1.5 s), `fade_in?` (picture, default 0), `fade_out?` (picture, default 0.5 s), `captions?` (a list of `text`, `start`, `end`), `output_path?` (default `assets/film.mp4`, must end in `.mp4`) — advertised with `generate_video`. Cuts clips, stills and title cards into one MP4 on this Mac with ffmpeg at no charge, at 24 fps in the first clip's size (the first still's, up to 1920 px, when there is no clip). A plain list of paths works. A shot object takes `path`, `start` and `length` (trim, in seconds), `dissolve` (seconds of cross-dissolve from the shot before, up to 3; the two shots overlap, so the film is that much shorter), `sound_volume` (0–1, keeps the clip's own sound; left out by default), `title`, `title_position` (`center` or `top`) and, for a title card with no `path`, `background` (`#rrggbb`). A `.png`, `.jpg` or `.webp` still plays 4 s unless `length` says otherwise, fills the frame and gets a slow push in, with a see-through still laid on the dark card colour (`#14181f`); `warnings` says how much of it falls outside the frame. The voiceover plays from the first frame; music and kept shot sound drop while it speaks. The finished sound is brought to −14 LUFS integrated with true peaks at or under −1 dBTP, measured on the finished file; a film that ends more than 1 LU away says so in `warnings`. Captions are burned in and saved as an `.srt` beside the film; you give the times (at least 0.5 s each), since CAR does not time words. An `.srt` already there is replaced, and `warnings` says so. Titles and captions stay inside a safe area, higher in a vertical film. Refused with the reason and nothing written: an entry or key it does not understand (named by its place), a trim outside its clip, a voiceover more than 0.1 s longer than the film, a dissolve longer than its shots, words that run off the picture, overlap or use a character no font here draws, a silent or missing soundtrack, a clip that does not decode or is mostly black, and an ffmpeg without a filter the film needs. The result has `timeline` (each shot's start and end), `captions_path`, and `checks` with the film's length, size and black, plus `sound` (`present`, `silent`, `loudness_lufs`, `true_peak_dbtp`; null for a film with no sound). Needs ffmpeg; titles and captions need one with the `ass` filter, which Homebrew's lacks. CAR's local video model brings one that has it, and `assemble_video` uses that one when it is installed; `car models pull ltx-2.3-mlx-q4 --with-runtime` installs both. Stopping the turn ends the cut at once and leaves no film behind |
 
 **hosted media tools (`full_access` tier), advertised only with a Parslee
 session:**
@@ -324,6 +373,10 @@ session was started with `--full-access`.
 | macOS | `run_applescript` | `script`, `language?: "applescript"\|"javascript"` (JXA preferred — models generate it more cleanly), `imessage_send?: null\|{to, body}` (declare an iMessage the script sends; it then sends the tagged text CAR passes as `argv[1]` to `argv[0]`, once, and its echo is marked `own_echo`. Required when `CAR_APPLESCRIPT_IMESSAGE=required`) |
 | Windows | `run_powershell` | `script` |
 
+For an AppleScript with an iMessage declaration, the approval shows the script
+text and describes the declared recipient when it can be shown whole. The
+declared message body stays hidden.
+
 ### Linked devices
 
 | Tool | Parameters |
@@ -387,7 +440,15 @@ than inside the container, so their writes cross the sandbox boundary.
 
 `--mode read_only|sandbox_edit|full_access` picks the mode for one session.
 `/mode` changes it inside the REPL, and `--resume <session> --mode …` changes a
-saved one. A resumed session otherwise keeps the mode it was saved with.
+saved one. A resumed session otherwise keeps the mode it was saved with. When a
+ceiling is lower than that mode, a resumed session runs at the ceiling and the
+saved mode stays, so it is back once the ceiling is raised.
+
+One saved mode counts everywhere. A conversation that CAR runs in the background
+works at its session's saved mode, up to the conversation's own ceiling, so
+`--resume <session> --mode read_only` also stops edits there. Where a session's
+commands run is saved too: a session started in a container stays in one when an
+editor opens it through `car acp serve --local`.
 
 **From planning to editing in one session.** In a Git repository, `/mode
 sandbox_edit` in a `read_only` session first asks you to confirm a contract: the

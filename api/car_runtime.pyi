@@ -431,6 +431,9 @@ kept: call ``collab.message`` again with the same ``client_id`` to send it
 again."""
 
 
+# For a person's room post or a direct message with direct_expected_account,
+# echo the draft's collab.list account as
+# expected_account. An account_changed refusal covers this call only.
 class CollabSendResult(TypedDict):
     """The answer of ``collab.message``."""
 
@@ -613,9 +616,12 @@ class CollabAdmissionStale(TypedDict, total=False):
 
 CollabConversationPage = TypedDict(
     "CollabConversationPage",
-    {"with": str, "entries": List[Dict[str, Any]], "more": bool, "next": Optional[str]},
+    {"account": NotRequired[str], "with": str, "entries": List[Dict[str, Any]], "more": bool, "next": Optional[str]},
 )
-"""The answer of ``collab.conversation``: one page, oldest first. Each
+"""The answer of ``collab.conversation``: one page, oldest first. A direct
+page names the account whose store supplied it in ``account``. Room
+``sending`` rows and direct sent entries include the outbox owner in ``account``.
+Echo it as ``expected_account`` on retries when supported. Older daemons omit it. Each
 entry's ``type`` is ``received`` (``state`` ``opened``, ``not_yet_available``,
 ``unopenable``, ``for_another_session`` or ``from_newer_car``; ``writer`` ``left`` or ``removed`` when the writer is no
 longer a current member, absent otherwise; ``former_member`` is reserved and
@@ -2036,6 +2042,9 @@ class CarRuntime:
     def sessions_answer(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.answer` (operator_only).
 
+    def sessions_delete(self, params_json: str) -> str: ...
+    # Generated daemon wrapper for `sessions.delete` (operator_only).
+
     def sessions_fork(self, params_json: str) -> str: ...
     # Generated daemon wrapper for `sessions.fork` (operator_only).
 
@@ -2688,7 +2697,13 @@ class CarRuntime:
     def host_resolve_approval(self, request_json: str) -> str:
         """``host.resolve_approval`` — answer one pending ask by its
         ``approval_id``: ``{approval_id, resolution?, text?,
-        acknowledge_processing?, also_release?}``. A ledger row
+        expected_account?, confirm_owner_answer?,
+        acknowledge_processing?, also_release?}``.
+        For an ``ask:`` or ``direct:`` id, echo the row’s ``account`` in
+        ``expected_account`` when present. Other ids reject this field.
+        Only a host session can request device owner confirmation
+        with ``confirm_owner_answer: true``.
+        A ledger row
         takes ``resolution`` as before; an ``ask:`` id takes ``resolution``
         (one of its options, a private answer; posted in the thread when the
         question asks everyone) or ``text`` (a public reply);
@@ -3591,10 +3606,12 @@ class CarRuntime:
         """
 
     def generate_image(self, request_json: str) -> str:
-        """Generate an image from a text prompt via the daemon's installed
-        Flux/MLX models. ``request_json`` is a ``GenerateImageRequest``
+        """Generate an image from a text prompt, or from pictures plus a prompt
+        that says what to change, via the daemon's local image models.
+        ``request_json`` is a ``GenerateImageRequest``
         (``{prompt, model?, width?, height?, steps?, guidance?, seed?,
-        output_path?, ...}``); returns ``GenerateImageResult`` JSON. FFI
+        output_path?, input_image_path?, reference_image_paths?, ...}``);
+        returns ``GenerateImageResult`` JSON. FFI
         analogue of the ``image.generate`` WS method (car-releases#70)."""
 
     def generate_video(self, request_json: str) -> str:
@@ -3933,7 +3950,8 @@ class CarRuntime:
         ``downloads_weights``, ``max_output_tokens``,
         ``public_benchmarks``, ``cost``, ``car_enabled``, ``can_remove``,
         ``in_use``, ``management_evidence``, ``removal_incomplete``, ``fit``, ``estimated_peak_mb``,
-        ``platform_compatible``, ``deprecated``, ``credential_required``, ``credential_presence``,
+        ``platform_compatible``, ``deprecated``, ``media``,
+        ``credential_required``, ``credential_presence``,
         ``unavailable_reason``, ``family``, ``version``, ``source_kind``,
         ``vendor``, and ``auditor_vendor``.
         ``source_kind`` is the row's source ``type`` tag (``codex_cli``,

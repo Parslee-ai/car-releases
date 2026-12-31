@@ -66,10 +66,14 @@ object the event carries:
 }
 ```
 
-`gate.summary` says what waits. For a tool that runs a command or script it is the
-whole text, up to 4,000 characters. For any other call it is the path or host and
-the names of the parameters, never their values. The reason, when there is one,
-follows on a second line.
+`gate.summary` says what waits. For a tool that runs a command or script it shows
+the text, up to 4,000 characters. For an AppleScript with an iMessage
+declaration it also says who the script claims it will send to. If the recipient
+cannot be shown whole, the summary says so. The declared message body stays
+hidden. For other calls the summary can name the path, web host or recipients
+and list the remaining parameter names. For a web request it can show a standard
+HTTP method such as GET or POST. If the method is custom, the summary says it
+is not shown. The reason, when there is one, appears on a separate line.
 
 `--pull-request` runs the session's contract and, when it passes, waits the same way
 on a gate whose `tool` is `pull_request`. Its `summary` lists the files. No model
@@ -161,7 +165,8 @@ finished answer, the run still succeeds and `not_saved` says so: resuming that
 run would repeat its last step.
 
 **`car do` runs exactly one model per run.** A model you name with `--model`
-or `CAR_DO_MODEL` runs exactly as named. With none named, `car do` takes the
+or `CAR_DO_MODEL` runs exactly as named. When resuming a goal session,
+`--model auto` keeps the session's saved model if it has one. With none named, `car do` takes the
 first route that works, in this order, and every route must be able to use
 tools:
 
@@ -276,7 +281,9 @@ A run that tried an action and never got it done also ends with
   terminal (piped input, a CI job), the prompt could not be shown, or the
   request timed out.
 - `"ActionFailed"` / `"action_failed"` — the action could not run, or
-  the approval machinery around it failed.
+  the approval machinery around it failed. `failure.parslee_sign_in`
+  (`"signed_out"` or `"expired"`) is present when a missing Parslee sign-in is
+  the only reason.
 
 `message` is the model's answer followed by a plain line saying the request did
 not finish. A refused action is cleared only by a later successful call of the
@@ -292,7 +299,9 @@ nothing) is a result the model reads, not a failed action.
 **Exit codes for a batch run** follow whether the turn finished: `0` when it
 did (`success`), `1` when it did not (`error`, `max_turns`, `stalled`,
 `cancelled`, including a refused action), `3` for `auth_required`, and `2`
-when the run never started.
+when the run never started. For goal runs, check `goal.passed` too. The model
+can finish with `status: "success"` while the goal remains unmet and the
+process exits 1.
 
 On an `AssistantLoopFailed` inference error, `failure.cause` is
 `"transient_inference"` when the remote retry budget was exhausted and
@@ -455,7 +464,8 @@ files, spreadsheets included, are not in it.
 
 ## `receipts`
 
-Counts plus a bounded, failure-first sample — never a transcript.
+Counts plus a bounded sample, steps with an unknown result first and other
+failures next — never a transcript.
 
 ```jsonc
 "receipts": {
@@ -472,10 +482,27 @@ Counts plus a bounded, failure-first sample — never a transcript.
 }
 ```
 
-Failures are selected into `sample` first — that is what a caller diagnosing a
-run needs, and `by_tool` already accounts for the successes. `sample_omitted`
+Steps whose result isn't known come first in `sample`, then the other failures,
+then the successes. That is what a caller diagnosing a run needs, and `by_tool`
+already accounts for the successes. `sample_omitted`
 states how many receipts did not make it in, because a sample that silently
 drops 15 calls reads as a complete list to anyone who does not check `total`.
+
+A step counted in `failed` may still have run, for example when a restart cut it
+off or CAR couldn't record how it ended. Such a step carries
+`"result_not_known": true` in `sample`, and `results_not_known` counts them all,
+including any the sample has no room for. They are already in `failed`, so don't
+add the two counts. Both fields are absent when CAR knows how the steps ended.
+A `delegate` child's step that worked but couldn't be saved is `ok: true` here,
+while its `tool_failed` event says the result isn't known. Don't repeat it.
+
+**A script must not repeat a step whose result isn't known by itself.** The email
+may have been sent, or the file changed. Check the current state first, or ask a
+person. Use these fields for that decision, not the words in `error`.
+
+The fields cover the steps this `car do` process ran, including a `delegate`
+child's. After `--resume`, steps from the earlier process are listed without
+them, so a missing field doesn't prove that a resumed step's result is known.
 
 `commands` answers "did it run the tests?" without the sample's limit. It lists
 each different command the run gave a tool once, ordered by when it last ran,
@@ -505,6 +532,22 @@ recognizes as a secret is replaced before the cut, here and in `brief`.
 `path`, `url`, `query`, `goal`, `expression`, `subject`, `name`, `content`),
 not the full parameter object. Parameters carry file contents, request bodies,
 and whatever the model put in a shell command.
+
+### Checked video outputs
+
+Even on an `ActionFailed` run, `receipts.verified_videos` lists MP4 files that
+`generate_video` or `assemble_video` wrote and checked during this invocation.
+Match the requested path against the returned `path` and check the measured
+`seconds` (null if unavailable). Each entry also gives the producing `tool`
+and the file size in `bytes`. A clip at another path may be an intermediate step.
+
+These receipts describe the file when the tool saved it. They do not establish
+that the whole task succeeded or that a later command left the file intact.
+The exit code and failed steps still reflect the run. The list excludes earlier
+turns, delegated calls, shell output, unchecked videos and paths that need
+redaction or exceed 320 bytes. It keeps the eight newest qualifying outputs in
+order, independently of the receipt sample. `verified_videos_omitted` counts
+older qualifying outputs. Both fields are absent when there are none to show.
 
 ### The `delegate` receipt
 
@@ -565,6 +608,15 @@ confined, or that a supervised agent starts, ends with exit code 2 and
 resuming a session that once ran confined without passing the flag again, with
 `ConfinedSession`.
 
+A confined run can also make media, with no approval and no charge: pictures,
+speech, clips and finished films, and it can look at pictures and clips. It uses
+only models already on the Mac, and downloads nothing. The programs these tools
+start are held to the shell's limits; the model server CAR installs is the one
+exception. A model that is missing or cannot start is a failed tool call that
+says why, not a request for approval. A confined run also ends with
+`ConfinementUnavailable` when CAR cannot keep its own programs apart from the
+ones in the repository.
+
 `tier` is the mode the session runs at, set by `--mode`, the saved session or
 `[permissions]` in `config.toml`. In `ReadOnly` every edit and command is
 refused (`ceiling_exceeded` in the tool result) instead of waiting for approval.
@@ -587,6 +639,12 @@ only where the run stood.
 
 ## `goal` — `--until`, `--infer-until` and sessions with a contract
 
+If CAR cannot finish saving an `--until` or `--infer-until` session, it exits 1
+with `status: "error"` and `error: "SessionStoreFailed"`. The `run_id`, receipts
+and `goal` still describe the run. A check can pass even when the session
+could not be saved. Inspect the session and the effects of the run before
+retrying so you don't repeat an action.
+
 ```jsonc
 "goal": {
   "check": "cargo test -q",
@@ -596,6 +654,35 @@ only where the run stood.
   "halt": null                 // set when the governor stopped the run
 }
 ```
+
+For `--until` and `--infer-until`, a command that needs approval can stop the
+run on the first check. For example, when nobody can be asked, the model
+may have finished successfully but the goal was never checked.
+
+```json
+{
+  "check": "make test",
+  "passed": false,
+  "grounded": false,
+  "iterations": 1,
+  "halt": "goal check could not run",
+  "check_state": "not_run",
+  "check_reason": "needed_approval"
+}
+```
+
+Other reasons for `not_run` are `approval_denied`, `approval_unavailable`,
+`action_failed` (the approval request failed) and `approval_held`. A held
+request still needs an answer. Review it with `car do --resume <session-id>`.
+If CAR’s rules reject or skip the command before execution, the state is
+`not_run` and the reason is `refused`. If CAR has no usable result,
+`check_state` is `unknown` and `check_reason` is `check_interrupted`. Both
+states stop the loop without a command exit code.
+
+A nonzero exit, a crash (including termination by a signal), or a known
+shell timeout including a local silence cutoff permits another round within
+the budget. CAR does not count a negative crash code as a verified exit.
+The assistant shell has no remote silence watchdog for these goal checks.
 
 `halt` is `"spend_refused"` when a model call was refused before anything was
 sent, for example because a free route ran out of quota or nobody allowed a
@@ -630,7 +717,7 @@ Each stderr line is `{"type", "phase", "message", "data"}`.
 | `text` | The model's prose for a turn — plus the loop's own bracketed notices (below). |
 | `tool_called` | A tool is about to run. `data.call_id` is CAR-generated, `data.sequence` is its one-based position in the turn, plus `data.tool` and `data.brief` (the goal, for `delegate`). |
 | `tool_result` | A tool succeeded. `data.call_id` and `data.sequence` match its `tool_called` event. |
-| `tool_failed` | A tool failed, was denied, or was cancelled. A tool that returned normally but reported its own failure (`"ok": false`, a non-null `error`, `"success": false`, or `"status": "Failed"` in its top-level result) also emits `tool_failed`. `data.call_id` and `data.sequence` still close the matching request. |
+| `tool_failed` | A tool failed, was denied, or was cancelled. A tool that returned normally but reported its own failure (`"ok": false`, a non-null `error`, `"success": false`, or `"status": "Failed"` in its top-level result) also emits `tool_failed`. When CAR doesn't know how the call ended, `data.result_not_known` is `true` (absent otherwise): the tool may have run, so a script must not repeat it by itself. Two kinds of step get no event saying so: a `delegate` child's step that needed no approval, and a step whose failure couldn't be saved, which ends the run with an error. Read `results_not_known` in the final [`receipts`](#receipts) too. `data.call_id` and `data.sequence` still close the matching request. |
 | `todos` | The run's whole task list after a successful `todo_write`. `data.items` is `[{id, text, status}]`, where `status` is `open`, `done`, or `dropped`. Not emitted for a rejected write. |
 | `goal_evaluated` | One goal-loop verdict. `data.iteration`, `data.met`, `data.grounded`. |
 | `completed` | Run finished. `data.models_served` matches the terminal receipt. |

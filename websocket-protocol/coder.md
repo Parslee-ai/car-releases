@@ -975,10 +975,15 @@ may be `stalled` or `no_progress`. Human mode prints `check i/N: name`.
 
 While preparation is in progress, live `created` summaries expose optional
 `preparation_status` text. It reports the current drafting or coverage-review
-stage, or the baseline check being run. It is absent/null for persisted or
-non-preparing tasks; clients must not interpret it as a percentage or an ETA.
+stage, repository-rule checking, or the baseline check being run. Repository
+conventions report `Checking repository rules`, then `Retrying repository rules`
+on an actual retry, including retries that keep the same model. These fixed
+labels never include raw inference purpose or model output. It is absent/null
+for persisted or non-preparing tasks; clients must not interpret it as a
+percentage or an ETA.
 The runtime emits `preparation_started` events with `stage` and optional `model`
-fields before drafting/review inference, including retries. Baseline execution emits
+fields before drafting/review and repository-rule inference, including retries.
+Baseline execution emits
 `baseline_check_started` with a check `name` and `baseline_check_finished` with
 `name`, `passed`, and `duration_ms` (matching the `CheckResult` wall time),
 distinct from work-verification `check_started`/`check_completed` events. All

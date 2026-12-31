@@ -217,7 +217,7 @@ for level in &levels {
 
 **Retry + timeout.** Retries fire only for `FailureBehavior::Retry` (`max_attempts = max_retries + 1`). Backoff = `RETRY_BASE_DELAY_MS(100) * RETRY_BACKOFF_FACTOR(2)^(attempt-1)` ms. Each attempt may be wrapped in `tokio::time::timeout(action.timeout_ms)`.
 
-**ToolCall dispatch precedence** (fixed) — result cache → rate limiter → built-in inference tools (`infer`/`infer.grounded`/`embed`/`classify`/`transcribe`/`synthesize`, auto-grounded from memgine) → built-in `memory.consolidate` → built-in `messaging.send` (only when a `MessageSink` is attached; with no sink it is an error, never a fall-through) → the configured `tool_executor` → `agent_basics` → `Err("no handler for tool '...'")`. The configured executor falls through to `agent_basics` **only** when its failure is typed unhandled (`ToolFailure::unhandled`). An in-process executor that returns a plain `String` error starting with exactly `"unknown tool"` still gets that type. Error text relayed from another process (a WebSocket client's `tools.execute` answer, an MCP server's error) never does, whatever it says, so a remote client cannot make the daemon run its own file tools (car#3104).
+**ToolCall dispatch precedence** (fixed) — result cache → rate limiter → built-in inference tools (`infer`/`infer.grounded`/`embed`/`classify`/`transcribe`/`synthesize`; `infer.grounded` runs as `infer`, and neither adds memory) → `memory.consolidate`, which is always an error here (it is a daemon method) → built-in `messaging.send` (only when a `MessageSink` is attached; with no sink it is an error, never a fall-through) → the configured `tool_executor` → `agent_basics` → `Err("no handler for tool '...'")`. The configured executor falls through to `agent_basics` **only** when its failure is typed unhandled (`ToolFailure::unhandled`). An in-process executor that returns a plain `String` error starting with exactly `"unknown tool"` still gets that type. Error text relayed from another process (a WebSocket client's `tools.execute` answer, an MCP server's error) never does, whatever it says, so a remote client cannot make the daemon run its own file tools (car#3104).
 
 **Abort & rollback.** When an `Abort` action returns `Failed`, downstream actions become `Skipped` and `state.restore(snapshot, transition_count)` rolls state back to the pre-proposal snapshot, logging `StateSnapshot` + `StateRollback` and **clearing idempotency-cache entries** for rolled-back idempotent successes so they re-run next time. Rollback fires **only on abort** — not on Skip/Retry failures.
 
@@ -239,7 +239,7 @@ This is a deliberate evolution of the packaged helper, not a per-agent fork: edi
 
 | Layer | What it does | Surface |
 |-------|--------------|---------|
-| **Capabilities** | Allow-list what an agent *can* touch — `CapabilitySet` gates tools, state keys, max action count; `set_capabilities(...)`. | `Runtime::set_capabilities`. (`AuthzPipeline`, the type that orders these stages, is a library type no CAR runtime builds today.) |
+| **Capabilities** | Allow-list what an agent *can* touch — `CapabilitySet` gates tools, state keys, max action count; `set_capabilities(...)`. | `Runtime::set_capabilities`. |
 | **Policies** | Deny rules evaluated per action — `register_policy(name, type, tool, param, value)`. | `PolicyEngine` (`car-policy`) |
 | **Inspectors** | Hot-path dispatch-time guardrails. Wired today: the egress heuristic on the policy hook and `policy_check`, and the built-in assistant's and coder's git/forge inspectors. `RepetitionInspector` and `AdversaryInspector` are library types no CAR runtime installs. | `InspectorChain` |
 | **High-risk approval gate** | AppleScript/Shortcuts/Mail/Messages/Vision OCR park until host approval. | host approval |
@@ -1684,8 +1684,8 @@ When an `ActionType::ToolCall` reaches the engine, dispatch follows a **fixed pr
 |------|---------|-------|
 | 1 | Cross-proposal `result_cache` | Returns cached result if the tool was opted in and entry is fresh |
 | 2 | `rate_limiter.acquire(tool)` | Token-bucket backpressure (blocks until a token frees) |
-| 3 | Built-in inference tools | `infer`, `infer.grounded`, `embed`, `classify`, `transcribe`, `synthesize` — only if an inference engine is attached. `infer`/`infer.grounded` auto-ground from memgine context |
-| 4 | Built-in `memory.consolidate` | Only if memgine is attached |
+| 3 | Built-in inference tools | `infer`, `infer.grounded`, `embed`, `classify`, `transcribe`, `synthesize` — only if an inference engine is attached. `infer.grounded` runs as `infer`; neither adds memory, so pass any context yourself |
+| 4 | `memory.consolidate` | Always an **error** here, never a fall-through to your executor. Consolidation is the daemon method of the same name |
 | 5 | Built-in `messaging.send` | Only if a `MessageSink` is attached (`Runtime::with_message_sink`). With no sink the call is an **error**, not a fall-through to your executor — falling through would re-open the ungoverned transport this built-in exists to close. The daemon attaches one per session (iMessage, plus a host-backed fallback for any other channel — see `messaging.channel_send` in `docs/websocket-protocol.md`). Note that *executable* is not *offered*: `car do`'s assistant attaches a sink, so the tool is registered and governed there, but it is not in the model-visible tool list that executor advertises |
 | 6 | **Your configured `tool_executor`** | Via `execute_with_action`. Falls through **only** on an unhandled failure: an in-process `String` error starting with exactly `"unknown tool"`, or `ToolFailure::unhandled`. A WebSocket client's or MCP server's error text never falls through |
 | 7 | `agent_basics::execute` | The in-tree filesystem/utility executor (guarded when `set_local_path_guard` is installed) |
@@ -1906,21 +1906,7 @@ Crucially, **subprocess and MCP tools flow through the exact same capability / p
 
 ### Securing the callback: four composable layers
 
-An author conflating these will leave gaps. There are four distinct mechanisms and they compose with **deny-wins** semantics. The library type `AuthzPipeline` (`car-rs/crates/car-engine/src/authz.rs`) orders them in six stages and short-circuits on the first `Deny`, but no CAR runtime builds one today: `car do`, daemon sessions and the bindings call the capability and policy checks directly. Its stage list is the contract for a host that constructs one:
-
-```rust
-/// Stages (in order):
-/// 1. Tool exists
-/// 2. Capability allows it
-/// 3. Permission mode / approval
-/// 4. Permanent restrictions
-/// 5. Policy engine
-/// 6. Executor-level validation
-pub async fn authorize(&self, action: &Action,
-    tools: &HashMap<String, ToolSchema>,
-    capabilities: Option<&crate::capabilities::CapabilitySet>,
-    policies: &PolicyEngine, state: &StateStore) -> AuthzResult { /* ... */ }
-```
+An author conflating these will leave gaps. There are four distinct mechanisms and they compose with **deny-wins** semantics. `car do`, daemon sessions and the bindings call the capability and policy checks directly:
 
 1. **Capabilities** — *what an agent CAN touch* (allow-listing). A `CapabilitySet` carries `allowed_tools`, `denied_tools`, `allowed_state_keys`, `max_actions`. **Deny always wins, and an empty `allowed_tools` means ALL tools allowed, not none** — this is the easiest misread in the whole system; it is not deny-by-default.
 
@@ -1934,23 +1920,15 @@ pub async fn authorize(&self, action: &Action,
 
    Builder: `CapabilitySet::new().allow_tool("read_file").deny_tool("write_file").allow_state_key("plan").with_max_actions(5)`.
 
-2. **Policies** — *deny rules evaluated per action* via the `PolicyEngine`. Over FFI, `registerPolicy(name, rule, ...)` rules are `deny_tool` | `deny_tool_param` | `require_state` | `deny_connector`. Session policies (stage 5) are **conjunctive / additive-deny**: a session can deny what global allows but cannot allow what global denies.
+2. **Policies** — *deny rules evaluated per action* via the `PolicyEngine`. Over FFI, `registerPolicy(name, rule, ...)` rules are `deny_tool` | `deny_tool_param` | `require_state` | `deny_connector`. Session policies are **conjunctive / additive-deny**: a session can deny what global allows but cannot allow what global denies.
 
-3. **Permission mode + approval gate** (stage 3) — `Allow` / `AskUser` / `Deny`. The high-risk surfaces (AppleScript, Shortcuts, Mail, Messages, Vision OCR) park at `AskUser` until host approval. Hook your approval UX via the `PermissionHandler` trait (`async check -> AuthzDecision`; default `AllowAllPermissions`).
+3. **Approval gate** — the daemon's permission gate checks each proposal against the session's standing tier (`permission.set_tier`) and refuses what needs a person's approval until it is recorded with `permission.approve`. The high-risk surfaces (AppleScript, Shortcuts, Mail, Messages, Vision OCR) park until host approval.
 
-4. **Restrictions** (stage 4) — **permanent, never-bypassable** closures: `Restriction::new(name, description, |action| Option<reason>)`. No other stage can override a restriction.
-
-The result tells you exactly where you were stopped:
-
-```
-AuthzResult { decision: Allow|AskUser|Deny, stage, reason_code, explanation, stage_results[] }
-```
-
-with `reason_code` values like `tool_not_found`, `capability_denied`, `permission_denied`, `approval_required`, `policy_violation`, `restriction_<name>`. Note that **stage 6 (Validation) is always marked `Allow` inside `authorize()`** — actual parameter validation is deferred to the caller after authorization.
+4. **Inspectors** — an `InspectorChain` you attach to your own executor and call before each dispatch, for egress and repetition guardrails.
 
 ### Closing the loop: propose → observe → re-propose
 
-The pipeline above is the *deterministic half* (`verify -> execute`). The *autonomous half* is `propose -> observe -> re-propose`, and CAR ships the machinery for it: a `ReplanCallback` that the runtime calls when a proposal aborts.
+The checks above are the *deterministic half* (`verify -> execute`). The *autonomous half* is `propose -> observe -> re-propose`, and CAR ships the machinery for it: a `ReplanCallback` that the runtime calls when a proposal aborts.
 
 ```rust
 rt.with_replan(Arc::new(cb), ReplanConfig {
@@ -1982,7 +1960,7 @@ Two defaults to remember: **replanning is OFF by default** (`ReplanConfig.max_re
 | Add an MCP server's tools | `McpToolExecutor::new().add_server(server)` → `mcp_{server}_{tool}` |
 | Restrict what a tool can touch | `CapabilitySet` (deny-wins; empty allowlist = all allowed) |
 | Add per-action deny rules | `registerPolicy(name, "deny_tool"/"deny_tool_param"/"require_state"/...)` |
-| Hard-block a class of action forever | `Restriction::new(...)` (stage 4, never bypassable) |
+| Block a tool outright | `registerPolicy(name, "deny_tool", tool)` with no `sessionId`; a session policy can add denials but never lift one |
 | Recover from failures autonomously | `with_replan(cb, ReplanConfig{ max_replans: N, ... })` |
 | Cache idempotent results | `enable_tool_cache(tool, ttl)` or `cache_ttl_secs` in the schema |
 | Throttle a tool with backpressure | `set_rate_limit(tool, max_calls, interval_secs)` |
@@ -3034,7 +3012,7 @@ CAR's safety story is not one mechanism — it is **four cooperating layers** th
 
 | Layer | Crate / module | Evaluated against | Timing | Short-circuit? | FFI-reachable? |
 |---|---|---|---|---|---|
-| **Capabilities** (allow-list what an agent *CAN* touch) | `car-engine` `CapabilitySet` (`AuthzPipeline` orders the stages, but no CAR runtime builds one today) | `(Action, tools, state)` | pre-execution gate | yes — first `Deny` | partial (Rust today) |
+| **Capabilities** (allow-list what an agent *CAN* touch) | `car-engine` `CapabilitySet` | `(Action, tools, state)` | pre-execution gate | yes — first `Deny` | partial (Rust today) |
 | **Policies** (deny rules per action) | `car-policy` `PolicyEngine` | `(Action, StateStore)` | pre-execution batch | **no — collects ALL violations** | yes (`registerPolicy`) |
 | **Inspectors** (hot-path dispatch guardrails) | `car-policy::inspectors` `InspectorChain` | `(tool_name, params)` | dispatch time | yes — first `Deny` | Rust today (FFI in flight) |
 | **Static verification** | `car-verify` `verify`/`simulate`/`equivalent`/`optimize` | `ActionProposal` | before execution | n/a (collects issues) | yes (`verifyProposal`) |
@@ -3078,33 +3056,6 @@ Other checks: `state_key_allowed(key) -> bool`, `actions_within_budget(count) ->
 > **Gotcha — empty allow-list is allow-*all*, not deny-all.** It is easy to misread `CapabilitySet::new()` as deny-by-default. It is not: an empty `allowed_tools` (and empty `allowed_state_keys`) permits everything. You must explicitly `allow_tool(...)` *or* `deny_tool(...)` to constrain. `denied_tools` always overrides `allowed_tools`.
 
 **The inverse registry.** `CapabilitySet` restricts what an agent may touch; `AgentCapabilityRegistry` (`agent_capability.rs`) answers the opposite question — *which agent implements a capability id* like `"summarize"`. `select(capability, hint)` resolves in order: (1) the `hint` if it names a registered agent, (2) the most-recently-used agent (`note_used` updates MRU), (3) the first-registered. It is in-memory only (v1) — MRU does **not** survive restart, so only the explicit `hint` is a durable selection signal, and built-ins must be re-seeded via `register_builtins(&registry)` on every start.
-
-### The 6-stage AuthzPipeline
-
-`AuthzPipeline` (`car-engine/src/authz.rs`) is a library type that runs capability/permission/restriction/policy checks in a fixed order and **short-circuits on the first `Deny`**. No CAR runtime builds one today: `car do`, daemon sessions and the bindings call the capability and policy checks directly, so treat this section as the type's contract for a host that constructs it:
-
-```rust
-/// Stages (in order):
-/// 1. Tool exists
-/// 2. Capability allows it
-/// 3. Permission mode / approval
-/// 4. Permanent restrictions
-/// 5. Policy engine
-/// 6. Executor-level validation
-pub async fn authorize(&self, action: &Action,
-    tools: &HashMap<String, ToolSchema>,
-    capabilities: Option<&CapabilitySet>,
-    policies: &PolicyEngine, state: &StateStore) -> AuthzResult { /* ... */ }
-```
-
-`AuthzResult { decision, stage, reason_code, explanation, stage_results }` where `decision` is `Allow | AskUser | Deny`. Branch on `result.decision`; on a block inspect `result.stage` and `result.reason_code` (e.g. `tool_not_found`, `capability_denied`, `permission_denied`, `approval_required`, `policy_violation`, `restriction_<name>`).
-
-Two integration hooks:
-
-- **`set_permission_handler(Box<dyn PermissionHandler>)`** — `PermissionHandler::check(tool_name, action) -> AuthzDecision` (async) is where your product's approval UX plugs into stage 3. Default is `AllowAllPermissions`.
-- **`add_restriction(Restriction::new(name, desc, |action| Option<reason>))`** — stage-4 restrictions are **permanent and never bypassable** by any other stage.
-
-> **Gotcha — stage 6 always returns Allow.** Inside `authorize()`, Validation (stage 6) is marked `Allow` and deferred to the caller — actual parameter validation happens after authorization via `car-validator` / `verify_with_schemas`. Don't assume authorization validated your params.
 
 ### Tool permissions & the high-risk approval gate
 
@@ -3344,8 +3295,6 @@ let ok = limiter.try_acquire("http_request").await; // non-blocking; true if no 
 
 `refill_rate = max_calls / interval_secs` tokens/sec; bucket starts full. **A tool with no configured limit always passes immediately** — absence of a limit is not a deny.
 
-**Checkpoint** (`checkpoint.rs`) — serializable full-runtime snapshot (`checkpoint_id`, `created_at`, `state`, `events`, `tools`, `metadata`). On restore, `state`/`tools`/`metadata` round-trip — **but `events` are for audit/export ONLY and are deliberately NOT replayed** into the `EventLog` (it is append-only; replay would corrupt ordering/span state).
-
 **RuntimeScope** (`scope.rs`, car#187 phase 3) — per-execution caller identity (`caller_id`, `tenant_id`, `claims`) threaded through `Runtime::execute_scoped` / `execute_scoped_with_cancel`, recorded on `ActionInvoked` events.
 
 With a `tenant_id`, `state_write` / `state_read` / `assertion` actions read and write the tenant's namespace (`tenant:<id>:<key>`), and the validator, admission gates and transactional pre-check judge those actions against it; `tool_call` actions run on the unscoped path and are judged against shared state, never another tenant's keys (car#3121). A `tool_call`'s declared `expected_effects` are the exception: its callback's `state_changes` land in the tenant's namespace, so the transactional pre-check and the static-verification gate count each declared effect as a write to both the shared key and the tenant's copy (car#3133).
@@ -3364,12 +3313,12 @@ MCP servers (`car-engine/src/mcp.rs`) are discovered over stdio JSON-RPC (`initi
 
 To actually contain one agent, compose all four layers — they are complementary, not interchangeable:
 
-1. **Capabilities** — `CapabilitySet::new().allow_tool(...).deny_tool(...).with_max_actions(n)`, set with `Runtime::set_capabilities`. Sets the outer boundary of what's reachable. (`AuthzPipeline::authorize` takes one too, but only in a host that builds the pipeline itself; no CAR runtime does today.)
+1. **Capabilities** — `CapabilitySet::new().allow_tool(...).deny_tool(...).with_max_actions(n)`, set with `Runtime::set_capabilities`. Sets the outer boundary of what's reachable.
 2. **Policies** — `registerPolicy('no_rm_rf', 'deny_tool_param', 'shell', 'command', 'rm -rf')` etc., for declarative deny rules surfaced (exhaustively) at `verifyProposal` time.
 3. **Inspectors** — `InspectorChain::default_chain()` with `reset_session()` per run, for egress/repetition guardrails at dispatch.
 4. **Verify** — `await rt.verifyProposal(proposalJson)`; reject if `!result.valid` *before* executing — catches unregistered tools, unsatisfiable preconditions, write conflicts, and (3+) loops without firing a single tool.
 
-Remember the asymmetry when reading results: `PolicyEngine.check` gives you **all** violations at once (batch); `InspectorChain.check` (and `AuthzPipeline.authorize`, in a host that builds one) stop at the **first Deny** (hot-path). Deny always wins.
+Remember the asymmetry when reading results: `PolicyEngine.check` gives you **all** violations at once (batch); `InspectorChain.check` stops at the **first Deny** (hot-path). Deny always wins.
 
 ```bash
 # Run the policy/validation/verify unit tests
@@ -3396,7 +3345,7 @@ Core implementation lives in `car-rs/crates/car-memgine/` — `graph.rs` (node/e
 |------|-------|
 | `Identity` | Layer-1 node — who the agent is, authority |
 | `Fact` / `FactSuperseded` | Knowledge; superseded variant skipped in retrieval |
-| `Conclusion` / `ConclusionInvalidated` | Derived inferences, with provenance |
+| `Conclusion` / `ConclusionInvalidated` | Derived inferences, with provenance. Nothing in CAR creates them now; ones in saved memory still load |
 | `Skill` / `SkillDeprecated` | Learned procedure (see §6); deprecated variant skipped |
 | `Conversation` / `ConversationSummary` | Turn history (layer 3) |
 | `Environment` | Runtime context (layer 4) |
@@ -3447,11 +3396,7 @@ Both have opt-in cross-partition variants (`retrieve_cross_partition`, `retrieve
 
 Facts are scored via PPR + keyword overlap + file-affinity + helpfulness, sorted **ascending**, then budget-truncated dropping the least-relevant first.
 
-> **Surfaced nodes — de-duplication is opt-in.** `build_context` records which fact nodes it emitted, but the default retrieval path **does not** suppress them: every call returns the complete relevant fact set, so repeated `buildContext` calls with the same query return the same facts. This is the correct default for a stateless caller (daemon RPC, an FFI binding, a fresh voice turn), which cannot know that facts were withheld.
->
-> Until v0.39.1 suppression was on by default, which meant a fact surfaced exactly once and every later call returned an empty context — daemon-wide, since the daemon shares one engine across all sessions, and unrecoverable, since no binding exposed a reset (Parslee-ai/car#617).
->
-> A caller driving **one continuous conversation** that keeps earlier context in the prompt can still opt in with the Rust-level `build_context_split_deduped(...)`, calling `clear_surfaced()` at each conversation boundary. Only do this on a dedicated engine — on a shared one the suppression set is process-wide, so unrelated clients suppress each other's facts.
+> **Every call returns the complete relevant fact set.** Repeated `buildContext` calls with the same query return the same facts. A stateless caller (daemon RPC, an FFI binding, a fresh voice turn) cannot know that facts were withheld, so none are (Parslee-ai/car#617).
 
 Rust core signatures:
 
@@ -3460,8 +3405,6 @@ build_context(query) -> String                                   // = build_cont
 build_context_for_model(query, model_context_window: Option<usize>) -> String
 build_context_fast(query) -> String                              // ContextMode::Fast
 build_context_with_options(query, window: Option<usize>, mode: ContextMode, tenant_filter: Option<&str>) -> String
-build_context_checked(query) -> (String, bool, f64, String)      // includes needs-compaction signal
-build_context_split_deduped(query, window, mode, tenant_filter) -> ContextSplit  // opt-in: skips already-emitted facts
 ```
 
 ### 4. Dynamic context budget and layer splits
@@ -3545,7 +3488,7 @@ Grounding can be applied for you: pass the `buildContext` string as the system p
 
 ### Semantic conversation compaction
 
-Compaction (`compaction.rs`) never blindly truncates. It clusters turns by embedding similarity (`cluster_by_topic`), importance-scores them via decision keywords + graph connectivity (`content_importance`, `graph_importance`), **drops turns already captured as facts** (`is_redundant` via cosine similarity), and summarizes the rest (LLM via `summarize_conversation_prompt`, falling back to `heuristic_summarize`). It emits a `ConversationCompactionReport { turns_summarized, summaries_created, facts_extracted, summaries_promoted, redundant_dropped, tokens_before, tokens_after }` with structured telemetry per pass.
+Compaction (`compaction.rs`) never blindly truncates. It clusters turns by embedding similarity (`cluster_by_topic`), importance-scores them via decision keywords + graph connectivity (`content_importance`, `graph_importance`), **drops turns already captured as facts** (`redundant_against` via cosine similarity and shared terms), and summarizes the rest (LLM via `summarize_conversation_prompt`, falling back to `heuristic_summarize`). It emits a `ConversationCompactionReport { turns_summarized, summaries_created, facts_extracted, summaries_promoted, redundant_dropped, tokens_before, tokens_after }` with structured telemetry per pass.
 
 ### Partitions and multi-tenancy
 
@@ -3730,7 +3673,7 @@ match infer_via_daemon_once(&url, req).await {
 }
 ```
 
-> **Gotcha — model registration is not hot.** `registerModel` / `register_model` via the daemon only makes the new model visible on the **next** daemon boot. Register your custom models before starting inference, or restart the daemon after a batch.
+> **Model registration is live.** `registerModel` / `register_model` through the daemon makes the new model usable at once, with no restart. A daemon started later reads it from `models.json`.
 
 ### The InferenceEngine
 
@@ -3756,12 +3699,12 @@ println!("{} (model={}, {}ms)", result.text, result.model_used, result.latency_m
 | `classify(req: ClassifyRequest)` | `Vec<ClassifyResult>` | Label scoring |
 | `rerank(req: RerankRequest)` | `RerankResult` | Qwen3-Reranker yes/no scoring |
 | `transcribe` / `synthesize` / `generate_image` / `generate_video` | — | Speech/vision/media tasks |
-| `route(prompt)` / `route_adaptive(prompt)` | `RoutingDecision` / `AdaptiveRoutingDecision` (async) | Legacy vs adaptive routing |
+| `route_adaptive(prompt)` | `AdaptiveRoutingDecision` (async) | See which model would be picked, without running it |
 | `estimated_tokens(req, model_id)` | `(input_tokens, context_window, fits)` | Pre-flight token budget check |
 | `tokenize(model, text)` / `detokenize(model, tokens)` | `Vec<u32>` / `String` | Tokenizer access |
 | `list_models()` / `list_models_unified()` / `list_schemas()` | — / `Vec<ModelInfo>` / `Vec<ModelSchema>` | Catalog inspection |
 | `pull_model(name)` / `pull_model_with_progress(name, &ProgressSink)` | `PathBuf` | Download a model (local path) |
-| `remove_model(name)` / `register_model(schema)` / `discover_vllm_mlx_models()` | — / — / `usize` | Lifecycle |
+| `remove_model_from_car(id)` / `register_model(schema)` / `discover_vllm_mlx_models()` | — / — / `usize` | Lifecycle |
 | `available_model_upgrades()` / `detect_upgrades()` | `Vec<ModelUpgrade>` / `Vec<UpgradeFinding>` | Curated + upstream upgrade discovery |
 | `check_upgrade_nudge(inference_active)` / `dismiss_upgrade_nudge(key)` | `(NudgeDecision, NudgeState)` / — | Throttled upgrade prompts |
 | `update_prefs()` / `set_update_prefs(&prefs)` | `UpdatePreferences` / — | Update channel/policy/budget |
@@ -3840,7 +3783,18 @@ performance, cost (CostModel { size_mb, ram_mb, input_per_mtok, output_per_mtok,
 cache_read_input_per_mtok, cache_write_input_per_mtok, pricing_tiers,
 audio_per_minute, per_1k_characters }),
 source (ModelSource), public_benchmarks, supported_params,
-trust_tier (Curated | Community), deprecated
+trust_tier (Curated | Community), deprecated,
+media (license { name, commercial_use, source_url, note },
+image { base_model, text_to_image, max_reference_images, default_steps, rank })
+```
+
+A local image model you register must declare `media.image`: `base_model` is the
+mflux base model its weights belong to, and it decides which mflux program runs
+them, whatever the model's name. A row without it is refused; register the model
+again with the field to use it. For FLUX.1 dev weights:
+
+```json
+"media": { "image": { "base_model": "dev", "text_to_image": true, "rank": 100 } }
 ```
 
 Registry helpers: `list()`, `get(id)`, `find_by_name(name)`, `ensure_local(id)` (auto-pull on first use), `ensure_local_with_progress`, `resolve_mlx_equivalent`, `available_upgrades`, `models_dir`.
@@ -3864,29 +3818,35 @@ Grounding, SpeechToText, TextToSpeech, ImageGeneration, VideoGeneration
 
 #### Registering a custom remote model
 
-Build a `ModelSchema` JSON with a `remote_api` source, then register it:
+Save a `ModelSchema` with a `remote_api` source as `schema.json`, then register it:
 
-```jsonc
+```json
 {
   "id": "myco/gpt-x:latest",
-  "name": "GPT-X",
+  "name": "gpt-x",
   "provider": "myco",
+  "family": "gpt-x",
   "capabilities": ["generate", "tool_use"],
   "context_length": 128000,
   "source": {
     "type": "remote_api",
     "endpoint": "https://api.example.com",
     "api_key_env": "MYCO_API_KEY",
-    "protocol": "openai_compat"   // or anthropic | google | azure_open_ai | open_ai_responses
+    "protocol": "open_ai_compat"
   }
 }
 ```
+
+- `name` is the model name CAR sends to the provider, so use the provider's own spelling.
+- `protocol` is `open_ai_compat`, `open_ai_responses`, `anthropic`, `google`, `azure_open_ai`, `vertex_ai`, `bedrock` or `open_router`.
+- `endpoint` is the address without the API path. For `open_ai_compat`, CAR adds `/v1/chat/completions`.
+- The file must be plain JSON, without comments.
 
 ```bash
 car models register schema.json   # single object OR a JSON array; persists to the state root's models.json (default ~/.car/models.json)
 ```
 
-Equivalently `registerModel(schemaJson)` (NAPI) / `register_model` (PyO3) / `engine.register_model(schema)` (Rust). Remember: via the daemon the model appears on the **next** daemon boot.
+Equivalently `registerModel(schemaJson)` (NAPI) / `register_model` (PyO3) / `engine.register_model(schema)` (Rust). A running daemon can use the model at once.
 
 > **Custom registration never grants Curated trust.** Every public custom-model
 > boundary — including Rust `UnifiedRegistry::register`,
@@ -3903,7 +3863,7 @@ Equivalently `registerModel(schemaJson)` (NAPI) / `register_model` (PyO3) / `eng
 
 ### Adaptive, hardware-aware routing
 
-`AdaptiveRouter` (`adaptive_router.rs`) does three-phase, hardware-aware model selection over the registry + `OutcomeTracker`. Entry points: `route(prompt, ...)`, `route_with_tools`, `route_with_vision`, `route_with(RouteRequest)`. It returns:
+`AdaptiveRouter` (`adaptive_router.rs`) does three-phase, hardware-aware model selection over the registry + `OutcomeTracker`. Entry points: `route(prompt, ...)`, `route_with_vision`, `route_with(RouteRequest)`. It returns:
 
 ```
 AdaptiveRoutingDecision {
@@ -3912,7 +3872,7 @@ AdaptiveRoutingDecision {
 }
 ```
 
-`needs_compaction` signals the caller (car-memgine) to compress when estimated input exceeds the model's context window. A pinned `req.model` (or `preferred_generation_model`) short-circuits routing with strategy `Explicit`. On a request with a work context, `preferred_generation_model` applies only when that context can serve it: a Parslee model is skipped when the context's credential fails, and the request routes adaptively instead. The legacy static `router()` returns a plain `RoutingDecision`.
+`needs_compaction` signals the caller (car-memgine) to compress when estimated input exceeds the model's context window. A pinned `req.model` (or `preferred_generation_model`) short-circuits routing with strategy `Explicit`. On a request with a work context, `preferred_generation_model` applies only when that context can serve it: a Parslee model is skipped when the context's credential fails, and the request routes adaptively instead.
 
 ### Intent vocabulary — selecting models without IDs
 
@@ -4100,7 +4060,7 @@ There is **no** top-level `car serve`, `car recommend`, or `car generate`. The t
 ```bash
 car infer "<prompt>" --model NAME --image img.png \
   --workload interactive --max-tokens 512 --temperature 0.7 --thinking off
-car image "<prompt>" -m MODEL -o out.png --width 1024 --height 1024 --steps 30 --guidance 7.5 --seed 42
+car image "<prompt>" -m MODEL -o out.png --width 1280 --height 704 --seed 42
 car video "<prompt>" -m MODEL -o out.mp4 --frames 96 --fps 24 --image ref.png --audio-video
 car embed "<text>" -m Qwen3-0.6B
 ```
@@ -4191,7 +4151,7 @@ The CLI calls these daemon methods for its daemon-first path: `infer`, `image.ge
 | Generation from JS/Python | Start `car-server`, then `rt.infer(...)` / request-shaped `rt.inferTrackedWithRequest(json)` (NAPI) or `rt.infer_tracked_with_request(json)` (PyO3) |
 | Low-latency streaming UI | daemon WebSocket `infer_stream`; consume `inference.stream.event` |
 | Pick + install a model for this machine | `car setup`; hosts call `models.setup_plan`, `models.pull`, refresh `models.list_unified`, then `models.preflight` before Use |
-| Add a cloud model | Build a `remote_api` `ModelSchema` → `car models register schema.json` → restart daemon |
+| Add a cloud model | Build a `remote_api` `ModelSchema` → `car models register schema.json` |
 | Embed / classify / rerank | `engine.embed/classify/rerank(...)` or `rt.embed/classify/rerank(...)` |
 
 When iterating on this crate, the dev profile sets `incremental = false`; override per-call with `CARGO_INCREMENTAL=1 cargo build -p car-inference`.
@@ -4778,7 +4738,7 @@ mail.delete_draft
 vision.ocr
 ```
 
-Before dispatch, the approval gate creates an approval (via `host.create_approval`), broadcasts an `approval.requested` host event, and **parks up to 60s** for the user to call `host.resolve_approval`. On deny or timeout the caller receives `-32003` and the connection stays open. While a request waits, the same connection keeps answering its other requests (up to 32 queued gated calls per connection; excess calls receive `-32003` immediately rather than blocking); an approved request passes the connection's admission checks again before it runs, and one whose connection closed never runs (car#12090, car#12162). This gate is **WS-only** — in-process FFI consumers skip it entirely. Disable with `--no-approvals` / `CAR_NO_APPROVALS=true` (`ApprovalGate::disabled()`).
+Before dispatch, the approval gate creates an approval (via `host.create_approval`), broadcasts an `approval.requested` host event, and **parks up to 60s** (five minutes for `mail.send` and `messages.send`) for the user to call `host.resolve_approval`. A `mail.send` that only saves a new draft (`draft_only: true` without `replaces_draft`) runs without an approval. On deny or timeout the caller receives `-32003` and the connection stays open. While a request waits, the same connection keeps answering its other requests (up to 32 queued gated calls per connection; excess calls receive `-32003` immediately rather than blocking); an approved request passes the connection's admission checks again before it runs, and one whose connection closed never runs (car#12090, car#12162). This gate is **WS-only** — in-process FFI consumers skip it entirely. Disable with `--no-approvals` / `CAR_NO_APPROVALS=true` (`ApprovalGate::disabled()`).
 
 > This is one of four distinct safety layers an author composes: **capabilities** (allow-list what an agent CAN touch), **policies** (deny rules per action, registered via `policy.register`), **inspectors** (hot-path dispatch-time guardrails), and **this approval gate** (high-risk OS actions park until a human approves). Deny wins; the first deny short-circuits.
 
@@ -5156,7 +5116,7 @@ A `notifications/cancelled` ends a running `tools/call` when three things hold. 
 **Where a cancel can actually arrive mid-call.** A cancel only works if the transport reads it while the call is still running:
 
 - **The daemon's MCP HTTP endpoint** takes each POST as its own request, so a client that posts the cancel on the same `Mcp-Session-Id` while its `tools/call` POST is pending ends that call.
-- **`car_mcp::transport::serve`** (behind `stdio_loop`, which plain `car-mcp` runs) runs each request on its own task and writes every response through one writer. It reads a cancel while a long call is still running, and **responses can arrive in a different order from their requests**: match them by `id`. At end of input it waits for the calls in flight to finish and answer before it exits. Plain `car-mcp` registers no tools of its own, so nothing it serves is cancellable; this matters to an embedder that registers its own.
+- **Plain `car-mcp`** (its read loop is `serve_with_mail_hints` in the binary's `server.rs`) runs each request on its own task and writes every response through one writer. It reads a cancel while a long call is still running, and **responses can arrive in a different order from their requests**: match them by `id`. At end of input it waits for the calls in flight to finish and answer before it exits. Plain `car-mcp` itself registers `fleet_usage` and, when it is turned on in `config.toml`, `session_recall`; its built-in tools are never cancellable.
 - **`car-mcp --collaboration` and `car-mcp --local-peers` still read one request at a time.** Each waits for a call's response before it reads the next line, so a cancel sent during a `collab_wait` or `lattice_wait` is read only after the wait has returned, and has no effect. Making those two loops read a cancel mid-call, and a WebSocket request-cancel for the daemon-side wait a stdio `collab_wait` makes, are tracked on car#5162.
 
 The `initialize` response shape (`SERVER_NAME = "car-mcp"`):
@@ -5188,14 +5148,14 @@ The empty-vs-error split is deliberate. A **malformed** request — no `ref`, no
 
 #### Transport 1 — stdio (`car-mcp-server`)
 
-One client per process; in-memory engine; newline-delimited JSON-RPC over stdin/stdout via `transport::stdio_loop(server: Arc<Server>)`. The binary's `main.rs`:
+One client per process, over the shared note store; newline-delimited JSON-RPC over stdin/stdout. The read loop belongs to the binary, not the `car-mcp` library: a Rust embedder that wants another transport calls `Server::handle` (or `handle_detached`, to keep reading while a call runs) from its own loop. In outline, the binary's `main.rs`:
 
 ```rust
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::io::Result<()> {
     car_telemetry::init_tracing("car-mcp");
-    let server = Arc::new(Server::new());   // fresh in-memory MemgineEngine
-    stdio_loop(server).await
+    let server = Arc::new(Server::with_store(default_store_path())?);
+    server::serve_with_mail_hints(server, stdin, stdout, pending_path_from_env()).await
 }
 ```
 
@@ -5443,7 +5403,7 @@ This is what closes the loop: an external CLI's tool call hits CAR's MCP endpoin
 ### Quick reference — commands
 
 ```bash
-car-mcp-server                            # stdio MCP server binary (one client/process, in-memory engine)
+car-mcp-server                            # stdio MCP server binary (one client/process, shared note store)
 car-server --mcp-bind 127.0.0.1:9102      # daemon HTTP-streamable MCP endpoint (default bind)
 car-server --mcp-bind disabled            # opt out of MCP HTTP endpoint
 CAR_MCP_BIND=0.0.0.0:9102 car-server      # env equivalent of --mcp-bind
@@ -5451,7 +5411,7 @@ curl http://127.0.0.1:9102/mcp/health     # MCP HTTP liveness probe
 tail -f ~/Library/Logs/Claude/mcp-server-car.log   # Claude Desktop MCP server logs (stderr)
 ```
 
-**Navigation:** server dispatcher `car-rs/crates/car-mcp/src/server.rs`; static schemas `car-rs/crates/car-mcp/src/schemas.rs`; stdio transport `car-rs/crates/car-mcp/src/transport.rs`; stdio binary `car-rs/crates/car-mcp-server/src/main.rs`; HTTP transport `car-rs/crates/car-server-core/src/mcp.rs`; external-MCP client `car-rs/crates/car-engine/src/mcp.rs`; external-CLI injection `car-rs/crates/car-external-agents/src/runner.rs`; daemon wiring `car-rs/crates/car-server/src/main.rs`.
+**Navigation:** server dispatcher `car-rs/crates/car-mcp/src/server.rs`; static schemas `car-rs/crates/car-mcp/src/schemas.rs`; stdio read loop `car-rs/crates/car-mcp-server/src/server.rs`; stdio binary `car-rs/crates/car-mcp-server/src/main.rs`; HTTP transport `car-rs/crates/car-server-core/src/mcp.rs`; external-MCP client `car-rs/crates/car-engine/src/mcp.rs`; external-CLI injection `car-rs/crates/car-external-agents/src/runner.rs`; daemon wiring `car-rs/crates/car-server/src/main.rs`.
 
 ---
 
@@ -6752,10 +6712,10 @@ The `BrowserBackend` async trait (`backend.rs`) restricts perception/action to *
 |---|---|---|
 | `browse_navigate` | `{ url }` | not idempotent |
 | `browse_click` | `{ element_id }` (e.g. `"el_5"`) | resolves `el_N` → AX node ID; not idempotent |
-| `browse_type` | `{ element_id, text }` | types into a field |
+| `browse_type` | `{ element_id, text }` | types into a field; refused in a password field, and when CAR cannot check whether the field takes a password |
 | `browse_scroll` | `{ delta_y }` (positive = down) | scrolls |
-| `browse_keypress` | `{ key, modifiers? }` | modifiers: `shift`/`control`/`alt`/`meta` |
-| `browse_wait` | `{ condition, timeout_ms? }` (default 5000) | idempotent; returns `{ condition, met }` |
+| `browse_keypress` | `{ key, modifiers? }` | modifiers: `shift`/`control`/`alt`/`meta`; refused like `browse_type` when the focused field takes a password or CAR cannot check it |
+| `browse_wait` | `{ condition, timeout_ms? }` (default 5000, at most 30000) | idempotent; returns `{ condition, met }`, plus `limit_reached` when a longer timeout was asked for and the 30 s limit ended the wait |
 | `browse_observe` | `{ include_screenshot?, ocr?, full_text? }` (each default false) | idempotent; returns `{ url, title, ui_map, screenshot_path, element_count, viewport }`, plus `text` (one `{url, text}` per frame, uncut) with `full_text: true` in a CAR agent session |
 | `browse_select` | `{ element_id \| selector, value \| label \| values \| labels }` | not idempotent; returns `{ selected: [{value, label}] }`; an unknown option fails and lists the options |
 | `browse_check` | `{ element_id \| selector, checked }` | not idempotent; clicks only when the state differs; unchecking a radio is refused; returns `{ checked, clicked }` |
@@ -6780,23 +6740,17 @@ The `BrowserBackend` async trait (`backend.rs`) restricts perception/action to *
 
 `AxConverter` assigns stable positional IDs `el_0, el_1, …` after sorting elements interactable-first, then top-left (y, then x). Each `UiElement` keeps `ax_ref: Option<String>` holding the backend's original AX node ID. The agent uses `el_N` in tool calls; `BrowserToolExecutor` resolves `el_N` → `ax_ref` via the **last observed `UiMap`** before calling the backend.
 
-> **You MUST call `browse_observe` before `browse_click`/`browse_type`.** The executor caches the last `UiMap` to resolve `el_N`. Click/type without a prior observe passes the raw `el_N` to the backend, which rejects it (`ElementNotFound`, "Expected AX node ID"). Also: **`el_N` IDs are positional and re-flow** when elements are added/removed — do not treat them as stable across observations. Stable identity is `ax_ref` (which is exactly why `UiMapDiff` keys on `ax_ref`).
+> **You MUST call `browse_observe` before `browse_click`/`browse_type`.** The executor caches the last `UiMap` to resolve `el_N`. Click/type without a prior observe passes the raw `el_N` to the backend, which rejects it (`ElementNotFound`, "Expected AX node ID"). Also: **`el_N` IDs are positional and re-flow** when elements are added/removed — do not treat them as stable across observations. `ax_ref` is not stable either: the Chromium backend numbers it afresh on every read.
 
 #### Token-efficient `UiMap`
 
-`UiMap::format_summary()` (used by `browse_observe`) emits a Visible Text section plus an Interactive Elements list (**capped at 50** with an "… and N more" note), targeting ~4KB vs ~86KB raw a11y tree. `format_compact()` emits rows and switches to interactive-only above 40 elements:
+`UiMap::format_summary()` (used by `browse_observe`) emits a Visible Text section plus an Interactive Elements list (**capped at 50** with an "… and N more" note), targeting ~4KB vs ~86KB raw a11y tree.
 
-```text
-[el_0] button "Submit" (120,340) focused
-```
+`UiMap` carries a `content_hash` (SHA-256 over element id/role/name/states + text + signals) for change detection.
 
-`UiMapFormatter { max_elements, include_bounds, include_states, interactive_only, max_name_length }` (with `compact()` preset) is configurable. `estimate_tokens()` ≈ `element_count * 20 + 30`. `UiMap` carries a `content_hash` (SHA-256 over element id/role/name/states + text + signals) for change detection.
-
-#### PageSignals and UiMapDiff
+#### PageSignals
 
 `SignalDetector` produces `PageSignals { modal_present, cookie_banner, error_banner, loading_indicator, scroll_position, page_type_hint }` (`page_type_hint` ∈ login/checkout/search_results). `has_blocking_element()` is true if a modal or cookie banner is present — summaries surface these with warning glyphs so the agent knows the page is blocked.
-
-`UiMapDiff::compute(before, after)` reports `added_elements`, `removed_elements`, `changed_elements`, `url_changed`, `scroll_changed` (threshold 0.05), `signals_changed`. Identity is keyed on `ax_ref`, so re-ordered/re-flowed elements aren't spurious changes. `ChangeField { Name, Value, Focused, Enabled, Checked }`.
 
 #### Wiring a browser agent (Rust)
 
@@ -6874,7 +6828,7 @@ It uses a **per-instance tempfile profile dir** so parallel workers don't conten
 
 #### Custom backends
 
-Implement `#[async_trait] impl BrowserBackend` providing: `capture_screenshot()->Vec<u8>`, `get_accessibility_tree()->Vec<A11yNode>`, `get_viewport()`, `get_current_url()`, `get_page_title()`, `navigate(url)`; human input `inject_click(x,y)`/`inject_text`/`inject_keypress(key,&[Modifier])`/`inject_scroll(delta_y:i32)`; AX actions `click_element`/`type_into_element`/`focus_element` (by AX node ID); waits `is_page_loaded()`/`wait_until(&WaitCondition, timeout_ms)`/`element_exists_a11y(name_contains, role)`. `set_cookies`/`set_local_storage`/`set_extra_headers`/`shutdown` have default impls.
+Implement `#[async_trait] impl BrowserBackend` providing: `capture_screenshot()->Vec<u8>`, `get_accessibility_tree()->Vec<A11yNode>`, `get_viewport()`, `get_current_url()`, `get_page_title()`, `navigate(url)`; human input `inject_click(x,y)`/`inject_text`/`inject_keypress(key,&[Modifier])`/`inject_scroll(delta_y:i32)`; AX actions `click_element`/`type_into_element`/`focus_element` (by AX node ID); waits `is_page_loaded()`/`wait_until(&WaitCondition, timeout_ms)`/`element_exists_a11y(name_contains, role)`; and `password_field(target)->Option<bool>`, whether the focused field takes a password, where `None` (can't tell) refuses an agent's typing and key presses. `set_cookies`/`set_local_storage`/`set_extra_headers`/`shutdown` have default impls.
 
 > **`set_cookies` / `set_local_storage` / `set_extra_headers` default to `BrowserError::Unsupported`.** `ChromiumBackend` implements cookie/header injection via CDP, but a Tauri/custom backend may not — and these must be called **before navigation** for first-request cookies to apply.
 
@@ -7275,10 +7229,10 @@ Builds a `GenerateRequest`, tries the `infer` JSON-RPC method (auto-spawning car
 
 ```bash
 car image "<prompt>" -m MODEL -o out.png \
-  --width 1024 --height 1024 --steps 30 --guidance 7.5 --seed 42
+  --width 1280 --height 704 --seed 42
 ```
 
-Builds `GenerateImageRequest`, tries daemon `image.generate` then embedded `generate_image`, prints the image path.
+`--guidance` is refused by a model whose guidance is fixed. Builds `GenerateImageRequest`, tries daemon `image.generate` then embedded `generate_image`, prints the image path.
 
 #### `car video` — video generation (local MLX)
 
@@ -7493,7 +7447,7 @@ car uninstall acme/scraper       # 10. agents.remove
 
 `cmd_dream`/`cmd_reason`/`cmd_distill` route through `DaemonInferenceHandle` (`daemon_handle.rs`), which implements both `InferenceHandle` (`generate`→`infer`, `embed`→`embed`) and `ReasoningInferenceHandle` (`generate_tracked`→`infer`, `find_model_by_name`→cached `models.list_unified`, `record_inferred_outcomes`→`outcomes.resolve_pending`). This reuses the daemon's hot model cache instead of building a second in-process engine. The auth + protocol connect sequence runs **exactly once** inside the lazy-connect `if guard.is_none()` branch — moving it out would repeat per-connection handshakes on every call.
 
-> Gotchas: `record_inferred_outcomes` treats JSON-RPC `-32601` (method not found) as a soft no-op so a CLI↔daemon version skew during rolling upgrade doesn't crash reasoning (set `CAR_REASON_DEBUG` to see the skip log). `car eval`'s `~/.car/trajectories/` is only populated when `auto_distill` is enabled on the runtime; otherwise it reports "No trajectories found".
+> Gotchas: `record_inferred_outcomes` treats JSON-RPC `-32601` (method not found) as a soft no-op so a CLI↔daemon version skew during rolling upgrade doesn't crash reasoning (set `CAR_REASON_DEBUG` to see the skip log). `car eval`'s `~/.car/trajectories/` is only populated when the runtime has a trajectory store attached; otherwise it reports "No trajectories found".
 
 ### Browser automation: `car browse`
 
@@ -8410,7 +8364,7 @@ Authors routinely confuse these. They compose, and **deny wins / first-Deny shor
 
 | Layer | What it does | Mechanism | API |
 |-------|--------------|-----------|-----|
-| **Capabilities** | Allow-list what an agent *can* touch | `CapabilitySet`, `AuthzPipeline` | bundle capability vocab (`nlp.*`, `vision.*`, `audio.classify`, `translate.text`) |
+| **Capabilities** | Allow-list what an agent *can* touch | `CapabilitySet` | bundle capability vocab (`nlp.*`, `vision.*`, `audio.classify`, `translate.text`) |
 | **Policies** | Deny rules evaluated *per action* | `PolicyEngine` | `register_policy(name, kind, tool, param, value)` — `deny_tool`, `deny_tool_param`, `require_state`, `deny_connector` |
 | **Inspectors** | Hot-path, dispatch-time guardrails | `InspectorChain` | egress / repetition / adversary inspectors |
 | **High-risk approval gate** | Parks sensitive actions until host approval | host UI | AppleScript / Shortcuts / Mail / Messages / Vision OCR park in the Approvals tab |
@@ -8611,7 +8565,7 @@ These are gaps the multi-agent survey flagged between CAR's *shipped* capability
 
 - Daemon-first is now mandatory and reframes everything: since v0.8 every supported FFI operation targets a singleton car-server that MUST be running first (`CAR_DAEMON_URL` / `CAR_AUTH_TOKEN`). Callback-bearing inference streaming is not supported by the FFI at all; its compatibility stubs always error and callers use the WebSocket directly.
 - Three kinds of agent, one runtime: (1) in-process proposal-driven agents you author against the FFI/IR, (2) lifecycle/supervised contributed agents (manifest.toml + car install + agents.* lifecycle), and (3) external agentic CLIs (Claude Code/Codex/Gemini) discovered and invoked by the daemon. A single-agent author must understand which kind they are building, because the authoring surface, packaging, and lifecycle differ completely. Docs treat #1 as default and barely surface #2/#3.
-- Two distinct safety mechanisms that authors conflate: capabilities (allow-listing what an agent CAN touch — CapabilitySet, AuthzPipeline) vs policies (deny rules evaluated per action — PolicyEngine deny_tool/deny_tool_param/require_state) vs inspectors (hot-path dispatch-time guardrails — egress/repetition/adversary). Plus the high-risk approval gate (AppleScript/Shortcuts/Mail/Messages/Vision OCR park until host approval). An author securing a single agent needs all four layers and how they compose (deny wins, first-Deny short-circuits).
+- Two distinct safety mechanisms that authors conflate: capabilities (allow-listing what an agent CAN touch — CapabilitySet) vs policies (deny rules evaluated per action — PolicyEngine deny_tool/deny_tool_param/require_state) vs inspectors (hot-path dispatch-time guardrails — egress/repetition/adversary). Plus the high-risk approval gate (AppleScript/Shortcuts/Mail/Messages/Vision OCR park until host approval). An author securing a single agent needs all four layers and how they compose (deny wins, first-Deny short-circuits).
 - Memory is the runtime, not a bolt-on: facts (add_fact/query_facts spreading activation), skills (first-class graph nodes with auto-degradation and the distill/evolve/repair loop), four-layer context assembly with dynamic budget sizing, and the .car/ project dir (team-shareable identity/constraints/facts/skills/policies/config, auto-discovered by walking up to the git repository root, never into ~/.car). The skills loop especially is what turns a single agent from stateless to learning — and it directly enables the token-saving 'skill-first execution' (skip the LLM when a learned workflow matches) that FlyX's design note projects would cut ~75% of token cost.
 - The IR is the contract that unifies every surface: ActionProposal/Action round-trip identically across NAPI (camelCase), PyO3 (snake_case), and WebSocket JSON-RPC because of serde snake_case enums + serde(default). Understanding the IR (preconditions, expected_effects, state_dependencies forming the DAG, idempotent, failure_behavior, AgentOutcome) is the prerequisite for verification, execution, planning, workflow stages, and the agent loop — it is the single concept everything else builds on.
 - The verify->execute pipeline is only half the story; the other half is propose->observe->re-propose. CAR ships the full machinery for the autonomous half (active-planner candidate generation, planner scoring, ReplanCallback/ActiveReplanAdapter for failure recovery, AgentOutcome terminal states, replan config), but the docs stop at the deterministic execution half. Bridging these — showing how a model-driven loop drives the verify/execute primitive repeatedly until an outcome is terminal — is the conceptual bridge a single-agent author most needs and the docs most lack.
@@ -8659,8 +8613,8 @@ These are gaps the multi-agent survey flagged between CAR's *shipped* capability
 - **Where to look:** `car-ir ToolSchema/ToolRateLimit; car-engine register_tool_schema (auto-configures cache+rate limit), enable_tool_cache, set_rate_limit; FFI registerToolSchema (NAPI only) + verify_proposal tool_schemas_json param; agent-ir-spec ToolSchema section.`
 
 #### Per-runtime/tenant isolation and capability gating for a single agent
-- **Why it matters:** An author building a constrained single agent needs CapabilitySet (allowed/denied tools, allowed_state_keys, max_actions, deny-wins) and the 6-stage AuthzPipeline, plus the supported 'one CarRuntime per tenant/session' isolation pattern. README mentions per-runtime isolation briefly but CapabilitySet, AuthzPipeline stages, and RuntimeScope multi-tenancy are not in any author-facing doc — so authors conflate policies (deny rules) with capabilities (allow-listing).
-- **Where to look:** `car-engine capabilities.rs (CapabilitySet builders, tool_allowed deny-wins), authz.rs (AuthzPipeline: ToolExists->Capability->Permission->Restriction->Policy->Validation), scope.rs (RuntimeScope); contrast with car-policy. Needs a section distinguishing capability gating from policy guardrails.`
+- **Why it matters:** An author building a constrained single agent needs CapabilitySet (allowed/denied tools, allowed_state_keys, max_actions, deny-wins), plus the supported 'one CarRuntime per tenant/session' isolation pattern. README mentions per-runtime isolation briefly but CapabilitySet and RuntimeScope multi-tenancy are not in any author-facing doc — so authors conflate policies (deny rules) with capabilities (allow-listing).
+- **Where to look:** `car-engine capabilities.rs (CapabilitySet builders, tool_allowed deny-wins), scope.rs (RuntimeScope); contrast with car-policy. Needs a section distinguishing capability gating from policy guardrails.`
 
 #### Streaming/multi-turn inference parameters for chat agents
 - **Why it matters:** For a conversational single agent, the full infer_tracked surface (tools_json, tool_choice, parallel_tool_calls, messages_json, context_query, images_json for vision, response_format, intent_json) and the StreamEvent types (text/tool_start/tool_delta/usage/done) are essential, but cookbook 09 covers only basic per-token streaming. The multi-turn Message enum (User/Assistant-with-tool_calls/ToolResult) that enables proper tool_use conversation flow is mentioned in CLAUDE.md but not in user docs.

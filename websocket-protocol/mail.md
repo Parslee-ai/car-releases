@@ -39,7 +39,7 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
 - **Access**: requires the daemon auth token when daemon authentication is
   enabled. It is **not** in the default approval-transport gate. On macOS the
   Mail.app path uses the daemon process's Mail Automation permission (and can
-  fall back to Internet Accounts); it does not require Full Disk Access.
+  fall back to Internet Accounts, but an empty fallback keeps Mail's own failure and reason instead of reporting no accounts); it does not require Full Disk Access.
 - **Outlook accounts**: `car mail connect --client-id <id> [--tenant <tenant>]`
   signs a person in to an Outlook or Microsoft 365 account through Microsoft
   Graph, on macOS as well as Windows and Linux. The client id is an Azure app
@@ -162,7 +162,12 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
     `has_more: true`. `search_incomplete` says why some text was not searched.
   - It needs Mail's Envelope Index (Full Disk Access). Without it the call is
     `available: false`, and a mailbox the index does not hold is listed in
-    `unresolved`; neither is ever answered with unfiltered rows.
+    `unresolved`; neither is ever answered with unfiltered rows. `reason` says
+    which it was: the index is not ready yet or is damaged (open Mail and let it finish),
+    macOS refused to let CAR read it (Full Disk Access), or CAR could not find
+    it and cannot tell which.
+  - It finds only mail already on this Mac. CAR does not check whether Mail has
+    finished downloading an account's messages.
   - On Microsoft Graph, words are matched by Outlook's own search: whole words
     and word beginnings, not any part of a value, and `has_attachment` leaves
     out images inside the text. One search reads at most 1,000 matches and
@@ -217,6 +222,13 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
     none or the backend could not read it. Every backend fills it: Mail.app's
     `cc recipients`, the Envelope Index's CC rows, Microsoft Graph's
     `ccRecipients`. BCC is not exposed.
+  - On macOS, a read that reaches at least one selected account lists in
+    `unresolved` each one for which Mail showed no mailboxes, so its missing
+    messages are not taken for an empty answer. `mailbox` is `null`, or `INBOX`
+    in a read of the inbox, which also lists an account that has mailboxes but
+    no inbox. An account that only lacks another named mailbox is not listed.
+    When no selected account could be read the call is `available: false` with a
+    `reason`, and `unresolved` can be empty.
   - `all_mailboxes: true` reads every mailbox of the selected accounts in one
     call (with `mailbox` unset), merged newest first **inside the backend**, so
     the ordering is global rather than "whichever mailboxes were visited
@@ -615,11 +627,12 @@ under every verdict.
 - **Returns**: `{ available: bool, backend: string, reason?: string, sent: bool, message_id: string | null, delivery?: "confirmed" | "unconfirmed" | "unverified", queued?: bool, draft_id?: string, replaced_draft?: bool }`. `sent: false` with a `reason` (e.g. `sender_override_failed: …` or `drafts_unavailable: …`, each saying what to change in Mail's account settings) when Mail will not use `account_id`'s address, or (for a draft) reports that account turned off or lists Drafts mailboxes for other accounts but none for it (when Mail cannot say, the draft goes ahead); nothing is sent or drafted from another account. On Mail.app, Mail can leave an autosaved copy of the message in Drafts: usually empty, or with the message if Mail moved the sender while it was being filled in (beside a saved draft, or after a refusal); CAR doesn't remove it. The outgoing message Mail creates for the call stays in Mail's (invisible) outgoing list until Mail quits. On Mail.app a send Mail accepts is `sent: true` only once a new message with its subject and To addresses shows up in the Outbox (read through Mail) or in the sending account's Sent (read through Mail's Envelope Index, which needs Full Disk Access); CAR looks every 5 s after each look ends, for 120 s. A send that shows up is `delivery: "confirmed"`. For these results, `queued: true` means only Outbox matched and `queued: false` means Sent matched. Older daemons omit this field, leaving the location unknown. Neither observation establishes recipient delivery. If the last look read Sent and the message was not there, `sent: false`, `delivery: "unconfirmed"` and a `send_unconfirmed:` reason: it may still go out, so check Outbox and Sent before sending it again. If Sent could not be read, `sent: false`, `delivery: "unverified"` and a `send_unverified:` reason: CAR could not check, so check Sent before sending it again. Every look after the send reads only the account Mail sent from; when Mail does not say which, the send is `unverified`. When the Envelope Index cannot be read before the send, only the Outbox is looked at, for 15 s, and a send not seen there is `unverified`. `delivery` is absent for a draft, a refused send and other backends. The call can take up to about 3 minutes after approval; the daemon client waits 300 s for it, and the daemon allows it at least 210 s.
 - **Access**: this is a mutation, not a read. It requires the daemon auth token
   when daemon authentication is enabled, **is** in the default per-call
-  approval-transport gate, and on macOS uses the daemon process's Mail
+  approval-transport gate unless it only saves a new draft (`draft_only: true`
+  without `replaces_draft`), and on macOS uses the daemon process's Mail
   Automation permission. It does not require Full Disk Access to send; without
   it a send that does not show up in the Outbox is `send_unverified`.
-- **Approval lifetime**. The connection stays responsive during the wait. One
-  gated `mail.send` can be active on the connection. A second call, changed
+- **Approval lifetime**. The person has five minutes to answer. The connection stays responsive during the wait. One
+  gated `mail.send` can be active on the connection. A second gated call, changed
   authority, refusal or approval timeout returns `-32003` before Mail dispatch.
   The error includes `data.method` set to `mail.send`, `data.reason` set to
   `approval_gate` and `data.dispatched` set to `false`.

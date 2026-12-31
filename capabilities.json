@@ -119,6 +119,11 @@
           "name": "car-procgraph",
           "description": "Procedural graph core — admissible procedure transitions and step-level guidance for Common Agent Runtime",
           "readme": true
+        },
+        {
+          "name": "car-recall",
+          "description": "Search one repository's past coding-assistant sessions, whichever assistant they ran in, from a private on-device index",
+          "readme": true
         }
       ],
       "programs": [
@@ -532,6 +537,11 @@
           "readme": true
         },
         {
+          "name": "car-http-client",
+          "description": "HTTP client builders that share one loaded list of trusted certificates",
+          "readme": true
+        },
+        {
           "name": "car-machine-inventory",
           "description": "Read-only inventory of what coding sessions leave on a machine (Docker objects, the Docker VM's host footprint, orphaned processes) and their attribution to sessions, for Common Agent Runtime",
           "readme": true
@@ -698,13 +708,6 @@
         }
       ],
       "programs": [
-        {
-          "id": "bin:backend-compare",
-          "name": "backend-compare",
-          "kind": "binary",
-          "entry_point": "crates/car-bench/src/backend_compare.rs",
-          "description": "Executable target from car-bench: Benchmark harness for CAR — proves runtime value via frontier model benchmarks"
-        },
         {
           "id": "bin:car-bench",
           "name": "car-bench",
@@ -923,7 +926,7 @@
     },
     {
       "path": "audit export",
-      "description": "Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV with an export hash chain and companion manifest. Joins the per-client event journals, the permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers, the answers given in saved sessions, each managed agent's own record, and the policy denials. Run content is redacted. States the earliest record it holds and each journal's hash chain status. Works with the daemon down"
+      "description": "Export what each agent did and what was approved, by whom and when, as JSON, JSONL, or CSV with an export hash chain and companion manifest. Joins the per-client event journals, the permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers, the answers given in saved sessions, each managed agent's own record, and the policy denials. Run content is redacted. States the earliest record it holds and each journal's hash chain status. Answers given in a chat or session that was deleted since are not in it. Works with the daemon down"
     },
     {
       "path": "audit verify",
@@ -1504,6 +1507,10 @@
     {
       "path": "fleet build",
       "description": "Build the Cargo project on an available device"
+    },
+    {
+      "path": "fleet chat",
+      "description": "Spend agent quota on one fresh native turn on an enrolled coding worker. Print the answer and unapplied patch as JSON."
     },
     {
       "path": "fleet check",
@@ -2779,11 +2786,15 @@
     },
     {
       "path": "sessions",
-      "description": "Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec"
+      "description": "Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec. `delete` removes a saved CAR session or chat"
     },
     {
       "path": "sessions ack",
       "description": "Acknowledge a hand off record and its SHA-256 hash from a live successor session so the predecessor's end guard can verify readiness"
+    },
+    {
+      "path": "sessions delete",
+      "description": "Delete saved CAR sessions and chats, by session id or chat id: what was said, the files CAR stored for it, its subagents, its hidden Git snapshots and the copy CAR syncs. Not for Claude Code or Codex sessions. There is no undo. A session another CAR program has open is refused, naming the program. Your own files, forks and separate checkouts are kept, and anything left is named. Usage data CAR recorded can include what was said and stays: see `car telemetry delete`. Needs CAR running. Exits 1 when one of them was not deleted"
     },
     {
       "path": "sessions end",
@@ -3098,7 +3109,7 @@
     "assistant": [
       {
         "name": "assemble_video",
-        "description": "Cut shots into one film on this Mac with ffmpeg, at no charge: the shots play in order, scaled and padded to the first shot's size at 24 fps, with an optional voiceover from the first frame and an optional music bed looped under the whole film. The shots' own sound is not kept. Every shot is checked first (a shot that does not decode or is mostly black is refused), and the film is checked before it is written. To make a commercial or any short film, call read_guide for media-production before the first shot. Watch the result's `warnings`: a voiceover longer than the shots is cut."
+        "description": "Cut clips, still images and title cards into one finished film on this Mac with ffmpeg, at no charge. The shots play in order at 24 fps in the first clip's size, with an optional voiceover from the first frame and optional music looped under the whole film. A plain list of paths is enough: the music drops while the voice speaks, music and picture fade out at the end, and the sound is brought to -14 LUFS with peaks under -1 dBTP. A shot can also be an object that trims the clip, keeps its own sound, dissolves from the shot before or shows a title. `captions` are burned in and saved as an .srt beside the film. Anything that does not fit is refused with the reason: an entry it does not understand, a voiceover longer than the shots, words that run off the picture. Every shot is checked first and the film before it is written; `checks` holds what was measured, `timeline` where each shot falls. To make a commercial or any short film, call read_guide for media-production before the first shot."
       },
       {
         "name": "browse_check",
@@ -3182,7 +3193,7 @@
       },
       {
         "name": "calendar_events",
-        "description": "Read events from the current Mac user's local Calendar.app through EventKit. This is the private on-device path: it does not use Parslee or require a Microsoft 365 connection. Pass an RFC3339 range; results include stable event and calendar ids for later updates or deletion. After answering a guided schedule check, end with a concrete offer to add or move an event; do not make the change until the user accepts the approval-gated action."
+        "description": "Read events from the current Mac user's local Calendar.app through EventKit. This is the private on-device path: it does not use Parslee or require a Microsoft 365 connection. Pass an RFC3339 range; results include stable event and calendar ids for later updates or deletion. After answering a guided schedule check, end with a concrete offer to add or move an event; do not make the change until the user accepts the approval-gated action. When unresolved is present, give each reason and say your answer covers only what was read. coverage says what the read can't show: mention it once, only when nothing was found or the question depends on recent changes."
       },
       {
         "name": "calendar_update_event",
@@ -3214,19 +3225,19 @@
       },
       {
         "name": "generate_image",
-        "description": "Generate an image from a text prompt, write it as a PNG under the working directory, and return its path. Use this to create real visual assets — illustrations, art, backgrounds, icons, textures, logos — that you can then reference from HTML/CSS or place in a project. The result is a file path; read or embed it like any other file. CAR renders a draft on this Mac's local image model at no charge, which takes roughly a minute. A draft without a local model, and `quality` medium or high, render on the Parslee gateway and are billed to the signed-in account: usually under $0.01, $0.07 and $0.27 an image for draft, medium and high, plus a little for a long prompt. Start with a draft, ask for more only when the picture needs it (readable text, a final hero image), and tell the user what it cost (`charge_usd`). The result's `route` and `route_reason` say where it went."
+        "description": "Generate an image from a text prompt, write it as a PNG under the working directory, and return its path. Use this to create real visual assets — illustrations, art, backgrounds, icons, textures, logos — that you can then reference from HTML/CSS or place in a project. Give `reference_paths` to edit a picture or to keep the same person, product or place across pictures; `prompt` then says what to change and what to keep. The result is a file path; read or embed it like any other file. CAR renders a draft on this Mac's local image model at no charge, which takes roughly a minute, or longer the first time a model is used, when CAR downloads its 4 to 6 GB. A draft without a local model, and `quality` medium or high, render on the Parslee gateway and are billed to the signed-in account: usually under $0.01, $0.07 and $0.27 an image for draft, medium and high, plus a little for a long prompt. Start with a draft, ask for more only when the picture needs it (readable text, a final hero image), and tell the user what it cost (`charge_usd`). The result's `route` and `route_reason` say where it went, and `model_reason` and `license` say which local model made it and whether its licence allows commercial use."
       },
       {
         "name": "generate_jingle",
-        "description": "Generate a short sonic-branding jingle (branded audio) for a brand or product via Parslee Studio. Writes an audio file under the working directory and returns its path — use it for brand stings, app/game intros, ad audio, logo sounds. Takes ~30s. The result is a file path; embed it or read it like any file."
+        "description": "Generate a short sonic-branding jingle (branded audio) for a brand or product via Parslee Studio. Writes an audio file under the working directory and returns its path — use it for brand stings, app/game intros, ad audio, logo sounds. Takes ~30s. The result is a file path; embed it or open it like any file."
       },
       {
         "name": "generate_music",
-        "description": "Generate an original music track from a text prompt via Parslee Studio (ElevenLabs Music). Writes an audio file under the working directory and returns its path — use it for game soundtracks, background music, intros, ambience. Takes ~30s. The result is a file path; embed it (e.g. <audio src>) or read it like any file."
+        "description": "Generate an original music track from a text prompt via Parslee Studio (ElevenLabs Music). Writes an audio file under the working directory and returns its path — use it for game soundtracks, background music, intros, ambience. Takes ~30s. The result is a file path; embed it (e.g. <audio src>) or open it like any file."
       },
       {
         "name": "generate_song",
-        "description": "Generate a full SONG WITH VOCALS AND LYRICS via Parslee Studio (Suno), up to 8 minutes — distinct from generate_music, which makes shorter instrumental / ambience tracks. Use it when you want an actual song: a theme with a sung chorus, a branded anthem, or lyrics you supply set to music. Writes an audio file under the working directory and returns its path. Takes a few minutes (async). The result is a file path; embed it or read it like any file."
+        "description": "Generate a full SONG WITH VOCALS AND LYRICS via Parslee Studio (Suno), up to 8 minutes — distinct from generate_music, which makes shorter instrumental / ambience tracks. Use it when you want an actual song: a theme with a sung chorus, a branded anthem, or lyrics you supply set to music. Writes an audio file under the working directory and returns its path. Takes a few minutes (async). The result is a file path; embed it or open it like any file."
       },
       {
         "name": "generate_speech",
@@ -3234,7 +3245,7 @@
       },
       {
         "name": "generate_studio_image",
-        "description": "Generate a HIGH-QUALITY image via Parslee Studio (gpt-image-2). Unlike the local generate_image, this reliably renders LEGIBLE TEXT inside the image (titles, signage, logos with words) and follows complex prompts more faithfully — use it for posters, covers, UI mockups with real labels, or any image that must contain readable text. Writes the image under the working directory and returns its path. It is SLOW (often 1–4 minutes) and near its time budget, so it can occasionally return a timeout error — if that happens, retry once, or fall back to the local generate_image (fast) when you don't need readable in-image text. The result is a file path; reference it from HTML/CSS or read it like any file."
+        "description": "Generate a HIGH-QUALITY image via Parslee Studio (gpt-image-2). Unlike the local generate_image, this reliably renders LEGIBLE TEXT inside the image (titles, signage, logos with words) and follows complex prompts more faithfully — use it for posters, covers, UI mockups with real labels, or any image that must contain readable text. Writes the image under the working directory and returns its path. It is SLOW (often 1–4 minutes) and near its time budget, so it can occasionally return a timeout error — if that happens, retry once, or fall back to the local generate_image (fast) when you don't need readable in-image text. The result is a file path; reference it from HTML/CSS or open it like any file."
       },
       {
         "name": "generate_video",
@@ -3286,7 +3297,7 @@
       },
       {
         "name": "mail_search",
-        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated draft with mail_draft, passing the message's id as reply_to_message. A row's open_url, present when Mail gives the message's Message-ID, opens that message in Mail: when you cite a message that has one, link it as [subject](open_url). When the result has access, tell the person what its evidence says and its fix. When unresolved, search_incomplete or incomplete is present, say your answer covers only what was read."
+        "description": "Find messages in the local Mail.app, optionally limited by account, mailbox, received time and the conditions in search. To find a message, set search and all_mailboxes rather than paging through rows; report unresolved and search_incomplete, which name what was not searched. Results are newest-first, header-only, and include CAR's stable id for mail_message_body plus the RFC 5322 message_id when Mail exposes it. This is local Mail.app; use m365_task for the connected Parslee cloud path. After answering a guided reply check, end with a concrete offer to prepare one reply as an approval-gated draft with mail_draft, passing the message's id as reply_to_message. A row's open_url, present when Mail gives the message's Message-ID, opens that message in Mail: when you cite a message that has one, link it as [subject](open_url). When the result has access, tell the person what its evidence says and its fix. When unresolved, search_incomplete or incomplete is present, say your answer covers only what was read. coverage says what the search can't show: mention it once, only when the question depends on what is newest."
       },
       {
         "name": "mail_send",
@@ -3310,7 +3321,7 @@
       },
       {
         "name": "produce_commercial",
-        "description": "Have Parslee Studio, a hosted service, make a short COMMERCIAL VIDEO from a creative brief. Use it only when the person asks for Parslee Studio by name. For any other ad, promo or film, make it yourself: read_guide has a media-production guide. Give it a brief describing the product and the ad you want; Studio plans shots, generates keyframes and video, adds a voiceover and a music bed, and assembles a finished MP4. Writes the video under the working directory and returns its path. This is SLOW — a real production runs many minutes (up to ~25). The result is a file path; embed it (<video src>) or read it like any file."
+        "description": "Have Parslee Studio, a hosted service, make a short COMMERCIAL VIDEO from a creative brief. Use it only when the person asks for Parslee Studio by name. For any other ad, promo or film, make it yourself: read_guide has a media-production guide. Give it a brief describing the product and the ad you want; Studio plans shots, generates keyframes and video, adds a voiceover and a music bed, and assembles a finished MP4. Writes the video under the working directory and returns its path. This is SLOW — a real production runs many minutes (up to ~25). The result is a file path; embed it (<video src>) or open it like any file."
       },
       {
         "name": "propose_agent",
@@ -7564,6 +7575,11 @@
       "methods": [
         {
           "method": "sessions.answer",
+          "documented": true,
+          "role": "operator_only"
+        },
+        {
+          "method": "sessions.delete",
           "documented": true,
           "role": "operator_only"
         },

@@ -70,6 +70,24 @@ car collab dispatch <handle> --runner <runner-id> --intent "Fix the flaky test" 
   --outcome "tests pass=cargo test -p my-crate" --delivery pull_request
 ```
 
+To let whichever of your runners is free take the next task, start them with
+`--pull` and queue tasks with `--runner next`. Your organization's shared work
+board must be set up. If a runner stops partway, the task goes back to the queue
+once its claim lapses (30 minutes), and it waits for you after three attempts.
+
+Run Docker on a runner's machine. Without it, `car do` asks before each file edit
+and a runner has nobody to answer, so those tasks fail. The alternative is
+`mode = "full_access"` under `[permissions]` in `config.toml`, which lets tasks
+edit files and run commands on that machine without asking.
+
+```bash
+car collab add-runner --org <org> --room <handle> --model <model-id> \
+  --slots 5 --workspace ~/src/project --capability mac-build --pull
+car collab dispatch <handle> --runner next --needs mac-build \
+  --intent "Fix the flaky test" --outcome "tests pass=cargo test -p my-crate" \
+  --delivery pull_request
+```
+
 ### What the model can call
 
 The same tools either way. Both entry points build the session's executor with
@@ -275,6 +293,21 @@ Older saved tasks without recorded constraints retain their previous behavior.
   inventory with maintainer instructions (or supplied branch-protection evidence)
   to identify the required subset, and does not invent a local command from a job
   name alone.
+- **Rust target evidence for check planning** — when a request names a Rust
+  file, initial and revised planning sample its nearest in-repository package
+  manifest, explicit Cargo target declarations, conventional `src/lib.rs` and
+  `src/main.rs` roots, and relevant parsed `mod` declarations in roots and ancestor
+  module files. This lets a planner distinguish a binary's unit tests from a
+  library's without assuming that `src/` means `--lib`. The sample is bounded to
+  four named Rust files, 32 reads, 64 KiB per manifest, 2 MiB per Rust file,
+  4 MiB total reads and 12 KiB of JSON rows. It retains at most 16 explicit targets
+  per kind, eight ancestor directories and 32 relevant declarations per file.
+  Ambiguous short paths are not resolved. Missing, oversized or unreadable files and malformed
+  manifests are omitted. Rust declarations are sampled from tokenized source. The sample is not Cargo metadata or a complete
+  module graph: other automatic targets, macros, includes and conditional
+  compilation remain unresolved. Incomplete evidence calls for further inspection,
+  not a guessed target or selector. Retrieval stays inside the repository, runs
+  no Cargo command, and never rewrites a user-supplied command.
 - **`.car/` knowledge** — identity and recorded team knowledge, up to 8KB.
 
 Applicable rules with a worktree-local assertion become contract outcomes. Rules
@@ -297,6 +330,14 @@ and observes the exit codes. Only then can anything be delivered. The
 `contract_evaluated` event carries `"by": "runtime"` and is emitted immediately
 before `delivery_started`, so the log proves the ordering rather than asserting
 it. A model self-report never reaches GitHub.
+
+Before edits, a filtered run with no matching tests still gives a baseline warning.
+After edits, for a filtered `cargo test` contract check, a successful exit with libtest
+summaries showing zero executed tests is a failed check in both normal and
+independent verification. The diagnostic points to the test-name filter and
+selected target (`--lib`, `--bin` or `--test`). Empty harnesses do not fail a
+multi-harness run when another harness passes a test. Unfiltered suites,
+`--no-run`, `-- --list`, and unrelated commands retain their existing grading.
 
 Delivery is host code, not a hole in the coder's tool policy. `git push`,
 `gh pr create`, `gh release create`, `npm`/`cargo publish` and `docker push` are
@@ -1641,7 +1682,7 @@ credential. `error` carries a mid-run loop error that did not end the run.
 ## The cross-vendor audit
 
 Before anything is delivered, a model from a different vendor than the builder
-reads the verified work and may raise findings. The default auditor is Kimi K3
+reads the verified work and may raise findings. When charges are allowed, the preferred auditor is Kimi K3
 through OpenRouter (`openrouter/moonshotai/kimi-k3`), so the CAR daemon needs
 `OPENROUTER_API_KEY` in its own environment. With no OpenRouter or Google key,
 an operator signed in to Parslee (`car auth login`) is audited through a
@@ -1658,13 +1699,22 @@ the run is refused, and the refusal names
 `OPENROUTER_API_KEY` and the Parslee sign-in. Anthropic models are never used
 as the auditor, whether through an Anthropic API key, OpenRouter, a Parslee
 alias, or a Claude subscription, and naming one in `auditor_model` in
-`~/.car/coder.toml` is refused. Local models (MLX, Apple Foundation and other
-on-device models) are never chosen automatically; one runs only when
-`auditor_model` names it. The full selection rules are under
+`~/.car/coder.toml` is refused. Automatic selection uses local models only for local-only runs. You can
+also name a local model in `auditor_model`. The full selection rules are under
 `auditor_model` in `docs/websocket-protocol.md`.
 
-If the provider behind the automatically chosen auditor refuses that one
-model, the next eligible auditor is tried under the run's same spend check.
+When a run requires no additional charge, automatic selection filters out
+charged and unpriced auditors before dispatch, keeping the existing order among
+eligible no-charge routes. If only charged or unpriced candidates remain, the
+refusal explains the no-charge requirement instead of suggesting a missing key.
+An explicit auditor pin is not replaced or exempted from the spend check, and
+local-only runs keep their local-only selection rules.
+
+If a provider refuses the automatically chosen model or OpenRouter reports
+it is unavailable, CAR immediately tries the next eligible auditor under the
+same spend check. CAR selects each candidate at most once. A data policy
+restriction does not authorize a switch. Generic inference errors still stop
+the audit after three failed attempts.
 CAR doesn't ask again first. The next auditor uses a key you already configured
 or, as a last option, a Parslee route. Parslee charges that usage to your
 organization's shared dollar balance. A spent OpenRouter key limit, a rejected

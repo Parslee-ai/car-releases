@@ -361,6 +361,26 @@ shared value is null. Workspace identity alone cannot establish identical user
 seats. This diagnostic neither reserves capacity nor grants permission to run.
 
 #### `fleet.session.control`
+
+**One remote chat turn**
+
+An operator can run `car fleet chat --device NAME --adapter codex "prompt"`
+(or choose `claude-code`). This spends the worker's native agent quota.
+The local CLI resolves `--repo` or the current directory and submits
+`fleet.session.control` with `{"distributed":true,"run_id":"<uuid>","chat":{"device":"NAME","adapter":"codex","repo":"/absolute/repo","prompt":"prompt"}}`.
+Older daemons reject this request because it has no supervised session ID. The operator must
+have fleet session and Foreman access. The destination must already be a
+trusted, enrolled coding worker for the repository with the requested adapter.
+A successful Cargo test does not grant coding access.
+
+The agent receives one prompt (up to 64 KiB) against the committed revision
+in a fresh worker checkout. No planner, alternate worker, or local fallback
+runs. The JSON result includes the worker, adapter, commit, run ID, usage,
+answer and unverified patch. The caller reviews the patch before applying it.
+This turn does not open a persistent desktop window.
+
+**Existing supervised sessions**
+
 - **Params**: `{ device: string, id: string, action: "start" | "stop" | "restart", signal?: "term" | "kill" }`. `device` is a value `fleet.sessions` returned. `signal` applies to `stop` only, as in `agents.stop`.
 - **Returns**: `{ device, action, session: SessionRow }`, the session as the supervisor left it.
 - Runs `agents.start`, `agents.stop` or `agents.restart` on that device, with the same semantics and errors. A worker stopped this way records "the server owner" as who stopped it.

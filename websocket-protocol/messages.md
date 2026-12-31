@@ -129,7 +129,8 @@
 > `notes.accounts`, and it dispatches straight to the local Messages app. It
 > does not run through the validator, the policy engine, the rate limiter or
 > the event log; its only gate is the interactive per-call `ApprovalGate`
-> (which `car-server --no-approvals` removes).
+> (which `car-server --no-approvals` removes), where the person has five
+> minutes to answer.
 >
 > The governed agent path is the **`messaging.send` tool** — one character
 > apart. Rules written in `.car/policies` against the `messaging.send` tool do

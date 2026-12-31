@@ -45,7 +45,9 @@ daemon down, and `audit.export`, which reads them through a running daemon.
     entry in `records` carries the session as `run_id`. A refused call also has
     its own row in `denials`: that one says the call did not run.
     `answered_through` is the CAR program that took the answer, such as `car do`,
-    with ` (live)` when the run was waiting for it. Sessions saved by an earlier
+    with ` (live)` when the run was waiting for it. Deleting a chat or session
+    (`sessions.delete`) deletes its answers too, so a later export no longer has
+    them; an export made before the delete keeps them. Sessions saved by an earlier
     release say `harness` or `live`, and it is null where nothing was recorded.
     It never says who answered: a script can pass `--approve`, and a permission
     saved earlier can answer for a person. A `denied` pull request or contract

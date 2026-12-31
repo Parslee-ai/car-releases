@@ -7,7 +7,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 **Not indexed, on purpose:** the separate "## Notification methods (server → client)" section (`host.event`, `voice.event`, `coder.event`, `coder.discuss.event`, `browser.signin_needed`/`resolved`) documents push-notification *payload shapes*, not additional namespaced RPC methods — read it directly in the full doc. Six headings documented **inside** "## Method reference" itself are excluded for the same reason — they are server-initiated pushes, not client-callable requests: `browser.view.event`, `models.pull_progress`, `models.upgrade_available`, `models.suggestion_available`, `runs.trace.event`, and `coder.session_changed` (documented a second time, briefly, in the separate Notification methods section above). The "a2a (in-core dispatcher)" subsection's 9-11 A2A v1.0 methods are also excluded: they're documented as a table of `PascalCase` / `slash/form` name pairs with no per-method heading to anchor to, and the source doc doesn't say which form is the literal wire `method` string.
 
-**100 namespaces, 784 methods.**
+**100 namespaces, 785 methods.**
 
 ## a2a (7)
 
@@ -264,10 +264,10 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`collab.dispatch`](websocket-protocol/collab.md#collabdispatch) — Sessions, agents and the host.
 - [`collab.end`](websocket-protocol/collab.md#collabend)
 - [`collab.end_session`](websocket-protocol/collab.md#collabend_session) — Host only: the person's own client (CarHost's End...
-- [`collab.goal`](websocket-protocol/collab.md#collabgoal)
+- [`collab.goal`](websocket-protocol/collab.md#collabgoal) — yours: null means this CAR sees no posted or...
 - [`collab.goal.assess`](websocket-protocol/collab.md#collabgoalassess)
 - [`collab.goal.check_result`](websocket-protocol/collab.md#collabgoalcheck_result)
-- [`collab.goal.consent`](websocket-protocol/collab.md#collabgoalconsent)
+- [`collab.goal.consent`](websocket-protocol/collab.md#collabgoalconsent) — Within a room, a proposal ID identifies one posted...
 - [`collab.goal.deadline`](websocket-protocol/collab.md#collabgoaldeadline)
 - [`collab.goal.evidence`](websocket-protocol/collab.md#collabgoalevidence)
 - [`collab.goal.next`](websocket-protocol/collab.md#collabgoalnext)
@@ -488,7 +488,7 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 
 ## image (1)
 
-- [`image.generate`](websocket-protocol/top-level.md#imagegenerate) — The CLI's car image … routes through this method...
+- [`image.generate`](websocket-protocol/top-level.md#imagegenerate) — input_image_path is a picture to edit and...
 
 ## infer (2)
 
@@ -900,9 +900,10 @@ Compact map of every JSON-RPC method under "## Method reference": namespace, met
 - [`session.policy.open`](websocket-protocol/session.md#sessionpolicyopen) — Open a new in-runtime policy-scoping session and...
 - [`session.prove`](websocket-protocol/session.md#sessionprove) — Errors: a bad nonce, key or port; a port this...
 
-## sessions (16)
+## sessions (17)
 
 - [`sessions.answer`](websocket-protocol/sessions.md#sessionsanswer)
+- [`sessions.delete`](websocket-protocol/sessions.md#sessionsdelete) — What goes: the session's record, journal, stored...
 - [`sessions.fork`](websocket-protocol/sessions.md#sessionsfork)
 - [`sessions.gates`](websocket-protocol/sessions.md#sessionsgates)
 - [`sessions.list`](websocket-protocol/sessions.md#sessionslist)

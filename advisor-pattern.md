@@ -160,7 +160,6 @@ if matches!(decision, AdvisorTriggerDecision::MustConsult { .. }) {
 
 `car-memgine` adds the durable governance layer around this pattern:
 
-- `GuidanceCandidate` is a distilled but unapproved learning.
 - `ApprovedSkillPack` is the immutable runtime pack the product has approved.
 - `ApprovedAdvisorTriggerRule` captures approved reasons to consult an advisor.
 - `RuntimeSkillOverlay` tracks mutable outcome counts and review queues without

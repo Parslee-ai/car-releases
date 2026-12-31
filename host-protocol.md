@@ -297,7 +297,7 @@ echoes it; the daemon forwards it unchanged.
   send the reason in `delta: string`. On an error frame, the macOS host
   uses the first nonblank string among `detail`, `error` and `delta`.
   Streamed reply text stays separate from the failure reason.
-  The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone: what was not done and why, then what was); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer.
+  The built-in assistant adds `state: "not_done"` and a `cause` (`approval_denied`, `needed_approval`, `action_failed`, `unreachable`) so a host can tell an action that was not done from an inference failure without parsing `error`. When the assistant wrote an answer before ending not done, the frame also carries `answer: string` (the answer without the not-done line) and `not_done_line: string` (that line alone: what was not done and why, then what was); a host shows `answer` as the reply and `not_done_line` as a note. Both are absent when there is no answer. `parslee_sign_in` (`signed_out` or `expired`) is added when a missing Parslee sign-in is the only reason something was not done.
 - Declarative runs inside the daemon can include `result.model_served` and
   `result.execution_route` on `done` or `error`. The route comes from the
   request’s settled usage receipts and can be `local`, `subscription`,
@@ -333,7 +333,12 @@ echoes it; the daemon forwards it unchanged.
   The frame omits arguments and output. A call interrupted before a result
   arrives can remain unsettled.
   The built-in assistant sends
-  `{ tool: string, ok: boolean, excerpt: string, evidence: object }`.
+  `{ tool: string, ok: boolean, excerpt: string, evidence: object,
+  result_not_known?: true }`. `result_not_known` is sent only with
+  `ok: false`, when the call may have run but CAR could not record how it
+  ended. Show it as not known, not as failed: its effect may have happened.
+  A call that never ran, or a command that failed with its own exit code
+  (1 to 127), is an ordinary failure and omits the field.
   The daemon scrubs the excerpt through the feedback redactor, keeps at
   most the first 2,048 UTF-8 bytes plus a truncation marker, and sends
   only closed-world structured evidence (ids, URLs, status/title, and
@@ -351,9 +356,10 @@ echoes it; the daemon forwards it unchanged.
   (e.g. Milo's calendar-write gate, or `car do`'s write/shell gate).
   `approval_id: string`, `action`/`tool: string`, `details?`/`params?:
   object`, `deadline?: string` (RFC 3339), `call_id?: string` (the built-in
-  assistant's: for a gated tool call, the id its `tool_call` carries; a goal
-  check's approval, or one for a call inside a delegated child, carries an
-  id no `tool_call` event names). The daemon mirrors this gate into
+  assistant's: for a gated tool call, the id its `tool_call` carries,
+  which for a call inside a delegated child is `<parent call id>/<child
+  call id>`; a goal check's approval carries an id no `tool_call` event
+  names). The daemon mirrors this gate into
   the host approval ledger under the same ID, with `source: "chat"` and
   `session_id` in its details, so Command Deck, badges, tray UI, and the
   inline card all show one request. A host may resolve through either
@@ -376,21 +382,25 @@ echoes it; the daemon forwards it unchanged.
   `reason` then say so, with the marker (a meeting card has none), whether or
   not outside content was read. The card offers approve/deny only, and approving
   lets this device run the call. The daemon strips this field from other agents.
-  An answer can be remembered only for a web search (`web_search`) by the
-  built-in assistant. An approval for one carries, all together,
-  `permission_kind` (always `browse_web`), `purpose` (the fixed sentence
-  "CAR needs to search the web to continue this task."; it takes nothing
-  from the call) and `choices` (`allow_conversation`, `allow_agent`,
-  `allow_all_agents`, `deny`, in that order, each with a `label`), but
-  only when nothing forces a plain card. A web search approval carries
-  no remembered choices when an exact `require_approval` override is set on
-  `web_search`, when `agent-permissions.json` is damaged or has gone
-  missing under the running agent, in a governed run, and in a turn
-  another agent or an A2A caller started. A host that sees the three may
-  offer the four answers. For other approvals the host shows plain
-  approve/deny. The daemon removes these permission fields from any
-  agent but the built-in assistant. A web search a saved answer covers runs
-  without any `approval_pending`.
+  The built-in assistant can remember an answer for two classes of calls:
+  read-only `browse_web` tools, `web_search` among them, and `change_files` or
+  `send_messages` calls bound to one exact target. An approval for one carries,
+  all together, `permission_kind`, `purpose` (a sentence CAR writes) and
+  `choices`, each with an `answer` and a `label`: `allow_conversation`,
+  `allow_agent`, `allow_all_agents` and `deny` for `browse_web`, and
+  `allow_conversation` and `deny` for the others. A target-bound one also
+  carries `target`, the file or the recipients the answer covers; show it.
+  Offer only the choices the card carries. A plain card may have a `purpose`
+  of its own, so tell a rememberable approval by its `choices`. A card
+  carries no `choices` when
+  an exact `require_approval` override is set on the tool, when
+  `agent-permissions.json` is damaged or has gone missing under the running
+  agent, in a governed run, and in a turn another agent or an A2A caller
+  started. For other approvals the host shows plain approve/deny. The daemon
+  removes these permission fields from any agent but the built-in assistant.
+  A call a saved answer covers runs without any `approval_pending`.
+  [`agent_permissions.*`](websocket-protocol/top-level.md) lists the tools in
+  each class.
   `scope.target` is built from `target`/`url`/`path`/`command` only, so
   it is the EMPTY string for a `web_search` gate; a host that shows the
   target should fall back through `params.url`, `params.command`,
@@ -507,6 +517,8 @@ methods on its server-bound WS connection:
   `context.added_agents` is present only alongside it, from the host.
   `context.shows_claim_note` is present, and `true`, only when a person's own
   client set it on `agents.chat`.
+  - `chat_deletes` — how many times this chat had been deleted when the daemon
+    sent the turn. A turn whose chat was deleted since must not be saved.
   - `turn_id` — the daemon's id for this turn. Echo it as `turn_id` on
     every `agent.chat.event` of the turn, its terminal included. The daemon
     then matches each frame to that turn: a frame naming another turn's id

@@ -13,7 +13,13 @@ this example.
    write “Help a new teammate choose one useful task. Draft a suggestion
    and have someone else check it.” CAR posts the purpose as the first
    message, so include only information everyone you invite may see.
-3. Choose **Create room**. In **Invite**, select your teammate and send
+3. Choose **Create room**. If CAR can’t confirm creation, use **Retry**
+   in the same window to check the original request. Closing the window
+   won’t cancel it. If the room exists but CAR can’t confirm the opening
+   message, choose **Open collaboration** and check the conversation
+   before posting again. If the saved purpose differs, review it before
+   inviting anyone. Keep using the same room.
+   In **Invite**, select your teammate and send
    the invitation. Ask them to open **Collaborate** and choose **Accept**.
 4. In the room, suggest one task, such as “Summarize a public release
    note in two sentences.” Include the source link and ask your teammate
@@ -39,6 +45,14 @@ work. For practice, stick to the room exercise above.
 Replace ORG with your organization, ID with the item ID and ACCOUNT with
 your teammate's account. Each person runs CAR under their own login.
 
+If CAR says a change is queued, do not send it again. On the same
+device and account, run `car board items --org ORG --json` and look for
+that change under `queued_writes`. CAR can keep trying for up to ten
+minutes. A restart can drop a queued change. If the entry disappears
+or the request times out, check the item history and current holder
+together before either of you continues. An offer alone does not
+transfer responsibility.
+
 - You run `car board items --org ORG` and find the agreed item.
   If its line says `held by` another person, stop. If it shows `[open]`
   or `free to take` and nobody holds it, check whether work can start.
@@ -48,6 +62,9 @@ your teammate's account. Each person runs CAR under their own login.
   holder was waiting. A ready item can still have work in progress.
   If there's a pending handoff or responsibility is unclear, stop and
   check with the team. Confirm what remains before taking over.
+  CAR reports `incomplete history` when earlier events are missing.
+  Even if the item is ready, pause and ask the team about any drafts
+  or promises in those missing events before claiming it.
   Run `car board history --org ORG --json ID` and find the `item` object.
   Only run `car board claim --org ORG ID` if its `ready` field is `true`.
   If the field is missing or false, stop and check the dependencies.

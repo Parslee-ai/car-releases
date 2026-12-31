@@ -101,14 +101,31 @@ advertise zero rates. This is public pricing evidence. Accounts with their
 own provider credentials can incur separate provider charges.
 Automatic text routing compares the routes it can reach right now: on-device
 models, a direct OpenRouter key, a Parslee session, and other configured
-providers. A route counts as comparable when its graded quality for the task
-is within 0.08 of the top-scored route and its measured latency is at most
-twice that route's (1.25 times, and at most 4,000 ms, for latency-sensitive
-work). CAR picks an on-device model first, then
-an included subscription, then a $0 list-price route, then a reviewed free
-OpenRouter route, because that route uses up the daily allowance. When no
-no-charge route is comparable, CAR picks the comparable paid route with the
-lowest estimated cost for the request. A route with no price is never
+providers. It tries the routes that add no charge first, in the order
+`car do` uses: an on-device model, then a free route (a reviewed free
+OpenRouter route or one listed at $0), then an included subscription. Among
+several of one kind it takes the one that scores best. A no-charge route has to
+be good enough for the work, against a fixed bar and not against the strongest
+model signed in: graded quality of at least 0.70 for ordinary text, or 0.80 for
+code, reasoning and long analysis. A lower grade is also enough when it is
+within 0.08 of both the paid route that would otherwise answer and the best
+no-charge route on offer. A request that keeps its
+text in `messages` is judged by the hardest thing asked in them, counting only
+messages marked `from_person` when there are any. A model whose weights are not
+installed is never chosen under these rules, and is left out of the fallbacks
+when one of them is. When no paid route is on offer it is left out altogether
+while a ready model fits the request and scores at least 0.25. CAR can still
+choose to download a model when no ready model does both, when quality comes
+first, or when a paid route is on offer and no no-charge route is chosen under
+these rules, which includes speed-first work and text that has to be shortened
+to fit. A model that is not installed and has no record
+of good answers does not compete with a trusted paid route. An on-device or free route also needs a
+measured score (a judged benchmark, or two grades on that kind of task), and
+for latency-sensitive work an average answer of at most 30 seconds. When no
+no-charge route is good enough and a charge is allowed, CAR picks the
+paid route with the lowest estimated cost among those within 0.08 of the
+top-scored route's quality and at most twice its latency (1.25 times, and at
+most 4,000 ms, for latency-sensitive work). A route with no price is never
 counted as the cheapest. When a paid route omits a cache-read or cache-write
 rate, comparison prices those cached tokens at the route's input rate instead
 of $0. Without a direct OpenRouter key, the free
@@ -121,22 +138,20 @@ route without a price never qualifies. CAR sends an OpenRouter route of this
 kind with a zero `max_price` provider limit, so OpenRouter refuses the request
 instead of serving it at a price. For any other provider, the $0 is the
 catalog's statement and nothing on the provider side enforces it.
-For simple text prompts with sparse live evidence, CAR can use two distinct
+For simple text prompts without tools or images and with sparse live evidence, CAR can use two distinct
 basic text benchmark cases run against the exact model within the past seven
 days. The benchmark can still qualify the route after live grades arrive
 if the observed grades and latency meet the same thresholds and the route
-has no recorded task failures. The benchmark's mean latency must stay within the current route's
-measured latency bound (1.25x and at most 4,000 ms for latency-sensitive work,
-2x otherwise); when the current route has no measured latency yet, it must stay
-within 4,000 ms for every workload.
+has no recorded task failures. The benchmark's mean latency must stay within
+the same 30-second limit for latency-sensitive work.
 Run `car models benchmark --models <exact-id> --cases basic_exact,basic_extract_color`
 to publish measurements. The running daemon refreshes exact-model text evidence on
-demand, at most once every five seconds. This preference excludes requests
-that prioritize quality or latency explicitly, require tools or vision, or
-need context compaction. The preview reports
+demand, at most once every five seconds. Requests with tools or images follow
+the same order. Requests that prioritize quality or latency explicitly, are
+high stakes, or need context compaction do not. The preview reports
 `paid_fallback_requires_authorization` for routes the zero-cost chain would
 otherwise use after an error. With a configured OpenRouter key, the same
-preference can choose a comparable local or subscription route when quota,
+preference can choose a good enough local or subscription route when quota,
 provider cooldown, or absent price evidence excludes the OpenRouter free route.
 A paid route can still be requested explicitly under the existing spend controls.
 When CAR counts both passes from a retry with reasoning off, the optional
@@ -219,7 +234,7 @@ the `:free` chat counter. Ordinary chat and `classify` use their existing routes
 #### `models.route`
 - The preview uses the daemon's current routing and observed OpenRouter quota. A live inference route can claim a circuit-breaker probe. Automatic free inference reserves quota at dispatch. The CLI labels a preview from its own process when the daemon is unreachable.
 - `car models route --workload background --json "Summarize the report"` previews a background request. The CLI reports the requested class as `workload`. Existing intent and session restrictions still apply.
-- When policy or intent changes the workload used for adaptive scoring, the decision's `reason` names the requested class, effective class and cause. For example, a full-access session marks requests as high stakes, so a background request uses quality scoring. This does not grant permission to spend.
+- When policy or intent changes the workload used for adaptive scoring, the decision's `reason` names the requested class, effective class and cause. For example, an intent with `high_stakes` set makes a background request use quality scoring. This does not grant permission to spend.
 - The response includes `requested_workload` to acknowledge the requested class. Clients must reject a mismatch or a missing acknowledgement for a non-interactive preview. Older daemons can only confirm the default interactive behavior.
 - **Params**: `{ prompt: string, workload?: "interactive" | "batch" | "background", intent?: IntentHint }` (omitting workload selects interactive). `intent` is an
   optional routing hint; notably `exclude_models: string[]` ("any capable

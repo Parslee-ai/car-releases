@@ -146,7 +146,7 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   relay routes. Older devices omit the mark. The mark is
   worked out on every read, so it goes away when a continuing session runs. The
   unfiltered list carries the same `asker_ended: true` on that ledger row. Open collaboration and direct decision asks filed by a local session of your own account whose session has ended, and pending board handoffs whose item is labelled `owner_ended`, carry `asker_ended: true` the same way. Open collaboration asks with active `terms` also expose `expires_at_ms?` and `fallback_to?`; pending board offers older than 24 hours carry `expired: true`. A board ask read from a copy of the board that was 90 seconds old or more, or whose last check failed, carries `stale_reason`; accepting or declining it checks the board first. Each `PendingAsk` is
-  `{ id, kind, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended?, expires_at_ms?, fallback_to?, expired?, stale_reason? }`:
+  `{ id, kind, ask_type?, goal_reminder?, account?, source, org?, from, question, options, collaboration, asked_at_ms, message_id?, everyone?, item?, request_id?, request_kind?, to?, origin?, remote?, asker_ended?, expires_at_ms?, fallback_to?, expired?, stale_reason? }`:
   - `id` is what `host.resolve_approval` takes as `approval_id`. A ledger
     row keeps its own id (`approval-…`); the other kinds use
     `ask:<org>:<collaboration>:<message_id>`, `direct:<org>:<conversation>:<message_id>`,
@@ -158,6 +158,33 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     `request` (a Lattice request to a person: a question, review, handoff or
     message another session or agent sent a person node outside any
     collaboration, as `lattice.requests` lists it).
+  - Decision rows carry `ask_type` from the stored post. Only `question` identifies
+    an ordinary question that can show a reply form. A `goal_reminder` points
+    to a goal vote. For `unknown` or a missing field (older daemons), offer
+    only the conversation link. An unverified adoption still has no reply
+    action. The sender's display name and message text never determine the type.
+  - Open room and direct questions carry `account` for `host.resolve_approval`.
+  - A pending room reminder can include `account` (the account that listed it)
+    and `goal_reminder: { proposal_id, state, blind, actions, reason?, closed_reason?, adopts_at_ms?, adopts_on_accept? }`.
+    Join `proposal_id` to the room's goal view for the proposal text. Offer a
+    vote only for `open`, with both fields present and an explicitly allowed
+    action. Otherwise link to the conversation. A `closed` reminder no longer
+    authorizes a vote. For `unverified` or `unavailable`, CAR could not check
+    the reminder or read the proposal. Never infer a deadline from the message.
+  - Each action has `action` (`accept` or `object`), `allowed`, `seconds_first_goal`,
+    optional `counts` toward the majority and an optional explanation in `reason`.
+    `seconds_first_goal` is true only if this acceptance would supply the
+    missing second for the first goal, even if the person has no majority vote.
+    `adopts_on_accept` predicts immediate adoption from the confirmed history.
+    A missing prediction or count means unknown. `adopts_at_ms` is the confirmed
+    silence deadline in Unix milliseconds, when available. This is the earliest
+    time for adoption by silence. CAR must still confirm that the room is open
+    and caught up, then post the adoption.
+  - Blind reminders link to the goal view and offer no actions or predictions.
+    The goal view withholds objections until the reader votes or the proposal
+    settles. This display rule does not guarantee secrecy. For a reminder vote,
+    pass the row's `account` as `expected_account` and `message_id` as
+    `reminder_message_id` to `collab.goal.consent`.
   - `source` is `collaboration`, `direct`, `agent` (a ledger row raised for no
     collaboration), `board` or `lattice`.
   - A `request` also carries `request_id` (its id in `lattice.requests`),
@@ -591,10 +618,26 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
 - `action` is **required**: the one-line summary every approval surface shows.
   `details` is the structured payload surfaces render underneath it (the macOS
   dashboard as typed fields, the Windows tray and the iMessage/Slack prompts via
-  `car_proto::approval_summary`); for a gate-raised row it is
-  `{ method, params_preview }`, and for a row mirrored from Chat it is exactly
-  `{ source: "chat", session_id, agent_id, tool, target, deadline, params_preview }`,
-  which surfaces render as tool / target / parameters (never `session_id`). An
+  `car_proto::approval_summary`).
+- A gate-raised row includes `{ method, params_preview, params_preview_shortened? }`.
+  The preview is for display only. Approval runs the original request with all
+  its parameters. The daemon aims for 2,000 serialized bytes by shortening long
+  strings in named fields. Only when it shortens those fields does it include
+  `params_preview_shortened`, a list of JSON Pointers into `params_preview`.
+  Each pointer (for example, `/reply/request/body`) names a nonempty string
+  ending in `… (N more characters not shown)`. To keep lists and short fields
+  intact, the preview and its pointers can take up to 16 KiB together. If they
+  still cannot fit, `params_preview` is one marked text excerpt and the daemon
+  omits the pointer list.
+- A row mirrored from Chat for a request other than `meeting_agreements` has
+  `{ source: "chat", session_id, agent_id, tool, target, deadline, params_preview }`.
+  It also carries `working_folder` when the [Chat approval frame](agents.md)
+  supplies it as a string, and can carry `calendar_event_summary` for a calendar
+  update or deletion. That summary describes the current event. Surfaces render
+  the tool, target and parameters (never `session_id`). The Mac approval preview
+  shows the current event alongside the requested update or deletion.
+  A `meeting_agreements` row carries `review_session_id` in
+  place of `session_id` and omits `params_preview`. An
   agent can instead name its payload with `details.kind`, which the macOS host
   renders as typed fields: `message_send` takes `{ text, target: { counterpart?,
   chatName?, id?, service? }, sourceEmail?: { sender?, subject?, receivedAt?,
@@ -611,9 +654,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
   banner titled "<requester> asks <agent>" with those two buttons, which
   answer it through `host.resolve_approval`; `approval.resolved` takes the
   banner down however it was answered. Any other
-  `kind` gets the generic rendering. A
-  row that claims `source: "chat"` while carrying any other key, or lacks
-  `session_id`/`tool`, gets the generic rendering. `action` and every
+  `kind` gets the generic rendering. The macOS Chat preview shows
+  `working_folder` as "Working folder". A row claiming `source: "chat"` can
+  fall back to the generic rendering if it carries an unrecognized top-level
+  `details` key or lacks a text `session_id` or `tool`. `action` and every
   parameter name and value are agent-authored, so surfaces show each without
   its line breaks: collapsed to one line, or kept inside a labelled block of
   its own. On macOS the generic rendering is never JSON: each field is a
@@ -677,7 +721,15 @@ device owner authentication before posting. Cancellation or timeout leaves
 the ask pending. The flag alone provides no evidence. Dashboard, agent and
 legacy answers receive no owner attestation.
 
-- **Params**: `ResolveHostApprovalRequest` — `{ approval_id: string, resolution?: string, text?: string, acknowledge_processing?: boolean, also_release?: string[] }`.
+- **Params**: `ResolveHostApprovalRequest` — `{ approval_id: string, resolution?: string, text?: string, expected_account?: string, confirm_owner_answer?: boolean, acknowledge_processing?: boolean, also_release?: string[] }`.
+  For an open room or direct question, send `expected_account` only when the
+  pending row carried `account`. Echo that exact value. Older daemons may
+  ignore unknown fields, so without the row field the client cannot say the
+  account was checked. Omitting the field keeps the previous behavior.
+  A blank or mismatched account returns JSON-RPC `-32003` with
+  `data.reason: "account_changed"` and `data.approval_id`. This call sent
+  nothing. Other approvals reject the field with `unsupported_account`.
+  Null and non-string values fail request parsing.
   `acknowledge_processing` and `also_release` are read only for a `lattice:`
   ask (below).
   A ledger row takes `resolution`, one of its options; the other pending asks

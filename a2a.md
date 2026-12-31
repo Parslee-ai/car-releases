@@ -356,7 +356,8 @@ Routing it is the receiving-side broker's job, and that does not exist today.
 The reason is worth stating plainly, because the two questions are easy to
 conflate. A peer signature answers *who is calling* — it does not answer *what
 they may do*, and every gate that answers the second question (`CapabilitySet`,
-the authz pipeline, the daemon's admission path) sits on the WebSocket surface,
+the policies a session registers, the daemon's permission gate) sits on the
+WebSocket surface,
 not on this one. Since the listener binds a LAN interface with no flag, treating
 "a peer trusted enough to message this host" as "a peer that may run tools on
 this host" would collapse two very different grants into one. Adding a peer with
@@ -513,7 +514,7 @@ What's *not* yet wired (remaining phase-3 follow-ups):
   carry `metadata.tenant_id`; `MemgineEngine::scoped(tenant)` returns
   a view whose `build_context` and ingest methods are tenant-aware.
   Strict isolation: scoped tenants don't see unscoped content, and
-  vice-versa. Runtime auto-distill stamps the executing tenant. See
+  vice-versa. See
   `docs/persistence.md` for the API surface and known limitations.
 - **WS `state.*` per-call scope** (phase 3-E). `state.get` /
   `state.set` / `state.exists` / `state.keys` / `state.snapshot`

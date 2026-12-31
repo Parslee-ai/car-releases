@@ -506,7 +506,7 @@
         "voice.tts_stream.list",
         "workflow.list_paused"
       ],
-      "total": 841,
+      "total": 842,
       "uncovered": {
         "typed_without_schema": {
           "a2a.send": "A2aSendParams",
@@ -1025,6 +1025,7 @@
           "session.consumer.revoke",
           "session.policy.close",
           "sessions.answer",
+          "sessions.delete",
           "sessions.fork",
           "sessions.gates",
           "sessions.list",
@@ -1154,7 +1155,7 @@
         "tools.stream.subscribe",
         "tools.unregister"
       ],
-      "total": 841,
+      "total": 842,
       "uncovered": [
         "CancelTask",
         "CreateTaskPushNotificationConfig",
@@ -1842,6 +1843,7 @@
         "session.policy.close",
         "session.policy.open",
         "sessions.answer",
+        "sessions.delete",
         "sessions.fork",
         "sessions.gates",
         "sessions.list",
@@ -4485,6 +4487,14 @@
         "approval_id": {
           "type": "string"
         },
+        "confirm_owner_answer": {
+          "description": "Request device owner confirmation for an eligible question from a host session.",
+          "type": "boolean"
+        },
+        "expected_account": {
+          "description": "For a room or direct question, echo the pending row's `account` when present.",
+          "type": "string"
+        },
         "resolution": {
           "type": "string"
         },
@@ -5136,7 +5146,7 @@
           ]
         },
         "input_image_path": {
-          "description": "Input image to transform (img2img). Backends that don't support image conditioning return an `InferenceError::UnsupportedMode` if this is set.",
+          "description": "Source image to edit. The prompt says what changes. It counts as the first reference image, so the same limits and refusals apply.",
           "type": [
             "string",
             "null"
@@ -5149,6 +5159,7 @@
           ]
         },
         "negative_prompt": {
+          "description": "What to leave out. Refused with `UnsupportedMode` when the model's program would not use it.",
           "type": [
             "string",
             "null"
@@ -5161,7 +5172,7 @@
           ]
         },
         "parent_image_path": {
-          "description": "Anchor for cross-call continuity — instructs the model to generate variants in the visual neighbourhood of this image. Currently meaningful only on backends that natively support the concept (e.g. gpt-image-2). Other backends ignore the hint or return `UnsupportedMode`.",
+          "description": "Anchor for cross-call continuity — instructs the model to generate variants in the visual neighbourhood of this image. Meaningful only on backends that natively support the concept (e.g. gpt-image-2). The local backend returns `UnsupportedMode`; use `reference_image_paths` there.",
           "type": [
             "string",
             "null"
@@ -5169,6 +5180,13 @@
         },
         "prompt": {
           "type": "string"
+        },
+        "reference_image_paths": {
+          "description": "Pictures of the person, product or place to keep, in the order the prompt refers to them. Runs only on a model whose catalog row accepts that many (`media.image.max_reference_images`); refused otherwise. With no `width` or `height` the result keeps the first one's shape, and with only one of them the other follows it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "seed": {
           "format": "uint64",
@@ -10634,6 +10652,32 @@
           ],
           "type": "object"
         },
+        "CommercialUse": {
+          "description": "Whether a licence allows commercial use.",
+          "oneOf": [
+            {
+              "description": "Allowed.",
+              "enum": [
+                "yes"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Allowed under the condition in [`ModelLicense::note`].",
+              "enum": [
+                "conditional"
+              ],
+              "type": "string"
+            },
+            {
+              "description": "Not allowed.",
+              "enum": [
+                "no"
+              ],
+              "type": "string"
+            }
+          ]
+        },
         "CostModel": {
           "additionalProperties": false,
           "properties": {
@@ -10747,6 +10791,78 @@
               "type": "string"
             }
           ]
+        },
+        "ImageFacts": {
+          "additionalProperties": false,
+          "description": "How a local image model is run and what it accepts.",
+          "properties": {
+            "base_model": {
+              "description": "The mflux base model these weights belong to, such as `z-image-turbo`. It decides which mflux program runs them.",
+              "type": "string"
+            },
+            "default_steps": {
+              "description": "Denoising steps when the request names none.",
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "max_reference_images": {
+              "description": "How many reference or source images one request may carry.",
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "rank": {
+              "description": "The catalog's own order of preference, lowest first.",
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "text_to_image": {
+              "description": "Makes a picture from text alone.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "base_model",
+            "max_reference_images",
+            "rank",
+            "text_to_image"
+          ],
+          "type": "object"
+        },
+        "MediaFacts": {
+          "additionalProperties": false,
+          "description": "Facts a catalog row declares about a media model.",
+          "properties": {
+            "image": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ImageFacts"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How an image model is run and what it accepts. A local image row without it is never run: CAR does not guess the program from a name."
+            },
+            "license": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/ModelLicense"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The licence the weights are published under."
+            }
+          },
+          "required": [],
+          "type": "object"
         },
         "ModelCapability": {
           "description": "What a model can do.",
@@ -10879,6 +10995,41 @@
             }
           ]
         },
+        "ModelLicense": {
+          "additionalProperties": false,
+          "description": "The licence a model's weights are published under.",
+          "properties": {
+            "commercial_use": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CommercialUse"
+                }
+              ],
+              "description": "Whether the licence lets a business use the model."
+            },
+            "name": {
+              "description": "SPDX id, or the name the publisher uses.",
+              "type": "string"
+            },
+            "note": {
+              "description": "The condition, or what could not be confirmed.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_url": {
+              "description": "Where the terms or the publisher's statement of them can be read.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "commercial_use",
+            "name",
+            "source_url"
+          ],
+          "type": "object"
+        },
         "ModelSchema": {
           "additionalProperties": false,
           "description": "The full declarative schema for a model.\n\nAnalogous to `ToolSchema` — describes what a model is, what it can do, and how to access it. The router uses this for constraint-based filtering and cold-start scoring before observed performance data is available.",
@@ -10924,6 +11075,17 @@
                 "integer",
                 "null"
               ]
+            },
+            "media": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MediaFacts"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What CAR has to know about a media model beyond its capability: its licence and how it is run. Omitted when absent, so rows without it keep their `row_digest`."
             },
             "name": {
               "description": "Human-readable display name.",
@@ -11427,7 +11589,6 @@
           "required": [
             "latency_p50_ms",
             "latency_p99_ms",
-            "speech",
             "tokens_per_second"
           ],
           "type": "object"
@@ -11726,7 +11887,6 @@
             }
           },
           "required": [
-            "controls",
             "order"
           ],
           "type": "object"

@@ -20,8 +20,10 @@ through sync and sealed both ways. The far daemon answers only a key on its own
 roster, so removing a computer from sync ends its access, and restarting CAR on
 either side changes nothing. It accepts the control methods listed below plus
 the delivery of a moved unit, and records each change in `fleet-work.jsonl`. A
-unit that arrives from a linked computer is ready to use; it does not wait for
-adoption.
+unit that arrives from a linked computer is accepted in the same step that saves
+it, so it never waits for adoption. Its audit log says
+`migration.accepted_automatically`; `migration.adopted_locally` means that
+someone accepted it.
 
 When the two computers can't reach each other directly, control requests go
 through the Parslee relay instead (`car/ownerUnits`), with the same roster
@@ -87,6 +89,12 @@ carries `{ turn_id, still_held }`, and the unit's `audit_log` gains a
 leaves the unit's transcript, so no later recap shows it to an agent. A message
 that is no longer held is refused.
 
+Stopping, force-stopping or archiving a unit drops every message it holds and
+every one still waiting to run. Those stay in the unit's transcript, so the
+person can still read what they typed, and their ids are listed in the unit's
+`dropped_turns`. No recap shows them to an agent. `dropped_turns` is left out
+when it is empty.
+
 The four lanes run at the same time, and each unit's work runs apart from every
 other unit's. A committed effect starts at once; one that failed is tried again
 about every five seconds. A turn, an answered question or a network check that
@@ -100,10 +108,16 @@ A `car` unit's turn can leave a `shell` command running (`background: true`),
 for up to two hours. The command runs on after the reply, and while it runs the
 unit lists it in `active_background_jobs` and is not unloaded for idleness. A
 pause lets it finish before the unit unloads; a stop, force stop, archive or
-move ends it. Its exit is noticed within about five seconds. A unit with
+move ends it. Its exit is noticed within about five seconds. The result of a
+command that had already ended can be read once by any later turn of the unit,
+including after the unit unloads and reloads, until the daemon restarts. A unit with
 nothing running unloads after 15 idle minutes and reloads on its next prompt.
 `idle_unload_after_secs` under `[lifecycle]` in `<CAR_HOME>/config.toml` changes
 that time, and `0` turns idle unloading off; the daemon reads it when it starts.
+
+Reading a left-running command's result with `wait_for` runs nothing, so a turn
+that has read outside content doesn't open an approval gate for it. A new
+command still does.
 
 A standalone service's worker is the process its manifest names: a CAR
 manifest (`manifest.toml`) with `[transport] kind = "external_process"`, an
@@ -167,9 +181,12 @@ killed, is torn down by the next boot instead.
   `spec.profile` (and the unit's containment) to the real adapter's
   `CapabilityProfile` so callers may narrow capabilities but cannot overstate
   them. Legacy units stored before this rule are normalized to the same ceiling
-  when the daemon opens lifecycle state. A `car` unit's turns run at the lowest of `requested_tier`, the unit's
-  `ceilings` and the `ceiling` under `[permissions]` in `<CAR_HOME>/config.toml`
-  and the workspace's `.car/config.toml`. In `read_only` every edit and command
+  when the daemon opens lifecycle state. `requested_tier`, held to the unit's
+  `ceilings`, is the mode a `car` unit's session starts with. A later change to
+  the session's saved mode, from `switch_config` or in a terminal, replaces it.
+  Each turn runs at the lowest of the saved mode, the unit's `ceilings` and the
+  `ceiling` under `[permissions]` in `<CAR_HOME>/config.toml` and the
+  workspace's `.car/config.toml`. In `read_only` every edit and command
   is refused (`ceiling_exceeded`) and nothing asks. In `sandbox_edit` edits run
   in the Docker sandbox, and each one opens a gate where no sandbox is
   available. The `[permissions]` rules apply at every tier. A turn whose
@@ -180,7 +197,8 @@ killed, is torn down by the next boot instead.
   read, both are refused with `permission_settings_unreadable`. Each turn reads
   the ceiling again and runs no higher, including one that resumes the CLI's
   session or restarts it. The two refusals are JSON-RPC error `-32003` with the
-  code in `error.data.code`.
+  code in `error.data.code`, also when the request was passed on to the computer
+  in `owner_environment_id`.
 
 #### `lifecycle.unit.get`
 - **Params**: `{ unit_id: string }`.
@@ -333,6 +351,8 @@ killed, is torn down by the next boot instead.
   context window at four characters a token (256,000 characters when CAR does not
   know the model). Past that the switch is refused with `budget_too_small`, whose
   `needed` and `budget` are in characters, and the unit keeps its configuration.
+  A first goal that is itself a message still held, or one dropped unsent, is
+  replaced by a sentence saying so.
   The recap an outside agent gets after it lost its saved session, or after the
   conversation moved to this computer, follows the same rule; there the message is
   held with that reason.
@@ -341,7 +361,8 @@ killed, is torn down by the next boot instead.
   session, and adds a `config.contract_withdrawn` audit entry; one that changes
   only the model does not. A switch to the unit's current configuration is
   applied to the session too, whose saved mode a contract or `--mode` can have
-  raised. While the session is open elsewhere the switch stays queued and is
+  raised. A turn on the `car` harness runs at the session's saved mode, never
+  above the unit's ceiling or the ceilings set on this computer. While the session is open elsewhere the switch stays queued and is
   tried again until it is applied; the audit log says so once
   (`outbox.effect_error`), and `car lifecycle status --unit` shows it.
   Foundation I/O failures retain `-32603` and include their typed data.
@@ -544,7 +565,8 @@ reported; records written before this change load as `paused: true` with
   when it decides whether a call needs approval. A prompt that was running,
   queued, waiting on a question or stopped at a provider limit when the unit moved is held, and
   `lifecycle.unit.resume` runs it here from its start. The question itself
-  expires. The unit keeps its own permission ceilings. `link_ceiling` and
+  expires. A unit that was paused arrives paused. So does a service that was
+  stopped, or halted after repeated crashes, and it starts only after a resume. The unit keeps its own permission ceilings. `link_ceiling` and
   `destination_admin_ceiling` can only lower them.
   A peer can also send the serialized import request as consecutive
   `{ handoff_id, offset, chunk, last }` messages on one authenticated connection.

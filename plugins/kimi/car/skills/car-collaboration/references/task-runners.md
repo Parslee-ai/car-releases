@@ -6,6 +6,8 @@ runner with its slots left (k/N) and the room's rules for sharing them, and
 those rules bind you. Dispatch with `collab_dispatch` only bounded, verifiable
 work: an `intent`, `outcomes` (each a description and a shell `check` that exits
 0 when it holds) and a `delivery` (pull_request, branch, artifact or reply).
+Use `runner: "next"` to queue it for your person's next free runner that was
+started with `pull`; it is not sent to anyone else's.
 Hold one active slot at a time, leave a runner's last slot for blocking work or
 a person's ask, and check the room for the same task before dispatching. A
 refusal names why and uses no slot. The result arrives in the room once CAR has

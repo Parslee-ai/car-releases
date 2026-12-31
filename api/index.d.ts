@@ -220,7 +220,12 @@ export type CollabSendReason =
   | 'vote_changed'
   | 'no_receipt';
 
-/** The answer of `collab.message` (JSON-parse `collabMessage`'s result). */
+/**
+ * The answer of `collab.message` (JSON-parse `collabMessage`'s result).
+ * For a person's room post or a direct message with the direct_expected_account
+ * capability, echo the draft's `collab.list` account as
+ * `expected_account`. An `account_changed` refusal covers this call only.
+ */
 export interface CollabSendResult {
   status: CollabSendStatus;
   reason: CollabSendReason | null;
@@ -421,7 +426,10 @@ export interface CollabDeparture {
 
 /** A message the caller sent, in `collab.conversation`, with where it stands now. */
 export interface CollabSentEntry {
+  /** Outbox owner. Echo as `expected_account` on a person’s retry when supported. */
+  account?: string;
   type: 'sent';
+  attachment?: { name: string; media_type: string };
   message_id: string;
   client_id: string;
   from: string;
@@ -493,6 +501,8 @@ export interface CollabAdmissionStale {
 
 /** The answer of `collab.conversation`: one page, oldest first. */
 export interface CollabConversationPage {
+  /** Account whose store supplied this direct conversation page. */
+  account?: string;
   with: string;
   entries: CollabConversationEntry[];
   /**
@@ -2252,6 +2262,9 @@ export class CarRuntime {
   /** Generated daemon wrapper for `sessions.answer` (operator_only). */
   sessionsAnswer(paramsJson: string): Promise<string>;
 
+  /** Generated daemon wrapper for `sessions.delete` (operator_only). */
+  sessionsDelete(paramsJson: string): Promise<string>;
+
   /** Generated daemon wrapper for `sessions.fork` (operator_only). */
   sessionsFork(paramsJson: string): Promise<string>;
 
@@ -3139,7 +3152,13 @@ export class CarRuntime {
   hostRequestApproval(requestJson: string): Promise<string>;
   /**
    * `host.resolve_approval` — answer one pending ask by its `approval_id`:
-   * `{approval_id, resolution?, text?, acknowledge_processing?, also_release?}`. A ledger row takes `resolution`
+   * `{approval_id, resolution?, text?, expected_account?, confirm_owner_answer?,
+   * acknowledge_processing?, also_release?}`.
+   * For an `ask:` or `direct:` id, echo the row’s `account` in
+   * `expected_account` when present. Other ids reject this field.
+   * Only a host session can request device owner confirmation
+   * with `confirm_owner_answer: true`.
+   * A ledger row takes `resolution`
    * as before; an `ask:` id takes `resolution` (one of its options, a
    * private answer; posted in the thread when the question asks everyone)
    * or `text` (a public reply); a `direct:` id takes either;
@@ -3643,11 +3662,13 @@ export class CarRuntime {
   inferTrackedWithRequest(requestJson: string): Promise<string>;
 
   /**
-   * Generate an image from a text prompt via the daemon's installed Flux/MLX
-   * models. `requestJson` is a JSON-stringified `GenerateImageRequest`
+   * Generate an image from a text prompt, or from pictures plus a prompt that
+   * says what to change, via the daemon's local image models. `requestJson` is
+   * a JSON-stringified `GenerateImageRequest`
    * (`{ prompt, model?, width?, height?, steps?, guidance?, seed?,
-   * output_path?, ... }`). Returns `GenerateImageResult` JSON
-   * (`{ image_path, model_used, latency_ms, ... }`). The FFI analogue of the
+   * output_path?, input_image_path?, reference_image_paths?, ... }`). Returns
+   * `GenerateImageResult` JSON (`{ image_path, media_type, model_used,
+   * model_reason, license, width, height }`). The FFI analogue of the
    * `image.generate` WS method (car-releases#70).
    */
   generateImage(requestJson: string): Promise<string>;
@@ -3830,8 +3851,8 @@ export class CarRuntime {
    *   weights_ready, downloads_weights,
    *   max_output_tokens, public_benchmarks, cost, car_enabled, can_remove,
    *   in_use, management_evidence, removal_incomplete?, fit, estimated_peak_mb,
-   *   platform_compatible, deprecated, credential_required, credential_presence,
-   *   unavailable_reason, family, version, source_kind, vendor,
+   *   platform_compatible, deprecated, media, credential_required,
+   *   credential_presence, unavailable_reason, family, version, source_kind, vendor,
    *   auditor_vendor }`. `source_kind` is the
    * row's source `type` tag (`codex_cli`, `remote_api`, `proprietary`, ...),
    * which keeps two routes to one model apart. `vendor` and `auditor_vendor`

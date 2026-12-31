@@ -3,11 +3,11 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.84.0 (2026-12-30). Every subcommand the installed binary reports is
+> 0.85.0 (2026-12-31). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
-> 115 top-level commands, 381 nested subcommands
+> 115 top-level commands, 383 nested subcommands
 > (one level deep) — counted from the live binary at generation time, not
 > typed by hand.
 
@@ -282,7 +282,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car harness`](#car-harness) | Per-harness preferences: what CAR may do inside each coding assistant. Reads come from this machine's config; `set` goes through the daemon so your other machines converge on the same values over sync |
 | [`car machine`](#car-machine) | What coding sessions left on this machine: Docker containers, volumes, images, build cache and builders, the Docker VM's host memory, and orphaned processes, each attributed to the session that made it or marked unattributed. Needs a running daemon (`car doctor` shows a summary without one) |
 | [`car mp`](#car-mp) | Multiplayer development: a work item moves Build → Improve → Polish through different developers before it merges, each stage a coder session on its owner's machine with the engine they choose. Needs a running daemon and a shared git remote |
-| [`car sessions`](#car-sessions) | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec |
+| [`car sessions`](#car-sessions) | Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context, compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to one; `relaunch` starts a dead session again from its saved launch spec. `delete` removes a saved CAR session or chat |
 | [`car work`](#car-work) | The history of one piece of work across sessions, assistants and heal attempts: `show <ref>` prints its card (wall clock, agent execution, time waiting on you, agents, machines, timeline, verified), `list` the work sessions were linked to recently. Reads transcripts into the work-pattern store and the forge with gh or az; writes only the store |
 | [`car report`](#car-report) | The daily operating report: `day` prints one day's coverage, agent execution, concurrency, human attention, verified and blocked work, overnight progress and cost per landed change, then what deserves attention today with its evidence, and scores yesterday's recommendations. Reads transcripts into the work-pattern store and the board through the running daemon; writes the store and today's recommendations, nothing else |
 | [`car claude`](#car-claude) | Start Claude Code as a CAR-supervised collaboration session. Enrolls a per-session agent bound to the work context `car auth resolve` names for this directory, hands its identity to the CAR plugin's collaboration tools, runs `claude` in this terminal, and removes the agent when it exits. Arguments after `--` go to `claude`. Needs a running daemon. Launch options and the reset point come from sessions.toml (`car sessions settings --explain`); with none set, the `claude` command line is unchanged |
@@ -519,6 +519,7 @@ Options:
       --workspace <WORKSPACE>      A folder it works in; leave it out for a runner that delivers
       only artifacts and replies
       --capability <CAPABILITIES>
+      --pull                       Also take tasks you queue in the room with dispatch --runner next
       --name <NAME>
       --client-id <CLIENT_ID>      Send the same id again when you didn't see the answer; it never
       starts a second one
@@ -538,12 +539,14 @@ Arguments:
   <COLLABORATION>
 
 Options:
-      --runner <RUNNER>        Runner id or auto to compare local subscription runners in this room
+      --runner <RUNNER>        Runner id, auto to compare local subscription runners in this room,
+      or next to queue it for your next free runner
       --model <MODEL>          Require this exact runner model
       --client-id <CLIENT_ID>  Stable UUID for this task, including retries
       --intent <INTENT>
       --outcome <OUTCOMES>     DESCRIPTION=SHELL CHECK, repeatable
       --delivery <DELIVERY>
+      --needs <NEEDS>          With --runner next: a capability the runner must declare, repeatable
       --priority <PRIORITY>    [possible values: normal, blocking]
       --org <ORG>
   -h, --help                   Print help
@@ -2056,7 +2059,8 @@ Commands:
   permission approvals and rejections in approvals.jsonl, the host approvals with their resolvers,
   the answers given in saved sessions, each managed agent's own record, and the policy denials. Run
   content is redacted. States the earliest record it holds and each journal's hash chain status.
-  Works with the daemon down
+  Answers given in a chat or session that was deleted since are not in it. Works with the daemon
+  down
   verify  Verify the tamper-evident hash chain of an exported audit file and its companion manifest
   help    Print this message or the help of the given subcommand(s)
 
@@ -2071,8 +2075,8 @@ Export what each agent did and what was approved, by whom and when, as JSON, JSO
 export hash chain and companion manifest. Joins the per-client event journals, the permission
 approvals and rejections in approvals.jsonl, the host approvals with their resolvers, the answers
 given in saved sessions, each managed agent's own record, and the policy denials. Run content is
-redacted. States the earliest record it holds and each journal's hash chain status. Works with the
-daemon down
+redacted. States the earliest record it holds and each journal's hash chain status. Answers given in
+a chat or session that was deleted since are not in it. Works with the daemon down
 
 Usage: car audit export [OPTIONS]
 
@@ -3079,8 +3083,8 @@ Arguments:
 
 Options:
       --with-runtime     For an image or video model, also install the pinned engine CAR runs it
-      with (CarHost's Set up button does the same). `car video` refuses an engine that is not the
-      version CAR expects
+      with (CarHost's Set up button does the same). `car image` and `car video` refuse an engine
+      that is not the version CAR expects
       --cancel           Stop a pull of this model that is already running (one started from another
       terminal or from CarHost). Files already downloaded stay in the Hugging Face cache, so a later
       pull resumes
@@ -3947,11 +3951,14 @@ Options:
 Open a coding conversation in your repository. Ask questions, plan a change, or describe work to
 implement; review the checks and edits, then keep iterating in the same conversation.
 
-Coding runs in an isolated git worktree. Apply reviewed edits to your checkout, or choose --delivery
-branch to publish a branch. Explicit intent or execution options other than --engine and --model
-select the single-task workflow, with its one-screen summary and approval menu; --yes defaults to
-branch delivery. The single-task workflow cannot answer a task's mid-run questions; the conversation
-can.
+Check the conversation title before requesting changes. An editable conversation edits your current
+checkout directly. To review a separate task first, use /build. CAR runs it in an isolated git
+worktree and asks before applying changes to your checkout.
+
+Task text or execution options other than --engine and --model select the single-task workflow with
+an approval menu. Apply reviewed edits to your checkout or use --delivery branch to publish a
+branch. With --yes, delivery defaults to a branch. Use a conversation to answer questions while a
+task runs.
 
 Usage: car code [OPTIONS] [INTENT]...
 
@@ -4539,9 +4546,10 @@ Options:
           the repository and private temporary folders. What they print goes to the model you are
           using. They cannot reach the internet or services on this Mac, even in a trusted
           repository, so a test that starts its own server fails. Web, browser, mail, message, app
-          and connector tools are turned off, and helpers get file tools only. If this Mac cannot
-          confine the folder, the run stops before it starts. A session that used it can only be
-          resumed with it
+          and connector tools are turned off. Picture, speech, video and film tools use only models
+          already on this Mac, and run without asking. Helpers get the file and media tools only. If
+          this Mac cannot confine the folder, the run stops before it starts. A session that used it
+          can only be resumed with it
 
   -y, --full-access
           Allow file writes and shell on the local host without asking, until the run has read
@@ -6321,12 +6329,13 @@ Options:
 ```text
 Show which organization a session started in this directory would use, and why — or why none can be.
 
-Sources apply in order: an explicit choice, the repository, your default org, then personal work.
-The repository is its `.car/config.toml` `[organization] id = "<org>"`, or `[organization] personal
-= true` for your own repository, or else the CAR org its `origin` owner is mapped to in `<state
-root>/code-hosts.toml` (`[organizations] "github.com/acme" = "org_acme"`). A personal declaration is
-refused, with the origin owner it judged, unless the repository has no `origin` or its owner is the
-account `gh` is signed in as on that host and no mapping names it.
+Sources apply in order: an explicit choice, the repository, the org your other repositories of the
+same `origin` owner name (when they agree and you are signed in to it), your default org, then
+personal work. The repository is its `.car/config.toml` `[organization] id = "<org>"`, or
+`[organization] personal = true` for your own repository, or else the CAR org its `origin` owner is
+mapped to in `<state root>/code-hosts.toml` (`[organizations] "github.com/acme" = "org_acme"`). A
+personal declaration is refused, with the origin owner it judged, unless the repository has no
+`origin` or its owner is the account `gh` is signed in as on that host and no mapping names it.
 
 Usage: car auth resolve [OPTIONS]
 
@@ -9152,6 +9161,8 @@ Commands:
   logs                        Print the recent output of a session on any of your devices
   withdraw                    Stop taking coding subtasks from peers. Keeps the repository list for
   next time, and leaves builds and tests from your devices as they are
+  chat                        Spend agent quota on one fresh native turn on an enrolled coding
+  worker. Print the answer and unapplied patch as JSON.
   run                         Run one coding goal across the fleet: decompose it, place the
   independent subtasks on the instances that have this repository, and gate the reassembly **here**
   help                        Print this message or the help of the given subcommand(s)
@@ -9791,6 +9802,24 @@ Options:
   -h, --help        Print help
 ```
 
+#### car fleet chat
+
+```text
+Spend agent quota on one fresh native turn on an enrolled coding worker. Print the answer and
+unapplied patch as JSON.
+
+Usage: car fleet chat [OPTIONS] --device <DEVICE> --adapter <ADAPTER> <PROMPT>
+
+Arguments:
+  <PROMPT>
+
+Options:
+      --device <DEVICE>
+      --adapter <ADAPTER>  [possible values: claude-code, codex]
+      --repo <REPO>
+  -h, --help               Print help
+```
+
 #### car fleet run
 
 ```text
@@ -10174,7 +10203,8 @@ Options:
 ```text
 Claude Code and Codex sessions on this machine: `status` lists their age, idle time, context,
 compactions and spend; `settings` shows the sessions.toml limits and launch options that apply to
-one; `relaunch` starts a dead session again from its saved launch spec
+one; `relaunch` starts a dead session again from its saved launch spec. `delete` removes a saved CAR
+session or chat
 
 Usage: car sessions <COMMAND>
 
@@ -10203,6 +10233,12 @@ Commands:
   does on any exit. Only your own CAR may do this, and only while the launcher is still the process
   CAR recorded when the session started. Exits 0 once the session has ended, 3 when it was asked to
   end but is still closing
+  delete    Delete saved CAR sessions and chats, by session id or chat id: what was said, the files
+  CAR stored for it, its subagents, its hidden Git snapshots and the copy CAR syncs. Not for Claude
+  Code or Codex sessions. There is no undo. A session another CAR program has open is refused,
+  naming the program. Your own files, forks and separate checkouts are kept, and anything left is
+  named. Usage data CAR recorded can include what was said and stays: see `car telemetry delete`.
+  Needs CAR running. Exits 1 when one of them was not deleted
   tick      Evaluate session freshness rules (warn, hand off, retire) for supervised/background
   sessions under the per-session flock guard, `(pid, start_time)` birth binding, `holds_command`
   gate and inbox fence. Explicitly refuses interactive terminal sessions that lack a vendor input
@@ -10351,6 +10387,26 @@ Arguments:
 Options:
       --in-org <ORG>  The organization the session works for, when you have more than one
   -h, --help          Print help
+```
+
+#### car sessions delete
+
+```text
+Delete saved CAR sessions and chats, by session id or chat id: what was said, the files CAR stored
+for it, its subagents, its hidden Git snapshots and the copy CAR syncs. Not for Claude Code or Codex
+sessions. There is no undo. A session another CAR program has open is refused, naming the program.
+Your own files, forks and separate checkouts are kept, and anything left is named. Usage data CAR
+recorded can include what was said and stays: see `car telemetry delete`. Needs CAR running. Exits 1
+when one of them was not deleted
+
+Usage: car sessions delete [OPTIONS] <SESSIONS>...
+
+Arguments:
+  <SESSIONS>...  Session ids (`ses_...`) or chat ids (`chat-...`)
+
+Options:
+      --json  One JSON document, with what happened to each
+  -h, --help  Print help
 ```
 
 #### car sessions tick

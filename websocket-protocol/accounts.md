@@ -7,7 +7,7 @@
 #### `accounts.list`
 - **Params**: `{}`
 - **Returns**: `{ accounts: Account[] }`
-- OS-native account discovery. On macOS discovery runs a Swift script; if it does not finish within 60 s it is killed and the call returns a `backend` error.
+- OS-native account discovery. On macOS discovery runs a Swift script; if it does not finish within 60 s it is killed and the call returns a `backend` error. A macOS calendar account may carry `calendar_names`: up to three of its own calendar titles (each cut to 60 characters, read from that account's calendars, never matched by title), so CarHost can tell two same-titled accounts apart. The field is omitted when there are none. These are private to the person choosing: the daemon's `Debug` output shows only a count, and they are not part of `mail.accounts` or any assistant tool result. Only the host session (CarHost, identified by the host token) receives `calendar_names`; an agent-bound session, a CLI or SDK client (`car accounts list` and the Node and Python `accounts_list` return the listing without them), a relay and any session the daemon cannot identify as the host get the same listing with them removed.
 
 #### `accounts.open`
 - **Params**: `{ account_id?: string }`
