@@ -485,7 +485,9 @@ daemon appends. Shape: `{ run_id, agent_id, record, cursor, status }`.
   Objects, flags, empty values, and fields named `session` or `signature`
   are kept. The redactor does not sweep the keychain: a stored key the
   daemon has not resolved since its last start, and that has no credential
-  shape, is not recognized.
+  shape, is not recognized. A live frame hides every value the daemon knew
+  when its event was recorded, including one stored while the run was being
+  watched.
 - **Write-side scrub.** The prompt, parameters and output of every action turn
   (`runs.record_turns` and the daemon's own proposal recorder) are redacted of
   known secrets before truncation and before they are stored, with the same

@@ -184,9 +184,10 @@ killed, is torn down by the next boot instead.
   when the daemon opens lifecycle state. `requested_tier`, held to the unit's
   `ceilings`, is the mode a `car` unit's session starts with. A later change to
   the session's saved mode, from `switch_config` or in a terminal, replaces it.
-  Each turn runs at the lowest of the saved mode, the unit's `ceilings` and the
-  `ceiling` under `[permissions]` in `<CAR_HOME>/config.toml` and the
-  workspace's `.car/config.toml`. In `read_only` every edit and command
+  Each turn runs at the lowest of the saved mode, the saved session ceilings
+  when present, the unit's `ceilings` and the `ceiling` under `[permissions]` in
+  `<CAR_HOME>/config.toml` and the workspace's `.car/config.toml`. In `read_only`
+  every edit and command
   is refused (`ceiling_exceeded`) and nothing asks. In `sandbox_edit` edits run
   in the Docker sandbox, and each one opens a gate where no sandbox is
   available. The `[permissions]` rules apply at every tier. A turn whose
@@ -195,10 +196,10 @@ killed, is torn down by the next boot instead.
   same `ceiling`. Creating one above it is refused with `ceiling_exceeded`, and
   nothing is saved; so is a `switch_config` to one. If the settings cannot be
   read, both are refused with `permission_settings_unreadable`. Each turn reads
-  the ceiling again and runs no higher, including one that resumes the CLI's
-  session or restarts it. The two refusals are JSON-RPC error `-32003` with the
-  code in `error.data.code`, also when the request was passed on to the computer
-  in `owner_environment_id`.
+  the ceiling again and also respects any ceilings saved with the session,
+  including when it resumes or restarts the CLI's session. The two refusals
+  are JSON-RPC error `-32003` with the code in `error.data.code`, also when
+  the request was passed on to the computer in `owner_environment_id`.
 
 #### `lifecycle.unit.get`
 - **Params**: `{ unit_id: string }`.
@@ -209,7 +210,9 @@ killed, is torn down by the next boot instead.
   CAR doesn't know, and `why` says so: Codex, Gemini and `acp:*` agents don't
   tell CAR what a turn costs, and CAR can't see what a standalone service
   spends. It is never `0` for those. `turns_at_unknown_cost` counts the turns
-  the figure leaves out, so with any the figure is a lower bound. The limit is set with
+  the figure leaves out, so with any the figure is a lower bound. After a switch
+  to CAR, the unit still shows its Claude Code spending and any saved limit.
+  `can_have_a_limit` is false because CAR's own turns are free. The limit is set with
   [`spend.set_limit`](spend.md#spend) or `car lifecycle limit`.
   Every `ManagedUnit` (here and in `lifecycle.unit.list`) carries
   `containment_status`: `clean`, `cleanup_unconfirmed` (CAR killed every
@@ -344,7 +347,18 @@ killed, is torn down by the next boot instead.
   strong bookmark and reject switches while a gate is open. A Foundation refusal returns JSON-RPC error `-32003` with the serialized
   `FoundationError` in `error.data`. For example, a `switch_config` above a
   read-only ceiling returns `{"code":"ceiling_exceeded","requested":"full_access","ceiling":"read_only"}`
-  when the caller requests full access. The unit keeps its original tier.
+  when the caller requests full access. The daemon checks the current
+  session's saved ceilings before accepting a switch. A refusal leaves the
+  unit and session unchanged. A later ceiling change does not invalidate an
+  accepted command's receipt on retry.
+  A fresh session inherits any lower ceiling saved on its predecessor. CAR
+  enforces it as soon as it accepts the switch, including before the first
+  save of the new session and after a restart.
+  The switch uses the limit it reads at admission. Lowering the old session's
+  limit after that read applies to the old session only.
+  Older queued switches without a target session ID still load and apply
+  under their original rules unless a later switch has already assigned a
+  replacement with its own inherited limit.
   When a switch starts a fresh session, the new agent gets a recap of up to
   16,000 characters. The first goal, the last message and its reply are always
   whole, so a longer exchange gets a longer recap, up to half the target model's
@@ -361,8 +375,9 @@ killed, is torn down by the next boot instead.
   session, and adds a `config.contract_withdrawn` audit entry; one that changes
   only the model does not. A switch to the unit's current configuration is
   applied to the session too, whose saved mode a contract or `--mode` can have
-  raised. A turn on the `car` harness runs at the session's saved mode, never
-  above the unit's ceiling or the ceilings set on this computer. While the session is open elsewhere the switch stays queued and is
+  raised. A managed turn may run below the session's saved mode to respect
+  a lower ceiling. The turn does not change the saved mode. While the session
+  is open elsewhere the switch stays queued and is
   tried again until it is applied; the audit log says so once
   (`outbox.effect_error`), and `car lifecycle status --unit` shows it.
   Foundation I/O failures retain `-32603` and include their typed data.
@@ -568,6 +583,9 @@ reported; records written before this change load as `paused: true` with
   expires. A unit that was paused arrives paused. So does a service that was
   stopped, or halted after repeated crashes, and it starts only after a resume. The unit keeps its own permission ceilings. `link_ceiling` and
   `destination_admin_ceiling` can only lower them.
+  If a switch assigned a fresh session before the move, its inherited lower
+  ceiling travels with the unit. Moving it to an older version of CAR that
+  ignores the field can lose that lower session limit.
   A peer can also send the serialized import request as consecutive
   `{ handoff_id, offset, chunk, last }` messages on one authenticated connection.
   Each `chunk` is base64 for up to 512 KiB. Start at byte offset zero, then

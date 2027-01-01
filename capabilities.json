@@ -1458,7 +1458,7 @@
     },
     {
       "path": "daemon",
-      "description": "Start the daemon server (delegates to car-server binary)"
+      "description": "Start CAR's background service. On a Mac with the CAR app installed, this opens the app if CAR isn't running, waits until CAR is ready, then exits. Without the app, or with `--port`, `CAR_HOME` or a `CAR_DAEMON_URL` of your own, it runs `car-server` here until you stop it"
     },
     {
       "path": "delegate-hook",
@@ -1698,7 +1698,7 @@
     },
     {
       "path": "fleet update",
-      "description": "Ask CarHost here and on enrolled own devices. Installation requires local consent"
+      "description": "Ask the CAR app here and on your other computers to update. Each install is finished in the CAR window on that computer. Exit status 0 means every app answered, not that an update is installed"
     },
     {
       "path": "fleet verify",
@@ -2378,7 +2378,7 @@
     },
     {
       "path": "models upgrade",
-      "description": "Upgrade installed models to curated newer replacements when CAR can do so"
+      "description": "Upgrade installed models to curated newer replacements when CAR can do so. Every upgrade is tried; the command then exits 1 if a download or a requested removal failed"
     },
     {
       "path": "models upgrades",
@@ -2806,7 +2806,7 @@
     },
     {
       "path": "sessions patterns",
-      "description": "When this machine's Claude Code and Codex sessions were working, and what landed. Reads every transcript changed in the window into work-patterns/store.json in the CAR state root (which keeps a session after the host prunes its transcript), counts each repository's commits on the first-parent history of its origin default branch authored by its user.email, the Azure CLI account or the GitHub no-reply address of the account gh is signed in as, then reports covered hours, agent-hours, parallelism, hour-of-day coverage and landed changes per covered hour, by scope. A fork is its own repository and scope. Git fetches nothing; unless --share or --team, the one request sent is `gh api user`, when gh is signed in"
+      "description": "When this machine's Claude Code and Codex sessions were working, and what landed. Reads every transcript changed in the window into work-patterns/store.json in the CAR state root (which keeps a session after the host prunes its transcript), counts each repository's commits on the first-parent history of its origin default branch authored by its user.email, the Azure CLI account or the GitHub no-reply address of the account gh is signed in as, then reports covered hours, agent-hours, parallelism, hour-of-day coverage and landed changes per covered hour, by scope. A fork is its own repository and scope. Git fetches nothing; collection runs `gh api user` when signed in. The public index preview skips collection and reads the saved store only"
     },
     {
       "path": "sessions relaunch",
@@ -3034,7 +3034,7 @@
     },
     {
       "path": "update",
-      "description": "Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may require a password. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be updated"
+      "description": "Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may require a password. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be updated. When `car` came with the CAR app, exit status 0 means the app was asked and answered, not that an update is installed: finish it in the CAR window"
     },
     {
       "path": "verify",
@@ -3102,7 +3102,7 @@
     },
     {
       "path": "worktree status",
-      "description": "Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is gone, since when), and this repo's other worktrees"
+      "description": "Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is gone, UNKNOWN when a damaged lease cannot say, since when), and this repo's other worktrees"
     }
   ],
   "model_tools": {
@@ -3545,7 +3545,7 @@
       },
       {
         "name": "memory_query",
-        "description": "Query CAR graph memory using spreading activation. Returns top-k nodes with activation scores: a direct match scores how well it matches the query (0-1), by words or, when the memory has an embedder, by meaning (the higher of the two), and a node that matches no query term, reached through graph edges, scores lower than the match it came from. Each row's path says which served the query: \"semantic\" or \"words\". Optional tenant_id returns only that tenant's facts; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
+        "description": "Query CAR graph memory using spreading activation. Each result includes the fact id for memory_delete, or null for a node without a fact id. Returns top-k nodes with activation scores: a direct match scores how well it matches the query (0-1), by words or, when the memory has an embedder, by meaning (the higher of the two), and a node that matches no query term, reached through graph edges, scores lower than the match it came from. Each row's path says which served the query: \"semantic\" or \"words\". Optional tenant_id returns only that tenant's facts; on the daemon endpoint only a tenant credential binds it, and a stated tenant_id without one is refused."
       },
       {
         "name": "memory_save_knowledge",

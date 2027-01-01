@@ -17,7 +17,7 @@ On a desktop the store is encrypted at rest by the OS, and keys never appear in 
 car keys set openai                  # prompts on stdin if the value is omitted
 echo sk-... | car keys set openai    # or via stdin
 car keys list                        # names and sources, never values
-car keys remove openai
+car keys remove openai               # exits 1 and lists the saved names if it isn't stored
 ```
 
 `car keys list` shows the source that wins for each key: `env` for a process environment variable, `store` for the secret store.

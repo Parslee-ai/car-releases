@@ -1,7 +1,7 @@
 {% raw %}
 # The CAR assistant (`car do`)
 
-> Describes CAR **0.85.0**. Check yours with `car --version`; if it
+> Describes CAR **0.86.0**. Check yours with `car --version`; if it
 > differs, prefer `car help <command>` on your own binary over this page.
 
 CAR ships with a general-purpose agent that works out of the box: no tools to
@@ -38,6 +38,16 @@ working conversational agent with no separate install step. Nothing else in
 this document changes between the three modes — they share one system prompt,
 one tool set, and one loop; they differ only in how a turn starts and how
 output is delivered.
+
+**Your repository's rules.** Run `car do` anywhere inside a Git repository and the
+assistant is given the `AGENTS.md` and `CLAUDE.md` at the repository's root, those
+Git tracks in its subfolders (each applying only under its own folder), and a list
+of the skills in `.claude/skills`. They take at most about an eighth of the model's
+context window. A file that does not fit is cut short, and the assistant is told to
+read the rest before it edits what the file covers. These rules never outrank what
+you ask for, a policy or an approval. They are read when the session starts, so
+restart `car do` after you change them. A chat in the CAR app gets them when its folder
+is in a repository, and reads them again for each message.
 
 **One conversation, any of the three.** A chat answered by `car do --serve`,
 such as one in the CAR app or from your phone, is saved like any `car do`
@@ -152,7 +162,7 @@ container. What they print goes to the model you are using.**
 | Commands can reach | No network | No network, not even services on this Mac, whatever `car code` trusts |
 | File tools can reach | The mounted folder | The repository folder |
 | Web, browser, mail, message, app, connector and memory tools | Available | Turned off, whatever you allowed before |
-| Helpers started with `delegate` | Every tool the run has | File tools only, no commands |
+| Helpers started with `delegate` | Every tool the run has | The file tools, the calculator and this run's event log; no commands |
 
 - **Refusing `cat` on an outside path is a guard, not a limit.** CAR does not
   check what a script or program does once it runs, so treat your files as
@@ -178,7 +188,9 @@ container. What they print goes to the model you are using.**
   can't continue an older run by its `run-…` ID, because those can sync to your
   other computers.
 - Outcome contracts (`/mode edit <check>`) are off in such a session. Use
-  `--until`, which runs its check in the confined shell.
+  `--until`, which runs its check in the confined shell. If the session agreed
+  a check before, CAR says that it did not run it, and the check does not
+  decide whether the run succeeded.
 - Full access is off too. CAR refuses `/mode full_access` when you type it, and
   says why.
 - Only the ways out that CAR knows about are blocked. Other macOS services may
@@ -495,14 +507,15 @@ worktree. Without a title it uses the session's goal.
 ```
 
 - CAR runs the contract first and asks only when it passes on the files as they are.
-- The question names the branch, `car/do/<session>`, and the files the pull request
+- The question names the branch, `car/do/<session>`, and every file the pull request
   would hold. It also names files you had not committed when you confirmed the
   contract, and files only its earlier commits hold, because they are published too.
 - Approving commits, pushes the branch and opens the pull request, using the same `gh`
   or `az` login as `car code`. If the session's pull request is still open, the work
   is added to it.
-- An approval covers only the files it named. If one changes first, even while CAR is
-  publishing, nothing is published and `/pr` asks again.
+- An approval covers only the files it named, under the contract that passed on them. If
+  a file or the contract changes first, nothing is published and `/pr` asks again. That
+  includes a file that changes while CAR is publishing.
 - Ctrl-C stops publishing until the push starts. The terminal takes no other input
   until publishing has ended, then says whether anything was published.
 - The question outlives the process. Headless, `car do --resume <session>

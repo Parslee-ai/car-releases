@@ -8,7 +8,8 @@ than silently no-op'ing. So: **start the daemon before building or running an ag
 ## Start / check the daemon
 
 ```bash
-# Start it (foreground). `car daemon` execs the car-server binary.
+# Start it in the foreground: `--port` always runs car-server here until you stop it.
+# Without `--port`, on a Mac with the CAR app, `car daemon` starts CAR through the app and exits.
 car daemon --port 9100
 #   -> equivalent to: car-server --port 9100
 #   default WS endpoint: ws://127.0.0.1:9100/

@@ -160,8 +160,10 @@ The `host.*` namespace is the OS-integration surface — terminal/tray clients u
     collaboration, as `lattice.requests` lists it).
   - Decision rows carry `ask_type` from the stored post. Only `question` identifies
     an ordinary question that can show a reply form. A `goal_reminder` points
-    to a goal vote. For `unknown` or a missing field (older daemons), offer
-    only the conversation link. An unverified adoption still has no reply
+    to a goal vote; never offer a typed answer for it, because a reply settles
+    the reminder without a vote. For `unknown` or a missing field (older
+    daemons), a room row offers only the conversation link. A direct row has
+    no conversation link, so it may keep a typed answer. An unverified adoption still has no reply
     action. The sender's display name and message text never determine the type.
   - Open room and direct questions carry `account` for `host.resolve_approval`.
   - A pending room reminder can include `account` (the account that listed it)

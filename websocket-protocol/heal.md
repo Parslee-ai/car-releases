@@ -156,7 +156,8 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   `[[heal.azure_devops]]` once, with its count. `refused` also carries an
   hour's pause after a pulled item could not start because of the machine's
   configuration, and names `heal-pull.json` while that file is there but
-  cannot be read: heal then leaves it as it is and pulls nothing. See
+  cannot be read. An interrupted save also names the recovery directory
+  `.heal-pull.saving`. Both conditions stop new automatic pulls. See
   [self-healing](../self-healing.md#idle-driven-pull).
 - `spend_meter` is the spend meter's health, the same object `spend.status`
   and `spend.costs` report: `{ healthy, last_error, clock, zone, zone_source }`,
@@ -182,8 +183,12 @@ and `worktrees/`. Directories and files are 0700/0600 on Unix.
   gate, ci, delivery}`, `{"outcome":"rejected", repo, number, gate}`,
   `{"outcome":"idle", skipped[]}` or `{"outcome":"failed", detail}`. `ci` is
   `{head_sha, state, checks:[{name,state}], observation_error?}` with every
-  state `"green"`, `"pending"`, `"red"` or `"skipped"` for that exact
-  delivered SHA. A skipped check is never green: the overall state is
+  state `"green"`, `"pending"`, `"red"`, `"skipped"` or `"cancelled"` for that
+  exact delivered SHA. Only a check's newest run in one workflow counts. An
+  older run that failed, or hasn't finished, still counts unless GitHub shows
+  that both runs come from the same workflow file and event. A skipped run
+  doesn't replace an earlier one. `"cancelled"` means that the run was
+  cancelled and gave no result. A skipped check is never green: the overall state is
   `"skipped"` only when every check was skipped, and a check that ran outranks
   a skip of the same name. `delivery` is its plain summary.
 - Without `item`: one heal tick now instead of waiting for the cadence:

@@ -50,8 +50,10 @@ See `docs/proposals/remote-mcp-connectors.md`.
 - **Refuses when the saved connectors can't be read.** If `connectors.json`
   can't be read or parsed, every call that adds, changes or removes a connector
   or its enabled tools fails with an error that names the file and the place in
-  it, never what it holds. The file is left as it is. Repair or move it, then
-  call again: the saved connectors are read then, with no restart.
+  it, never what it holds. The file is left as it is. If disabling a tool
+  fails to save, the tool stays enabled and callable. Repair or move the file
+  and try again. The next load connects saved entries even if an edit read
+  the repaired file first. No restart is needed.
 - The slug comes from `name`, with `_2`, `_3`, … appended when a connector
   already has it. That includes another add of the same name still in
   progress, so two adds at once get two connectors rather than one replacing

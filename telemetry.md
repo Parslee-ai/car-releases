@@ -11,6 +11,32 @@ This page says what is collected, what never is, and how to see, stop, delete
 or export it. The design behind it is
 `docs/proposals/community-model-improvement.md` in the CAR repository.
 
+## Local preview of the proposed public index
+
+Run `car sessions patterns --public-index-preview` to see the proposed
+counts as JSON. It reads the saved work report on this computer, sends
+nothing and grants no permission to publish. Data Sharing and organization
+sharing do not enroll you. Keep the preview private. It describes one
+person's activity and has no group privacy protections.
+
+The preview needs 30 days of coverage with the current reader and no unread
+sources. Run `car sessions patterns --days 30` separately to refresh the
+store. The window ends at the last collection, shown as a UTC date.
+
+Definition 1 counts confirmed typed messages for built-in assistants.
+Each `work_bins` entry counts messages by recorded model and tool time
+until the assistant next needed a person. The six ranges start at 0, 1, 5,
+15, 60 and 240 minutes. An exact boundary belongs to the longer range.
+Time inside tools includes waiting. Idle time and separate waiting states
+are excluded. A later message or the end of the window can cut a run short.
+Those messages, runs with gaps or unknown states, and runs without observed
+work count as `unmeasured`.
+
+Token and list-price totals cover the window's recorded calls in confirmed
+person-directed sessions, including their subagents. They cover unfinished
+work too. The list-price total in millionths of a US dollar is `null` if
+there are no calls or any call lacks a list price.
+
 ## The switch
 
 ```bash
@@ -230,8 +256,8 @@ CAR attaches these on its own:
 - a pull request on the work board that GitHub reports merged or closed,
   joined by the item's pull request, branch, commits and runs;
 - the CI checks GitHub reports on that pull request's head commit when it
-  settles (`ci`, failed when any check failed, passed when every check
-  finished green), joined by the head commit and the same keys;
+  settles (`ci`, from each check's newest run: failed when any check failed,
+  passed when every check finished green, neither when one was cancelled), joined by the head commit and the same keys;
 - a board item marked done;
 - a swarm acceptance, joined by the commits and artifacts it names;
 - a collaboration goal check, with whether a recorded run grounded it;
@@ -241,9 +267,11 @@ CAR attaches these on its own:
   repository's default branch as this machine last fetched it, the daemon
   checks whether a later commit there reverts it. Each check counts only
   reverts committed by its own day, and a change that had not landed by that
-  day gets no result for it, so a machine that was off at day 7 still reports
-  what was true then. A change that never lands is dropped after 45
-  days. The worktree path this needs stays on this machine.
+  day gets no result for it. Without a known merge commit, CAR checks
+  the fetched default branch's reflog for a tip that included the change
+  by that day. If the local history cannot establish that, CAR skips the
+  result. A change that never lands is dropped after 45 days. The worktree
+  path this needs stays on this machine.
 - whether a person edited a run's change before accepting it (`approval`,
   with `edited`): when a work-board pull request merges, with or without CI
   checks, CAR compares the run's commit with the pull request's head. Only
@@ -253,7 +281,8 @@ CAR attaches these on its own:
   person's edit is recorded as an `accepted_edit` diff, so the run's version
   and the accepted version form a training pair. When the pull request merged
   its base branch in, the diff would carry others' work, so only `edited` is
-  recorded.
+  recorded. If a rebase removed the run's commit from the accepted history,
+  CAR records acceptance without attributing edits or saving a training pair.
 
 Board overlaps and refused claims are recorded as coordination events. Inside
 a run they belong to that run. A session with no CAR run, such as a coding
@@ -282,7 +311,7 @@ provider list cost instead of 25%), as Parslee publishes per caller. CAR
 prices those routes from Parslee's published rate for your plan. Turning
 telemetry off ends the discount at the start of the next billing period.
 
-## Coding deliveries in Agent performance
+## Coding deliveries in Compare agents
 
 When collection is enabled, eligible coding sessions also produce a structural summary. Organization work requires an explicit telemetry policy allowing at least structure. The summary includes a hashed session key and account binding, work context, executed harness, start and end times, delivery outcome and any measured incremental charges and their source. It omits prompts, checkout details, code, patches, tool output and raw receipts. The usual signed batch, deletion and export controls apply. This does not change collection for other episodes.
 

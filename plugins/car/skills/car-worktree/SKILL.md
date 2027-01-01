@@ -123,6 +123,11 @@ A lease belongs to an owner and lives as long as a holder process.
   acquiring the same branch, which takes the slot over with its work in it
   (the way a new session resumes a crashed one), unless a process is still
   running in the slot.
+- **A damaged lease keeps its slot for a day.** When a lease cannot be read or
+  names no process, CAR cannot tell whether its holder is still working, so the
+  slot stays leased and the output says which slot and why. Once the lease has
+  not changed for 24 hours, the slot is treated like a dead holder's.
+  `car worktree release --force <slot>` frees a clean one sooner.
 - **A free slot that holds work is left alone until you name it.** When
   something writes into a slot nobody leases, `acquire` skips it and names it,
   and `reclaim --archive-dirty` never archives or resets it.

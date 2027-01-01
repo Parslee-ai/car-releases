@@ -170,8 +170,11 @@ Four sub-shapes:
    first 16 hex digits of the `sha256`), chmods +x on POSIX, and
    rewrites `command` to the local path. An installed agent's binary
    is never written over: if the install is refused, the new binary is
-   deleted and the agent keeps the one it had. After an upgrade, the
-   earlier one is deleted. Use when distributing
+   deleted and the agent keeps the one it had. Once the daemon saves
+   an upgrade, CAR removes the previous download only if it can verify
+   the old command and its digest folder. Files beside it stay in place.
+   If removal fails, the CLI warns that the upgrade was saved but cleanup
+   failed. Use when distributing
    through GitHub Releases or similar.
 3. **Interpreter on PATH** — set `interpreter` (a bare program
    name like `"node"`, `"python3"`, `"deno"`) instead of
@@ -260,6 +263,17 @@ The agent is now installed. With `auto_start = true`, spawnable
 external-process agents are started immediately and will also spawn
 on future car-server boots. With `auto_start = false`, operators run
 `car start <id>` when they want the agent running.
+
+If that first start fails, for example because a key the agent needs isn't
+stored yet, `car install` ends with an error that says the agent was
+installed (or upgraded) but not started, and why. The agent stays installed:
+fix the cause and run `car start <id>`. Don't install it again.
+
+A program that can't be launched is reported too. For an agent with
+`auto_start = true`, `car install` looks again after a quarter of a second,
+as `car start` does, and exits with an error if the agent isn't running. An
+agent that fails later isn't reported. With `--json`, `car install` prints
+CAR's answer and doesn't look again, so this case still exits with 0.
 
 ## Signing (for registry distribution)
 
@@ -375,7 +389,8 @@ car registry digest agents/parslee/<id>/manifest.toml
 
 # Validate a registry directory — the exact gate CI runs on every PR.
 # Checks index.json against the schema, that each row's sha256 matches
-# its manifest, that row id == manifest [agent].id == dir name, and for
+# its manifest, that row id == manifest [agent].id, that the manifest is
+# under agents/<namespace>/<id>/ for the namespace it names, and for
 # audience:public rows the signature, that the signing key is one of the
 # trusted publisher keys, the absence of internal-infra strings
 # (/Users/ paths, internal *.parslee.ai hosts, localhost, private IPs,

@@ -401,6 +401,12 @@ store.** The lower-level `memory_save_knowledge` / `memory_save_procedural` /
 are lost when the client closes the server. The on-disk format has no schema for
 them yet.
 
+If another program corrected a saved note, run `memory_query` again and
+check the new text before passing its `id` to `memory_delete`. Temporary
+facts can have the same text. Delete only the ID you intend to remove.
+For temporary saves, omit `id` to let CAR choose one. The store reserves
+`assistant-note-` followed by exactly 16 lowercase hexadecimal digits.
+
 > Before v0.48 this section described a `CAR_MEMORY_PATH` variable. That
 > variable was never implemented — the stdio server ran on a throwaway graph, so
 > every fact written through MCP was discarded when the client disconnected and

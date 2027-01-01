@@ -7892,6 +7892,13 @@
           "additionalProperties": false,
           "description": "Conditions a message must meet, all of them, to be listed. Every match is a substring and ignores ASCII case.\n\nOn macOS this reads Mail's Envelope Index, so a mailbox the index does not hold is named in [`super::MessageListing::unresolved`] instead of being read without the conditions. Microsoft Graph refuses a query that has any.",
           "properties": {
+            "any_of": {
+              "description": "Keeps a message whose subject, or sender's address or display name, contains at least one of these. At most 50 terms and 500 characters in all.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "attachment": {
               "description": "Matches the file name of an attachment.",
               "type": [
@@ -11042,10 +11049,19 @@
               "type": "array"
             },
             "context_length": {
-              "description": "Context window in tokens.",
+              "description": "Context window in tokens, or the most the model takes as input when `context_window` states a larger window for input and output together.",
               "format": "uint",
               "minimum": 0.0,
               "type": "integer"
+            },
+            "context_window": {
+              "description": "Input plus output tokens the model can hold, when the provider publishes a smaller maximum input. `None` when `context_length` is the only published limit.",
+              "format": "uint",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "cost": {
               "allOf": [

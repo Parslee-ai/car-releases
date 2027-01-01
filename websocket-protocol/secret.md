@@ -58,7 +58,7 @@
 
 #### `secret.delete`
 - **Params**: `{ service?: string, key: string }`
-- **Returns**: success indicator
+- **Returns**: `{ service, key, deleted }`. `deleted` is `false`, with no error, when nothing was stored under that name; earlier versions always answered `true`. Deleting a provider key that syncs between devices answers `deleted: true` and `sync_queued: true` whether or not this machine still held the key.
 - The reserved and credential-destination slots under `secret.put` are refused here the same way.
 - Deleting a synced provider key from CarHost Secrets queues a deletion for
   the enrolled CARs that applied that key. The native CLI supports

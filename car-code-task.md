@@ -632,7 +632,9 @@ CAR's runtime-owned state root, next to the repository-keyed trusted baseline
 target store. Builders are write-denied that path. A baseline publisher or
 verifier `run_check` takes its exclusive lock for the whole check, removes the
 previous materialization, and recreates it without credential files from the
-pristine operator Cargo home. Consequently two protected checks never observe
+pristine operator Cargo home. Registry sources Cargo has already unpacked are
+not copied; Cargo unpacks the ones a build uses from the copied packages,
+without a network. Consequently two protected checks never observe
 one another's Cargo-home writes, while Cargo sees the same registry source path
 and can reuse target fingerprints. Protected checks for the same repository
 serialize; inability to obtain the lock within that check's remaining timeout
@@ -1237,10 +1239,10 @@ descendant process still held its output open.
 | Code | Meaning | What an orchestrator should do |
 |---|---|---|
 | `0` | The task completed successfully. | `verified` means checks passed with delivery disabled. `delivered` means a branch or PR is ready. `reported` means CAR accepted a no-change conclusion. |
-| `1` | Work not done: the contract stayed red, a cap was exhausted, the session stalled, or the no-progress rule fired. | Read the terminal class and persisted `failure_kind`. A `stalled` run keeps its workspace for diagnosis; `budget_exhausted` names usage and cap; `no_progress` names either the native turn or repeated-failure limit or the external unchanged-chatter window. |
+| `1` | Work not done: the contract stayed red, a cap was exhausted, the session stalled, or the no-progress rule fired. | Read the terminal class and persisted `failure_kind`. `car code` and `car agent new` also exit `1` when the task is stopped from another window, the CAR app or another command while they wait for it. A `stalled` run keeps its workspace for diagnosis; `budget_exhausted` names usage and cap; `no_progress` names either the native turn or repeated-failure limit or the external unchanged-chatter window. |
 | `2` | Retriable infrastructure, **or** an already-satisfied request. | Read `failure_class`: requeue infrastructure; do not retry `already_satisfied`. |
 | `3` | Non-retryable — bad invocation, unusable contract, missing credential, a vacuous contract, **or** a no-change finding that needs a human this command cannot reach. | Park it and quote the failure class. For `finding_needs_review`, a person reads the finding; re-running changes nothing. |
-| `130` / `143` / `129` | A prompt was interrupted — Ctrl-C, or Escape or Ctrl-D at a terminal (`130`), SIGTERM (`143`) or SIGHUP (`129`) — and the session was cancelled, with unfinished work retained. The same codes `car do` uses. | Not done and not a failure of the task: the operator or the system stopped it. Re-run only if the stop was not intended. |
+| `130` / `143` / `129` | A prompt was interrupted — Ctrl-C, or Escape or Ctrl-D at a terminal (`130`), SIGTERM (`143`) or SIGHUP (`129`) — and the session was cancelled, with unfinished work retained. The same codes `car do` uses. `car code` and `car agent new` also exit `130` on Ctrl-C while CAR works on the task: they ask CAR to cancel it and print what CAR answered. If CAR does not confirm within 5 seconds, they say the task may still be running. A second Ctrl-C exits without waiting. | Not done and not a failure of the task: the operator or the system stopped it. Re-run only if the stop was not intended. |
 
 `run_end.failure_class` ∈ `none` · `contract_not_green` · `delivery_failed` ·
 `task_max_turns` · `session_wall_exhausted` · `stalled` · `no_progress` · `infra_setup` · `infra_inference` ·
@@ -1720,6 +1722,13 @@ or, as a last option, a Parslee route. Parslee charges that usage to your
 organization's shared dollar balance. A spent OpenRouter key limit, a rejected
 key or a refusal with no known cause stops the audit and says so. No other
 model is charged for it, and an auditor you named is never replaced.
+
+If OpenRouter gives the auditor a retry time within the next minute, CAR
+waits until then and tries the same model once more with the same evidence.
+If the time has passed, CAR retries immediately. This also applies to a
+pinned auditor. CAR keeps the passing checks and the same spending limits.
+A rate limit with no retry time or a longer wait stops the audit. If the
+retry fails, the audit stops without switching models.
 
 This page covers `car code-task`, which always builds with CAR's own loop, so
 its builder's vendor is the vendor of the model that loop ran. When the loop

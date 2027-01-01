@@ -1033,7 +1033,17 @@ newer CAR), heal leaves it as it is and pulls no new work. `car heal status`
 names the file and why. Handed-in issues, repairs and work already under way go
 on. Pulling starts again at the next sweep after the file is repaired or CAR is
 updated. Moving the file away starts a new record, which forgets how many pull
-requests each reviewer was sent that day. A missing file is a new record too.
+requests each reviewer was sent that day. A missing file starts a new record
+unless a save is in progress or was interrupted.
+
+During replacement Heal keeps the previous file in `.heal-pull.saving` and
+checks its contents against what it read at the start of the save. A file
+that arrived in the meantime takes precedence. If a second file arrives
+during recovery, Heal keeps both and stops new automatic pulls. If
+`car heal status` keeps naming this directory after a restart, stop Heal and
+preserve both copies. Check the history in the directory and the main file,
+restore the intended `heal-pull.json` in the state directory, then move the
+recovery directory aside before resuming.
 
 ## Deterministic detectors
 

@@ -145,7 +145,7 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
   include_undated?: boolean, cursor?: string, include_body?: boolean,
   all_mailboxes?: boolean, preserve_duplicates?: boolean, timeout_ms?: number,
   shared_mailbox?: string, search?: { from?: string, to?: string,
-  subject?: string, text?: string, attachment?: string,
+  subject?: string, any_of?: string[], text?: string, attachment?: string,
   has_attachment?: boolean, unread?: boolean, thread_of?: string } }`
 - **Search**: a message must meet every condition in `search`. Terms
   match part of a value and ignore ASCII case; `%` and `_` are ordinary
@@ -153,6 +153,9 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
   - `from` and `to` match an address or display name (`to` covers To, CC and
     BCC); `subject` leaves out the `Re:` prefix; `attachment` matches a file
     name; `has_attachment` counts images inside a signature, as Mail does.
+  - `any_of` keeps a message whose subject or sender (address or display name)
+    contains at least one of its terms, so alternatives take one search: at
+    most 50 terms and 500 characters in all.
   - `thread_of` takes a row's `id` and lists its conversation as Mail groups
     it. Add `all_mailboxes: true` to include the replies in Sent.
   - `text` matches the subject or the message's text, read newest first from
@@ -172,8 +175,8 @@ provider error text, no addresses and no ids. CAR never saves or sends it.
     and word beginnings, not any part of a value, and `has_attachment` leaves
     out images inside the text. One search reads at most 1,000 matches and
     says so in `search_incomplete`; narrow it with `since` and `until`.
-    `thread_of` cannot be combined with `from`, `to`, `subject`, `text` or
-    `attachment` there.
+    `thread_of` cannot be combined with `from`, `to`, `subject`, `any_of`,
+    `text` or `attachment` there.
 - **Attachments and threads**: a row lists `attachments` as `{ id, name }` and
   carries an opaque `thread_id` shared by the rows of one conversation. Both are
   omitted when empty. An attachment `name` is text the sender wrote: never use

@@ -68,7 +68,7 @@
 
 #### `voice.remove_enrollment`
 - **Params**: `{ label: string }`
-- **Returns**: success indicator
+- **Returns**: `{ label: string, removed: boolean }`. `removed` is `false` when no enrollment has that label; nothing is deleted then. An invalid label is an error.
 
 #### `voice.dispatch_turn`
 - **Params**: `{ utterance: string, session_id?: string, config_overlay?: string, sidecar_timeout_ms?: number }`

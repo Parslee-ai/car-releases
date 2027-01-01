@@ -43,6 +43,14 @@ car do --resume <session-id> --deny <gate>     # deny it and finish the turn wit
 car do --resume <session-id> --pull-request [title] # ask to publish the work in the session's worktree
 ```
 
+If the session saved a relative folder such as `.`, CAR cannot tell where it
+started. `car do --resume` returns `WorkspaceMismatch` even with `--dir`.
+ACP refuses to load or resume the chat just as it would in a different folder.
+You can still read the chat with [`sessions.transcript`](websocket-protocol/sessions.md#sessionstranscript).
+If you know the original folder, call `sessions.reconfigure` with the session's
+`session_id` and its absolute `workspace` path, then call `sessions.release`
+with the same ID before reopening the chat.
+
 At a terminal, a call that needs approval is asked there. With nobody at a
 terminal (`--json`, `-p`, or stdin not a terminal) the turn waits on a durable gate:
 the call does not run, a `gate` event on stderr names the gate and the two
@@ -700,6 +708,14 @@ the contract's command, `iterations` counts how often this run judged it (0 when
 no file changed, so the earlier verdict stands), and `halt` says why it did not
 pass. The run exits 1 while the contract does not pass. Each verdict is also a
 `contract` event on stderr.
+
+In a session that ran with `--local-confined` contracts are off. An earlier
+contract is then reported with `check_state` `not_run` and `check_reason`
+`confined_session`. `passed` is `false` because nothing was checked, and the
+exit code is the run's own.
+
+A run that stops to wait for an approval has no `goal` yet, with or without a
+contract. It reports the `gate` it waits on.
 
 ## Event stream
 

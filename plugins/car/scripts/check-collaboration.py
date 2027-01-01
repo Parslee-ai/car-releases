@@ -56,7 +56,7 @@ SCHEMAS = {
     "collab_portfolio": ({"cursor":"string", "period_ms":"integer"}, []),
     "collab_summary_wait": ({"collaboration":"string", "revision":"string", "period_ms":"integer", "timeout_ms":"integer"}, []),
     "collab_goal": ({"collaboration":"string"}, ["collaboration"]),
-    "collab_goal_propose": ({"collaboration":"string", "statement":"string", "criteria":"array", "replaces":["string", "null"], "why":"string", "agents_settle":"boolean", "session_quorum":["integer", "null"], "blind_consent":"boolean", "client_id":"string"}, ["collaboration", "statement"]),
+    "collab_goal_propose": ({"collaboration":"string", "statement":"string", "criteria":"array", "replaces":["string", "null"], "no_goal_yet":"boolean", "why":"string", "agents_settle":"boolean", "session_quorum":["integer", "null"], "blind_consent":"boolean", "client_id":"string"}, ["collaboration", "statement"]),
     "collab_goal_consent": ({"collaboration":"string", "proposal":"string", "accept":"boolean", "reason":"string", "client_id":"string"}, ["collaboration", "proposal", "accept"]),
     "collab_goal_assess": ({"collaboration":"string", "criterion":"string", "verdict":"string", "confidence":"integer", "evidence":"array", "missing":"string", "note":"string", "round":"integer", "version":"string", "client_id":"string"}, ["collaboration", "criterion", "verdict"]),
     "collab_goal_evidence": ({"collaboration":"string", "criterion":"string", "note":"string", "verbatim_signal":"string", "cites":"array", "commit":"string", "client_id":"string"}, ["collaboration", "criterion"]),

@@ -520,7 +520,10 @@ not read, for example `collab.list stopped after 25s without reading your
 collaborations. It was only a read and changed nothing, so it is safe to try
 again.` A call that marks anything read keeps its longer deadline. A client
 that raised its own read limit with `CAR_DAEMON_TIMEOUT` still gets this answer
-at 25 seconds. Silence-supervised coder work is exempt:
+at 25 seconds. A `declagents.invoke` for a scheduled time (`trigger` with
+`scheduled_for`) has no request deadline: the run itself stops after the same
+30 minutes, its record says so, and the caller gets that reason as the error.
+Silence-supervised coder work is exempt:
 `coder.start`, `coder.confirm_contract`, `coder.refresh_review`,
 `coder.revise_contract`, and `coder.approve_merge` have no request wall-clock
 budget once their live session exists. Their liveness is owned by the session's

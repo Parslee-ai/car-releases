@@ -26,6 +26,27 @@ The daemon holds the writer lease of every session it starts or resumes until `s
 - **Returns**: `{ session_id: string }`. The new session is stored and its writer lease held.
 - **Permission ceiling**: a `tier` above the `[permissions]` `ceiling` in the person's `config.toml`, or in the `.car/config.toml` of `workspace`'s project, is refused with `ceiling_exceeded` and nothing is stored. The daemon does not know which folder its caller runs in, so without `workspace` only the person's ceiling applies. An in-process call without `workspace` uses the project of the folder the process runs in. The session keeps the ceiling it started under until `sessions.reconfigure` gives it a new `tier` or `workspace`. Settings that cannot be read refuse the start with `permission_settings_unreadable`.
 
+##### Workspace paths
+
+Send the full path to the folder as the daemon sees it. This applies to
+`sessions.start`, `sessions.run` without an ID and a new `workspace` in
+`sessions.reconfigure`. The daemon still accepts relative paths for older
+clients. It cannot recover the caller's current folder from a relative path.
+
+Rust `sessions::run`, UniFFI `sessions_run` and Python and Node
+`sessions.run` anchor a relative workspace
+in the calling process when they prepare a new session's start request,
+before choosing the local store or sending the request to the daemon.
+For example, if you build options in B and run in A, `.` saves A's full
+path. The SDK drops `.` components but leaves links and `link/..` intact.
+Absolute paths keep their spelling. Empty or omitted paths leave the session
+unbound. Resuming a session keeps the saved path.
+
+The in-process harness uses the same rule when you explicitly bind a
+folder. A relative path needs a readable current folder. On Windows, use
+a full path or an ordinary relative path. A path with only a drive
+(`C:work`) or only a root (`\work`) fails with `invalid_params`.
+
 #### `sessions.run`
 - **Params**: `{ session_id?: string, goal?: string, text: string, model?: string, harness?: string, tier?: "read_only" | "sandbox_edit" | "full_access", workspace?: string, ceilings?: { admin: Tier, link?: Tier }, generation: Generation, chunks?: string[] }`. Starts a new session when `session_id` is omitted, held to the same permission ceiling as `sessions.start`, then runs one turn; when `chunks` is supplied, streams `sessions.event` (`kind: "delta"`) frames before persisting and emitting `turn_completed` or `gate_opened`. An existing session is refused with `gate_not_answerable` in the same case as `sessions.turn`. Call `sessions.resume` before the work of each later turn, as for `sessions.turn`.
 - **Returns**: `{ session_id: string, turn: string, status: TurnStatus, chunks_emitted: integer }`.
@@ -90,7 +111,7 @@ The daemon holds the writer lease of every session it starts or resumes until `s
 - **Errors**: `io` when CAR could not open or change its own copy; then nothing was deleted.
 
 #### `sessions.subscribe`
-- **Params**: `{ session_id: string, cursor?: integer, stream_id?: string, queue_capacity?: integer }`. Registers this connection for live `sessions.event` notifications with a per-subscriber bounded queue (default 64, max 512) and atomically replays retained events. Passing the previously observed `stream_id` detects daemon restarts even after sequence numbers catch up (`resync_required: true`). If a slow subscriber fills its bounded queue, the daemon sheds that subscriber immediately without delaying producers or sibling subscribers and sends a final `sessions.event` (`kind: "shed"`, `payload.resync_required: true`) on its socket so the client knows to resubscribe from its last observed `cursor` and `stream_id`. A connection that subscribes to a session again can still get events queued for its earlier subscription, so skip any event whose `seq` was already seen for that `stream_id`, except a `shed`, which repeats one on purpose. When one event cannot be sent for 10 seconds because the connection is blocked, the subscription ends without a notice.
+- **Params**: `{ session_id: string, cursor?: integer, stream_id?: string, queue_capacity?: integer }`. Registers this connection for live `sessions.event` notifications with a per-subscriber bounded queue (default 64, max 512) and atomically replays retained events. Passing the previously observed `stream_id` detects daemon restarts even after sequence numbers catch up (`resync_required: true`). If a slow subscriber fills its bounded queue, the daemon sheds that subscriber immediately without delaying producers or sibling subscribers and sends a final `sessions.event` (`kind: "shed"`, `payload.resync_required: true`) on its socket so the client knows to resubscribe from its last observed `cursor` and `stream_id`. A connection that subscribes to a session again can still get events queued for its earlier subscription, so skip any event whose `seq` was already seen for that `stream_id`, except a `shed`, which repeats one on purpose. A blocked connection keeps its subscription. The events queued for it, and the `shed` notice if its queue filled up, arrive once it can receive again. A connection that stays blocked can still be closed by CAR’s keepalive ping.
 - **Returns**: `{ subscribed: true, session_id: string, stream_id: string, cursor: integer, earliest_cursor: integer, resync_required: boolean, queue_capacity: integer, shed_total: integer, events: SessionEvent[] }`.
 
 #### `sessions.unsubscribe`

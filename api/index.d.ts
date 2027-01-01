@@ -2767,8 +2767,11 @@ export class CarRuntime {
    * edit_file, list_dir, find_files, grep_files, calculate). Against a daemon
    * (`agents.register_basics`) they run in the daemon, on its host, and refuse
    * CAR's own credential and authority files (the `auth-token`/`host-token`
-   * copies, `env`, `secrets/`, the approval journal, `agent-permissions.json`)
-   * plus `peer-identity.key` and host configuration (`agents.json`, agent
+   * copies, `env`, `secrets/`, the signing keys in `agent-keys/`, `login-keys/`
+   * and `agent-devices/`, the approval journal, `agent-permissions.json`,
+   * `standing-approval-changes.json`, `policies/`, `paid-inference.json`,
+   * `coder-trust.toml`, `lattice/`, and the other permission and trust files
+   * listed under `agents.register_basics`) plus `peer-identity.key` and host configuration (`agents.json`, agent
    * manifests, worker specs, `declagents.json`, `tasks/`, `messaging.json`)
    * by any spelling that resolves to one, and do
    * not create a new non-ASCII name in CAR's state, run, token or secrets
@@ -4388,15 +4391,18 @@ export class CarRuntime {
    * (`changed_by_someone_else`), they may have been there before it and CAR has
    * no copy from then (`no_copy_from_before`), or CAR cannot tell whether the
    * conversation or someone else did (`may_be_someone_elses`). Calling it again
-   * walks back one more reply. With `paths`, it instead puts back those files,
+   * walks back one more reply. An empty array is refused.
+   * With nonempty `paths`, it instead puts back those files,
    * which the newest undo kept as `may_be_someone_elses`; pass no other path.
+   * Pass that undo's `started_ms` as `startedMs` too: the call is then refused,
+   * and no file changes, when another reply was undone since.
    * Refused while a reply is running, while another Git command holds the
    * index, and for a read-only conversation.
    * Returns `{"ok": true, "undone": {"started_ms", "restored", "kept", "putting_back_deletes"?, "commits_kept"}}`;
    * `putting_back_deletes` names the `may_be_someone_elses` files that were not
    * there before the reply, which naming them in `paths` deletes.
    */
-  coderDiscussUndo(discussionId: string, paths?: string[] | null): Promise<string>;
+  coderDiscussUndo(discussionId: string, paths?: string[] | null, startedMs?: number | null): Promise<string>;
 
   /**
    * The caller's principal's discussions: `{discussions: [{discussion_id,
@@ -4912,7 +4918,10 @@ export class CarRuntime {
    */
   secretGet(key: string, service?: string | null): string;
 
-  /** Delete a secret (idempotent). Returns JSON `{ok: true}`. */
+  /**
+   * Delete a secret (idempotent). Returns JSON `{service, key, deleted}`;
+   * `deleted` is `false` when nothing was stored under that name.
+   */
   secretDelete(key: string, service?: string | null): string;
 
   /** Returns JSON `{exists: boolean, key, service}` without exposing the value. */
@@ -6896,7 +6905,10 @@ export function enrollSpeaker(
 /** List saved enrollments. Returns `{"enrollments":[{label,path,model_id},...]}`. */
 export function listEnrollments(rt: CarRuntime): string;
 
-/** Delete a saved enrollment by label. Idempotent. */
+/**
+ * Delete a saved enrollment by label. Idempotent. Returns
+ * `{"label","removed"}`; `removed` is false when no enrollment has that label.
+ */
 export function removeEnrollment(rt: CarRuntime, label: string): string;
 
 // --- Workflow ---
@@ -8318,7 +8330,10 @@ export function scheduleTask(specJson: string): string;
 /** List every scheduled task record and what runs it. Each row is
  *  { id, name, kind: "command"|"agent"|"dream"|"prompt"|"unreadable", program, args,
  *  trigger, schedule, durable, backend: "os"|"daemon"|"orphaned"|"none", enabled,
- *  status, last_run_at, run_count, last_exit_code, stdout_path, stderr_path }.
+ *  status, last_run_at, run_count, last_exit_code, last_error, stdout_path,
+ *  stderr_path }. `last_error` says, in CAR's own words, why a command's latest
+ *  run ended without an exit code (stopped, killed or never started); it never
+ *  holds the command's output and is null when `last_exit_code` is set.
  *  `orphaned` = a durable task whose OS job is gone, so nothing runs it. An
  *  `unreadable` row is a task file that could not be parsed; it carries `file`
  *  and `error` instead of a command. */

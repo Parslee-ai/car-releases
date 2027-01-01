@@ -3,7 +3,7 @@
 
 > **Generated file — do not hand-edit below the task map.** Produced by
 > `scripts/gen-cli-docs.sh` from `car --help` / `car help <command>` on car
-> 0.85.0 (2026-12-31). Every subcommand the installed binary reports is
+> 0.86.0 (2027-01-01). Every subcommand the installed binary reports is
 > below; a new subcommand cannot ship without appearing here the next time
 > this script runs. To regenerate: `bash scripts/gen-cli-docs.sh`.
 >
@@ -203,7 +203,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car notify`](#car-notify) | Show a notification on this computer, with a local page to open on click |
 | [`car needs`](#car-needs) | Ask a question that waits for an answer: open, show and list needs |
 | [`car paid-inference`](#car-paid-inference) | Whether `car do` may use paid Parslee inference without asking a person first, when no local model, free route or subscription can run a task |
-| [`car daemon`](#car-daemon) | Start the daemon server (delegates to car-server binary) |
+| [`car daemon`](#car-daemon) | Start CAR's background service. On a Mac with the CAR app installed, this opens the app if CAR isn't running, waits until CAR is ready, then exits. Without the app, or with `--port`, `CAR_HOME` or a `CAR_DAEMON_URL` of your own, it runs `car-server` here until you stop it |
 | [`car concierge`](#car-concierge) | Your local models' concierge: what each model is doing, what it would change and what it did on its own. Without a subcommand, prints the facts (no model involved) |
 | [`car models`](#car-models) | Manage local inference models |
 | [`car setup`](#car-setup) | Set up the right model for this machine — detect hardware, recommend, and install. Run with no flags for an interactive walkthrough |
@@ -221,7 +221,7 @@ commands on a cadence via launchd / cron / schtasks).
 | [`car init`](#car-init) | Initialize a .car/ project directory for team-shared configuration |
 | [`car doctor`](#car-doctor) | Diagnose (and optionally repair) a CAR install: corrupt model weights, unparseable `~/.car` state files, version skew, and leftover files from a previous install. Runs entirely against the local filesystem — no daemon required, so it works even when `car-server` won't start |
 | [`car feedback`](#car-feedback) | Report a problem to Parslee. Captures a redacted diagnostic bundle (your description, health and model counts, OS, and a version stamp) into the local outbox at `~/.car/feedback-outbox` — nothing is uploaded by this command; CAR tries to send a report saved while signed in to Parslee in the background, and `car feedback --list` shows whether it went. One saved signed out stays on this computer for `--export`. Works with the daemon down, like `car doctor`. macOS and Windows; Linux needs its own leak-path audit first |
-| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may require a password. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be updated |
+| [`car update`](#car-update) | Update the locally-installed `car` CLI and its sibling `car-server` daemon to the latest release (or `--version <X.Y.Z>`), in place — or ask a running CarHost to check its configured feed when bundled. CarHost follows the selected channel and cannot pin a version. Supervised agents use Agent Permissions for car_update. Codex sessions can use the car_update collaboration tool. macOS may require a password. Reconciles the drift that otherwise builds up when one channel updates and another doesn't (e.g. CarHost.app auto-updates its bundled daemon via Sparkle but leaves the `/usr/local/bin/car` CLI behind). The npm/PyPI `car-runtime` client packages are separate — this command never touches them; `car doctor` reports which of your agents have drifted, and prints the exact command per environment. Both remedies pin: `npm install car-runtime@<version>` (`npm update` CANNOT cross a 0.x minor — npm reads `^0.41.0` as `>=0.41.0 <0.42.0`, so it is a no-op) and `<venv>/bin/python -m pip install -U car-runtime==<version>` (a bare `-U` can be silently defeated by the consumer's own pin, and the wrong interpreter installs into an environment that does not hold the stale wheel). On macOS it also creates the `car-mcp` link beside a `car` that links into CarHost.app (or replaces a dangling / wrong-bundle one): Sparkle never re-runs the package postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the CAR plugin in Claude Code and Codex to the release now installed, when that plugin's marketplace already follows Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be updated. When `car` came with the CAR app, exit status 0 means the app was asked and answered, not that an update is installed: finish it in the CAR window |
 | [`car purge`](#car-purge) | Remove this CAR install's own state under `~/.car` (config, logs, managed models, binaries) and reap any OS-level schedules CAR installed — for a clean slate before a reinstall. On macOS this also clears CarHost.app's user-level state and resets its privacy (TCC) permissions, so a reinstall really does re-run permission onboarding. NEVER touches the shared HuggingFace model cache (other tools use it); managed models are symlinks into it, so only the links are removed, not the multi-GB blobs. (To uninstall a single contributed agent instead, use `car uninstall <id>`.) |
 | [`car code`](#car-code) | Open a coding conversation in your repository. Ask questions, plan a change, or describe work to implement; review the checks and edits, then keep iterating in the same conversation |
 | [`car board`](#car-board) | Fullscreen supervision board for coder sessions — one screen for every run on this host, whoever started it (`car code`, CarHost, milo, another board). Attach to a run's full history, confirm its outcome contract, answer its questions, approve its diff, or scope work in a repo-grounded discussion first. It shows and acts on every run, authenticating with CAR's local host key; a board launched by an agent cannot. Closing the board never stops a run |
@@ -2878,13 +2878,15 @@ Options:
 ### car daemon
 
 ```text
-Start the daemon server (delegates to car-server binary)
+Start CAR's background service. On a Mac with the CAR app installed, this opens the app if CAR isn't
+running, waits until CAR is ready, then exits. Without the app, or with `--port`, `CAR_HOME` or a
+`CAR_DAEMON_URL` of your own, it runs `car-server` here until you stop it
 
 Usage: car daemon [OPTIONS]
 
 Options:
-  -p, --port <PORT>  Port to listen on. Default: the port of `CAR_DAEMON_URL`, else 9100, so a
-  lane's clients reach the daemon it starts
+  -p, --port <PORT>  Port to listen on; always runs `car-server` here. Default: the port of
+  `CAR_DAEMON_URL`, else 9100, so a lane's clients reach the daemon it starts
   -h, --help         Print help
 ```
 
@@ -2995,7 +2997,8 @@ Commands:
   choice
   portfolio              Assess every installed local model: protected, idle, superseded, never runs
   here, … with the evidence, and what retiring each would free. Reads only; asks the running daemon
-  upgrade                Upgrade installed models to curated newer replacements when CAR can do so
+  upgrade                Upgrade installed models to curated newer replacements when CAR can do so.
+  Every upgrade is tried; the command then exits 1 if a download or a requested removal failed
   serve                  Start an external MLX runtime for a cataloged local-server model
   add                    Add any HuggingFace model by repo id, deriving its schema automatically
   fit                    CAR's memory-fit verdict for catalog rows on stated Apple Silicon machines,
@@ -3216,7 +3219,8 @@ Options:
 #### car models upgrade
 
 ```text
-Upgrade installed models to curated newer replacements when CAR can do so
+Upgrade installed models to curated newer replacements when CAR can do so. Every upgrade is tried;
+the command then exits 1 if a download or a requested removal failed
 
 Usage: car models upgrade [OPTIONS]
 
@@ -3909,7 +3913,8 @@ postinstall, so an install that predates `car-mcp` lacks it. It also re-pins the
 Claude Code and Codex to the release now installed, when that plugin's marketplace already follows
 Parslee-ai/car (or points at a folder that no longer exists); a marketplace on your own checkout or
 fork is reported, never replaced. Exits with an error when an agent's `car-runtime` could not be
-updated
+updated. When `car` came with the CAR app, exit status 0 means the app was asked and answered, not
+that an update is installed: finish it in the CAR window
 
 Usage: car update [OPTIONS]
 
@@ -3918,6 +3923,8 @@ Options:
       --version <VERSION>  Install a specific version (e.g. `0.34.0`) instead of the latest
       --force              Re-install even if already on the target version (repair a partial or
       corrupt install)
+      --json               Print the CAR app's answer as a line of JSON on stdout instead of a
+      sentence. Only for a `car` that came with the CAR app
   -h, --help               Print help
 ```
 
@@ -4877,7 +4884,7 @@ Commands:
   acquire  Lease a slot checked out on BRANCH and print its path (the only line on stdout)
   release  Give a slot back: park it detached on the base, lock it, and drop the lease
   status   Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is
-  gone, since when), and this repo's other worktrees
+  gone, UNKNOWN when a damaged lease cannot say, since when), and this repo's other worktrees
   reclaim  Free leases whose holder process is gone (clean slots only, unless --archive-dirty)
   remove   Delete one idle pool slot from disk, build output included
   clean    Find stale ad-hoc worktrees of this repo; archive, then remove them with --apply (dry run
@@ -5071,8 +5078,8 @@ Exit codes:
 #### car worktree status
 
 ```text
-Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is gone, since
-when), and this repo's other worktrees
+Show the pool: each slot free or leased (branch, owner, pid, DEAD when the holder is gone, UNKNOWN
+when a damaged lease cannot say, since when), and this repo's other worktrees
 
 Usage: car worktree status [OPTIONS]
 
@@ -5122,6 +5129,10 @@ Free leases whose holder process is gone (clean slots only, unless --archive-dir
 With --clear-warm or below the warm disk floor, failed process inspection leaves affected warm
 output and dead leases intact and exits 2. Other slots can still be reclaimed. --keep-build-output
 skips warm cleanup.
+
+A lease that cannot be read or names no process keeps its slot, and the output says so. Once that
+file has not changed for 24 hours the holder counts as gone. `car worktree release --force <slot>`
+frees it sooner.
 
 Usage: car worktree reclaim [OPTIONS]
 
@@ -5263,7 +5274,7 @@ for (merged included) is kept. Refuses in a repo that has not turned the pool on
 this machine. Every removed worktree is saved first: tag `archive/wt/<path>-<UTC time>-<sha>` and
 `<parent>/<repo>-archive/<name>/` (status.txt, uncommitted.patch, staged.patch, unstaged.patch,
 untracked.tgz, ignored.tgz). Its branch is deleted with `git branch -d` only when the base already
-contains it.
+contains it. Exits 2 when archiving, removing or pruning failed; the others are still cleaned.
 
 Usage: car worktree clean [OPTIONS]
 
@@ -5843,7 +5854,8 @@ Register your flagship assistant as your agent in Parslee, in every organization
 publish what it can do there.
 
 `car auth login` does this for you; run it again after joining an organization or updating CAR.
-Needs a Parslee sign-in, not the daemon.
+Needs a Parslee sign-in, not the daemon. Exits with an error when it was not published in any
+organization.
 
 Usage: car agent publish [OPTIONS]
 
@@ -6241,7 +6253,8 @@ browser-based OAuth + PKCE
 Usage: car auth login [OPTIONS]
 
 Options:
-      --api-base <API_BASE>            Parslee API base URL [default: https://api.parslee.ai]
+      --api-base <API_BASE>            Parslee API base URL. Overrides PARSLEE_API_BASE and
+      automatic renewal routing
       --client-id <CLIENT_ID>          OAuth client id registered in the Parslee backend [default:
       parslee-car]
       --callback-port <CALLBACK_PORT>  Local callback port. The backend must allow this exact
@@ -7600,6 +7613,10 @@ Options:
       --subject <SUBJECT>
           Only messages whose subject contains this
 
+      --any-of <TEXT>
+          Only messages whose subject or sender contains at least one of these. Repeat it for each:
+          --any-of flight --any-of hotel
+
       --text <TEXT>
           Only messages whose subject or text contains this. For macOS Mail, text is read from the
           copies Mail keeps on disk; `search_incomplete` says when some was not searched
@@ -8794,7 +8811,8 @@ Options:
 
       --no-durable
           Run via the in-daemon timer instead of the OS scheduler. Fires only while car-server is
-          up, and misses anything scheduled while it is down. Interval cadences only
+          up, and misses anything scheduled while it is down. Interval cadences only. CAR stops each
+          run after 5 minutes
 
       --run-at-load
           Also run once each time the OS job is loaded: at login, and right away when the job is
@@ -8927,7 +8945,7 @@ Reconcile OS schedules against the task store, reaping orphans.
 
 Run this if schedules were left behind by an interrupted uninstall, or after editing `~/.car/tasks/`
 by hand. Also reinstalls durable command schedules installed before run recording, so their runs are
-recorded.
+recorded. Exits with an error when the report lists any `errors`.
 
 Usage: car schedule reconcile
 
@@ -9116,8 +9134,9 @@ Usage: car fleet <COMMAND>
 Commands:
   server                      Enroll and manage organization-owned fleet servers and their hosted
   agents
-  update                      Ask CarHost here and on enrolled own devices. Installation requires
-  local consent
+  update                      Ask the CAR app here and on your other computers to update. Each
+  install is finished in the CAR window on that computer. Exit status 0 means every app answered,
+  not that an update is installed
   show                        Every agent, capability, and model across this daemon and every CAR
   instance it can reach
   roster                      Read the live collaboration roster here and on the named paired
@@ -9205,13 +9224,15 @@ Options:
 #### car fleet update
 
 ```text
-Ask CarHost here and on enrolled own devices. Installation requires local consent
+Ask the CAR app here and on your other computers to update. Each install is finished in the CAR
+window on that computer. Exit status 0 means every app answered, not that an update is installed
 
 Usage: car fleet update [OPTIONS]
 
 Options:
       --check              Probe the configured feed without offering installation
       --version <VERSION>  Compare the offered version only. Sparkle cannot pin an install
+      --json               Print each app's answer as a line of JSON instead of a sentence
   -h, --help               Print help
 ```
 
@@ -9908,8 +9929,7 @@ Show one harness's CAR preferences, or every harness's
 Usage: car harness prefs [OPTIONS] [ID]
 
 Arguments:
-  [ID]  Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`, `pi`,
-  `cursor`, `copilot`, `kimi`)
+  [ID]  Assistant id, such as codex or t3code
 
 Options:
       --json  Print machine-readable JSON
@@ -9926,8 +9946,7 @@ publishes the change so your other machines converge
 Usage: car harness set <ID> [VALUE]...
 
 Arguments:
-  <ID>        Assistant id (`muse`, `claude`, `codex`, `grok`, `kiro`, `antigravity`, `gemini`,
-  `pi`, `cursor`, `copilot`, `kimi`)
+  <ID>        Assistant id, such as codex or t3code
   [VALUE]...  `key=value` pairs
 
 Options:
@@ -10218,8 +10237,8 @@ Commands:
   first-parent history of its origin default branch authored by its user.email, the Azure CLI
   account or the GitHub no-reply address of the account gh is signed in as, then reports covered
   hours, agent-hours, parallelism, hour-of-day coverage and landed changes per covered hour, by
-  scope. A fork is its own repository and scope. Git fetches nothing; unless --share or --team, the
-  one request sent is `gh api user`, when gh is signed in
+  scope. A fork is its own repository and scope. Git fetches nothing; collection runs `gh api user`
+  when signed in. The public index preview skips collection and reads the saved store only
   settings  Show the sessions.toml settings that apply to a session, or to a role and vendor. Reads
   ~/.car/sessions.toml, then the project's .car/sessions.toml; within each, `[defaults]`,
   `[kind.<kind>]`, `[role.<role>]`, `[vendor.<vendor>]`; the last section that sets a key wins
@@ -10278,8 +10297,8 @@ session after the host prunes its transcript), counts each repository's commits 
 history of its origin default branch authored by its user.email, the Azure CLI account or the GitHub
 no-reply address of the account gh is signed in as, then reports covered hours, agent-hours,
 parallelism, hour-of-day coverage and landed changes per covered hour, by scope. A fork is its own
-repository and scope. Git fetches nothing; unless --share or --team, the one request sent is `gh api
-user`, when gh is signed in.
+repository and scope. Git fetches nothing; collection runs `gh api user` when signed in. The public
+index preview skips collection and reads the saved store only.
 
 Also reports CAR Coder execution for this repository, including collaboration assignments.
 --no-collect skips this execution report.
@@ -10305,6 +10324,10 @@ Options:
 
       --no-collect
           Report from the store as it is, reading no transcripts or git
+
+      --public-index-preview
+          Preview 30 days of public index counts as JSON from the saved report. Sends nothing and
+          grants no consent.
 
       --share
           Show each organization's summary and publish it on that organization's board where sharing

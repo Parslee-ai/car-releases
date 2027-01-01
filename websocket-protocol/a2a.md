@@ -39,10 +39,15 @@ When no `with_a2a_runtime` is supplied, the embedded dispatcher's default
 runtime carries the agent-basics file tools, and they refuse CAR's own
 credential and authority files exactly as a session's do after
 [`agents.register_basics`](agents.md#agentsregister_basics): the `auth-token`
-and `host-token` copies, `env`, `secrets/`, `approvals.jsonl` and
-`agent-permissions.json` under the state root (the approval journal is the one
-`with_approval_journal` names, when set), by any spelling that resolves to one
-of them, plus `peer-identity.key`, CAR's host configuration (`agents.json`,
+and `host-token` copies, `env`, `secrets/`, `approvals.jsonl`,
+`agent-permissions.json`, `standing-approval-changes.json`, `policies/`,
+`paid-inference.json`, `coder-trust.toml`, `lattice/`, `connectors.json`,
+`account-choice.json`, `a2a-peers.json`, `fleet-worker.json`,
+`fleet-server.json`, `fleet-server/policy.json`, `assistant-hooks-off`,
+`credentials/`, `spend/`, `work-patterns/sharing.json`, `config.toml`, `sessions.toml`, `coder.toml` and `peer-certs/` under the state root (the approval
+journal is the one `with_approval_journal` names, when set; the agent
+permissions and standing changes are also refused beside a configured path), by
+any spelling that resolves to one of them, plus `agent-keys/`, `login-keys/`, `agent-devices/`, `label-secret`, `mail-cursor.key`, `peer-identity.key`, CAR's host configuration (`agents.json`,
 `agents/<id>/manifest.toml`, `workers/<handle>/spec.toml`, `declagents.json`,
 `tasks/`, `messaging.json`) and
 a new non-ASCII name in CAR's state, run, token or secrets folder. The user's

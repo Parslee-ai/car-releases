@@ -368,6 +368,8 @@ done — run it with:
 
 Ctrl-C, SIGTERM or SIGHUP at either prompt, or Escape at a terminal, cancels the build session; it is not approved. The command then exits 130 (143 for SIGTERM, 129 for SIGHUP); answering no exits 0.
 
+Ctrl-C while CAR builds the agent asks CAR to cancel the build, prints what CAR answered and exits 130. If CAR does not confirm within 5 seconds, the command says the build may still be running; a second Ctrl-C exits without waiting. With `--json` it prints `{"state", "session_id", "interrupted": true, "message"}`, where `state` is what CAR reported, or `unknown` if CAR did not confirm. A build stopped from somewhere else, such as the CAR app, exits 1.
+
 If the connection to CAR drops while it prepares the build, the command reconnects
 for up to two minutes and picks up the same build; it doesn't start a second one.
 If it can't reconnect, or CAR is too old to recognise the build, it says CAR may
@@ -884,10 +886,15 @@ car auth logout                      # revoke the refresh tokens at Parslee, the
 
 | Flag | Default |
 |------|---------|
-| `--api-base` | `https://api.parslee.ai` |
+| `--api-base` | `PARSLEE_API_BASE` when set, otherwise the known server of one login that needs renewal or the production default |
 | `--client-id` | `parslee-car` |
 | `--callback-port` | `53682` |
 | `--provider` | omitted (shows Parslee's provider chooser); accepts `openai-codex` or any Parslee OAuth provider slug |
+
+The flag takes precedence over the environment. Plain `car auth login` can renew one
+login at its saved Parslee production or staging origin. Use `--api-base` for a
+custom server or when CAR asks you to choose among renewals. CAR prints the first
+Parslee server it will open before handing off to the browser.
 
 `car auth login` binds a local TCP listener on the callback port, opens the authorize URL (when no browser can be opened, as on a server without `xdg-open`, it prints the URL and keeps waiting; the browser that opens it must reach `127.0.0.1:{port}` on that machine, for example through `ssh -L 53682:127.0.0.1:53682 <host>`), waits for the redirect to `http://127.0.0.1:{port}/auth/callback`, **verifies the returned OAuth `state` matches** (a mismatch aborts the exchange as a CSRF guard), and exchanges the code at `{api_base}/connect/token`. Before publishing anything, `fetch_status_with_access` validates the uncommitted access token and resolves its account identity; `commit_login` then atomically publishes that identity and token set in the authoritative `PARSLEE_AUTH_STATE_V2` record under keychain service `"car"`. When a CAR daemon answers on the CLI's `CAR_DAEMON_URL` and the CLI holds that `CAR_HOME`'s owner-only host token (the same condition under which its credential reads go through the daemon's secret broker), the CLI instead asks that daemon for `auth.start`, keeps the loopback callback itself, and hands the code to `auth.complete`, then waits on `auth.completion_status`; the daemon exchanges the code and commits the sign-in to the store it reads, which for a launchd Background lane daemon is `<CAR_HOME>/secrets` rather than the keychain. If that daemon refuses, nothing is stored and the CLI says to sign in through the lane's CarHost (car#5707). The browser page is answered only after the sign-in is stored or has failed. On success it names the stored login by email, or by name when it has no email. On failure it gives a fixed plain reason and the next step, and never shows the code, the `state` value or server error text.
 
@@ -977,14 +984,14 @@ car secrets put OPENAI_API_KEY --value 'sk-a,sk-b,sk-c'   # comma list = load-ba
 car secrets get OPENAI_API_KEY                      # exit 1 if missing
 car secrets get OPENAI_API_KEY --check-credential   # secret store only
 car secrets status OPENAI_API_KEY                   # {"service":"car","key":...,"exists":true}
-car secrets delete OPENAI_API_KEY                   # idempotent
+car secrets delete OPENAI_API_KEY                   # idempotent; "deleted": false if nothing was stored
 car secrets available                               # {"available": true}
 car secrets migrate-from-env [--dry-run] [--replace] [--service NAME] [--include EXTRA_VAR]
 
 # Friendly provider-key surface (values never appear in `list`):
 car keys set openrouter                 # paste or pipe the value
 car keys list                           # openrouter / OPENROUTER_API_KEY / store
-car keys remove openrouter
+car keys remove openrouter              # exit 1 if no such key is stored
 ```
 
 `car secrets migrate-from-env` is the upgrade path from the retired `~/.car/env` file, which CAR no longer reads. The daemon moves that file into the store on the first start after an upgrade; run this command for a file made by hand later (the daemon logs once that such a file is ignored, and `car doctor` lists its entry names). It writes every entry to the store, reads each back, and only then deletes the file; no backup is kept. If any entry fails to move, the file is left unchanged and the command exits non-zero. It also copies provider keys set in the process environment (`--include` and `--service` apply to that part). A key the store already holds with a different value, from the file or the environment, is not overwritten unless you pass `--replace`; the command names it and exits non-zero. It prints one line per entry — the name and what happened, never the value:
@@ -1530,7 +1537,7 @@ read_file, write_file, edit_file, list_dir, find_files, grep_files, calculate
 
 Mutating tools go through the normal approval flow. The hello-world examples register tools individually instead; `register_agent_basics` is an optional convenience.
 
-Against a daemon (the bindings call `agents.register_basics`) the tools run in the daemon, on its host, and refuse CAR's own credential and authority files (the `auth-token` and `host-token` copies, `env`, `secrets/`, `peer-identity.key`, the approval journal, `agent-permissions.json`) and its host configuration (`agents.json` and each `agents/<id>/manifest.toml`, each `workers/<handle>/spec.toml`, `declagents.json`, `tasks/`, `messaging.json`) with `file access refused: …`, by any spelling that resolves to one of them, and do not create a new non-ASCII name in CAR's state, run, token or secrets folder. The user's own files stay reachable through these tools; see [`agents.register_basics`](websocket-protocol/agents.md#agentsregister_basics). An in-process Rust `Runtime` is unguarded unless it installs a guard with `set_local_path_guard`.
+Against a daemon (the bindings call `agents.register_basics`) the tools run in the daemon, on its host, and refuse CAR's own credential and authority files (the `auth-token` and `host-token` copies, `env`, `secrets/`, `agent-keys/`, `login-keys/`, `agent-devices/`, `label-secret`, `mail-cursor.key`, `peer-identity.key`, the approval journal, `agent-permissions.json`, `standing-approval-changes.json`, `policies/`, `paid-inference.json`, `coder-trust.toml`, `lattice/`, `connectors.json`, `account-choice.json`, `a2a-peers.json`, `fleet-worker.json`, `fleet-server.json`, `fleet-server/policy.json`, `assistant-hooks-off`, `credentials/`, `spend/`, `work-patterns/sharing.json`, `config.toml`, `sessions.toml`, `coder.toml` and `peer-certs/`) and its host configuration (`agents.json` and each `agents/<id>/manifest.toml`, each `workers/<handle>/spec.toml`, `declagents.json`, `tasks/`, `messaging.json`) with `file access refused: …`, by any spelling that resolves to one of them, and do not create a new non-ASCII name in CAR's state, run, token or secrets folder. The user's own files stay reachable through these tools; see [`agents.register_basics`](websocket-protocol/agents.md#agentsregister_basics). An in-process Rust `Runtime` is unguarded unless it installs a guard with `set_local_path_guard`.
 
 ### Policies: declarative guardrails in the runtime
 
@@ -4117,7 +4124,7 @@ car models serve <model> --port 8000 --dry-run --json   # execs EXTERNAL `vllm-m
 
 `car models serve` resolves a cataloged model to a vllm-mlx runtime model (aliases like `qwen3.6 → vllm-mlx/qwen3.6-35b-a3b:4bit`), runs `vllm-mlx serve <runtime_model> --port <port>`, and suggests `export VLLM_MLX_ENDPOINT=http://127.0.0.1:<port>` + `car models discover`. `--dry-run` prints the command without launching. This is **unrelated** to the CAR daemon.
 
-If `car daemon` can't find the `car-server` binary it prints the build hint `cd car-rs && cargo build -p car-server --release` and exits 1.
+If `car daemon` can't find the `car-server` binary it exits 1. In a source checkout it prints the build hint `cd car-rs && cargo build -p car-server --release`; anywhere else it says where to download CAR.
 
 ### FFI and JSON-RPC surfaces
 
@@ -5014,10 +5021,10 @@ The split is one of *capability ownership*, not protocol taste: the daemon holds
 | Tool | Hints | Required args | Optional args | Returns |
 |------|-------|---------------|---------------|---------|
 | `memory_add_fact` | write · additive | `subject`, `body` | `kind` (enum `["pattern","constraint"]`, default `pattern`) | text: `fact remembered id=assistant-note-… total=… durable=…` |
-| `memory_query` | read-only · idempotent | `query` | `k` (1–50, default 5), `tenant_id` | top-k `[{subject, body, activation, path}]` via spreading activation; a direct match's `activation` is how well it matches the query (0–1, the IDF-weighted share of query terms it contains, or, when the memory has an embedder, the higher of that and its cosine similarity to the query; `path` is `"semantic"` or `"words"`); `tenant_id` returns only that tenant's facts, and a node that matches no query term, reached through graph edges, scores lower than the match it was reached from |
+| `memory_query` | read-only · idempotent | `query` | `k` (1–50, default 5), `tenant_id` | top-k `[{id, subject, body, activation, path}]` via spreading activation. Use the returned fact `id` for `memory_delete`. Nodes without a fact ID return null. A direct match's `activation` is how well it matches the query (0–1, the IDF-weighted share of query terms it contains, or, when the memory has an embedder, the higher of that and its cosine similarity to the query; `path` is `"semantic"` or `"words"`); `tenant_id` returns only that tenant's facts, and a node that matches no query term, reached through graph edges, scores lower than the match it was reached from |
 | `memory_update_status` | write · destructive · idempotent | `body` | `tenant_id` | proactive private status JSON |
-| `memory_save_knowledge` | write · additive | `subject`, `body` | `id`, `tags[]`, `confidence`, `tenant_id`, `is_constraint` | proactive saved-entry JSON |
-| `memory_save_procedural` | write · additive | `subject`, `body` | `id`, `tags[]`, `confidence`, `tenant_id`, `is_constraint` | proactive saved-entry JSON |
+| `memory_save_knowledge` | write · additive | `subject`, `body` | `id`, `tags[]`, `confidence`, `tenant_id`, `is_constraint` | proactive saved-entry JSON. Over stdio, omit `id` or choose one outside the saved-note format (`assistant-note-` followed by exactly 16 lowercase hexadecimal digits). |
+| `memory_save_procedural` | write · additive | `subject`, `body` | `id`, `tags[]`, `confidence`, `tenant_id`, `is_constraint` | proactive saved-entry JSON. Over stdio, omit `id` or choose one outside the saved-note format (`assistant-note-` followed by exactly 16 lowercase hexadecimal digits). |
 | `memory_delete` | write · destructive · idempotent | `id` | — | proactive delete report JSON |
 | `memory_intervene` | write · additive | — | `query`, `recent[]`, `trigger`, `force`, `max_candidates`, `tenant_id`, `session_id`, `exclude_fact_ids[]` | proactive inject/silent decision JSON |
 | `memory_peek` | read-only · idempotent | — | same as `memory_intervene` | the decision `memory_intervene` would make, with nothing recorded |
@@ -7083,19 +7090,13 @@ match infer_via_daemon_once(&url, req).await {
 ### Starting the daemon
 
 ```bash
-car daemon              # -p/--port defaults to 9100
-car daemon --port 9100
+car daemon              # the CAR app on a Mac that has it, else car-server here on 9100
+car daemon --port 9100  # always car-server here, in the foreground
 ```
 
-`cmd_daemon` does **not** run a server itself: it starts the separate `car-server` binary with `--port` as a child and waits for it to exit (`Command::status`), so `car daemon` stays in the foreground for the daemon's life. If that binary is missing it prints the build hint and exits 1:
+On a Mac with the CAR app installed, `car daemon` with no `--port` and no `CAR_HOME` or `CAR_DAEMON_URL` of your own leaves the service to the app. If CAR already answers, it says so and exits 0. If not, it opens the app in the background, waits up to 60 seconds for CAR to answer, says CAR is ready and exits 0. If CAR doesn't answer in time it says what to check and exits 1.
 
-```rust
-fn cmd_daemon(port: u16) {
-    let status = std::process::Command::new("car-server")
-        .args(["--port", &port.to_string()]).status();
-    // on Err: "car-server binary not found. Build it: cd car-rs && cargo build -p car-server --release"
-}
-```
+In every other case (`--port`, another state root or address, no app, or an app that can't be opened, such as over SSH) it runs the separate `car-server` binary as a child and waits for it to exit, so `car daemon` stays in the foreground for the daemon's life. It looks for `car-server` beside the `car` program, following the link in `/usr/local/bin`, then on `PATH`. A script that needs a foreground daemon passes `--port`.
 
 ### Authentication (Parslee OAuth2 + PKCE)
 
@@ -7430,7 +7431,7 @@ let result = agent_install::confirm_and_install(&mut manifest, agents_dir, upgra
 End-to-end single-agent flow:
 
 ```bash
-car daemon                       # 1. exec car-server
+car daemon                       # 1. start CAR
 car auth login                   # 2. (optional) authenticate
 # 3. author my-agent/manifest.toml (car-bundle AgentManifest schema)
 car install ./my-agent           # 4. fetch/verify binary, agents.install

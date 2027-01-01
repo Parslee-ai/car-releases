@@ -2331,8 +2331,13 @@ class CarRuntime:
         grep_files, calculate. Against a daemon (``agents.register_basics``)
         the tools run in the daemon, on its host, and refuse CAR's own
         credential and authority files (the ``auth-token``/``host-token``
-        copies, ``env``, ``secrets/``, the approval journal,
-        ``agent-permissions.json``), ``peer-identity.key`` and host
+        copies, ``env``, ``secrets/``, the signing keys in ``agent-keys/``,
+        ``login-keys/`` and ``agent-devices/``, the approval journal,
+        ``agent-permissions.json``, ``standing-approval-changes.json``,
+        ``policies/``, ``paid-inference.json``, ``coder-trust.toml``,
+        ``lattice/``, and the other permission and trust files listed under
+        ``agents.register_basics``),
+        ``peer-identity.key`` and host
         configuration (``agents.json``, agent manifests, worker specs,
         ``declagents.json``, ``tasks/``, ``messaging.json``) by any spelling that resolves to one, and do not create a new
         non-ASCII name in CAR's state, run, token or secrets folder. The
@@ -4541,7 +4546,10 @@ class CarRuntime:
         ``{"ok": true, "archived": ...}``."""
 
     def coder_discuss_undo(
-        self, discussion_id: str, paths: Optional[List[str]] = None
+        self,
+        discussion_id: str,
+        paths: Optional[List[str]] = None,
+        started_ms: Optional[int] = None,
     ) -> str:
         """Put back what the conversation's newest reply not yet undone
         changed, as it was when that reply started. Files stay, and are named
@@ -4551,9 +4559,12 @@ class CarRuntime:
         (``changed_by_someone_else``), they may have been there before it and
         CAR has no copy from then (``no_copy_from_before``), or CAR cannot tell whether the
         conversation or someone else did (``may_be_someone_elses``). Calling it
-        again walks back one more reply. With ``paths``, it instead puts back
+        again walks back one more reply. An empty list is refused.
+        With nonempty ``paths``, it instead puts back
         those files, which the newest undo kept as ``may_be_someone_elses``;
-        pass no other path. Refused while a reply is running, while another
+        pass no other path. Pass that undo's ``started_ms`` too: the call is
+        then refused, and no file changes, when another reply was undone
+        since. Refused while a reply is running, while another
         Git command holds the index, and for a read-only conversation.
         Returns ``{"ok": true, "undone": {"started_ms", "restored", "kept",
         "putting_back_deletes"?, "commits_kept"}}``; ``putting_back_deletes`` names
@@ -4902,7 +4913,10 @@ class CarRuntime:
 
     def secret_get(self, key: str, service: Optional[str] = None) -> str: ...
 
-    def secret_delete(self, key: str, service: Optional[str] = None) -> str: ...
+    def secret_delete(self, key: str, service: Optional[str] = None) -> str:
+        """Delete a secret (idempotent). Returns JSON ``{"service", "key", "deleted"}``;
+        ``deleted`` is false when nothing was stored under that name."""
+        ...
 
     def secret_status(self, key: str, service: Optional[str] = None) -> str: ...
 
@@ -7212,8 +7226,11 @@ def schedule_task(spec_json: str) -> str:
 def list_scheduled_tasks() -> str:
     """List every scheduled task record and what runs it. Each row is
     ``{ id, name, kind, program, args, trigger, schedule, durable, backend,
-    enabled, status, last_run_at, run_count, last_exit_code, stdout_path,
-    stderr_path }``; ``kind`` is ``command``|``agent``|``dream``|``prompt``|``unreadable``
+    enabled, status, last_run_at, run_count, last_exit_code, last_error,
+    stdout_path, stderr_path }``; ``last_error`` says, in CAR's own
+    words, why a command's latest run ended without an exit code (stopped, killed
+    or never started); it never holds the command's output and is null when
+    ``last_exit_code`` is set; ``kind`` is ``command``|``agent``|``dream``|``prompt``|``unreadable``
     and ``backend`` is ``os``|``daemon``|``orphaned``|``none`` (``orphaned``: a
     durable task whose OS job is gone, so nothing runs it). An ``unreadable``
     row is a task file that could not be parsed, with ``file`` and ``error``."""
@@ -7515,7 +7532,11 @@ def enroll_speaker(label: str, audio_json: str) -> str: ...
 def list_enrollments() -> str: ...
 
 
-def remove_enrollment(label: str) -> str: ...
+def remove_enrollment(label: str) -> str:
+    """Delete a saved enrollment by label. Idempotent. Returns
+    `{"label","removed"}`; `removed` is false when no enrollment has that label.
+    """
+    ...
 
 
 # ---------------------------------------------------------------------------
